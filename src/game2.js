@@ -35,7 +35,8 @@ var replayerHooks = {
   onPlayerList: function (playerList) { },
   onPlayerPos: function (playerPos) { },
   onProgress: function (fraction) { }, // postęp analizy 0..1 (ekran „Analyzing...”)
-  onShowStats: function (element) { },
+  onShowStats: function (element, info) { }, // info.played: czy od otwarcia odtwarzacza ktoś kliknął „play” (B-43)
+  onPlayerOpened: function () { }, // odtwarzacz z nową powtórką jest na ekranie (B-43)
   onUpload: function (bytes, name, lastModified) { },
   onMessage: function (message, color, seconds) { }
 };
@@ -52,6 +53,7 @@ var currentReplayAutoStyle = 'modern';
 var currentReplayTimestamp = null;
 var currentReplayVersion = null;
 var activeChatDragCleanup = null;
+var playedSinceOpen = false; // czy od otwarcia odtwarzacza ktoś puścił powtórkę (pomiar B-43)
 
 function clampChatHeight(a) {
   return a != a ? 160 : 66 > a ? 66 : 400 < a ? 400 : a;
@@ -1294,6 +1296,7 @@ function ha(a) {
   setPlayIcon();
   d.get('play').onclick = function () {
     e = !e;
+    e && (playedSinceOpen = !0);
     setPlayIcon();
     b()
   };
@@ -1661,7 +1664,7 @@ function ja(a) {
   };
   a.get('staty').onclick = function (el) {
 
-    if (lastAnalysis && lastAnalysis.matches.length > 0) replayerHooks.onShowStats(el.currentTarget || el.target);
+    if (lastAnalysis && lastAnalysis.matches.length > 0) replayerHooks.onShowStats(el.currentTarget || el.target, { played: playedSinceOpen });
     else replayerHooks.onMessage('Error: this replay doesn\'t contain any started match.', 'darkred', 4)
 
   };
@@ -4999,7 +5002,9 @@ u.openPlayer = function (a) {
     };
     playSounds = true; // dawniej włączało je programowe kliknięcie "spddown" po analizie
     x.La(b.j.g);
-    bringReplayer()
+    bringReplayer();
+    playedSinceOpen = !1;
+    replayerHooks.onPlayerOpened()
   } catch (e) {
     u.replayError(e)
   }

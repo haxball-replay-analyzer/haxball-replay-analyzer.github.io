@@ -26,6 +26,15 @@ var waitingForSocket = true;
 var replayIdToSend;
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
 
+// Pomiar w Google Analytics (B-43): czy po wczytaniu powtórki gość od razu otwiera „Game Stats”.
+// Tylko źródło, czas i to, czy puścił odtwarzanie; bez nicków i nazw plików.
+var playerOpenedAt = null; // Date.now() otwarcia odtwarzacza z bieżącą powtórką
+var statsOpenedSinceLoad = false; // liczymy tylko pierwsze otwarcie statystyk na powtórkę
+
+function trackEvent(name, params) {
+  if (typeof window.gtag === 'function') window.gtag('event', name, params);
+}
+
 // Adres serwera powtórek (TD-012, TD-021). VITE_HBRA_SOCKET_URL: adres ws:// albo wss://, albo `off` (bez serwera).
 // Domyślnie `off` także w buildzie (serwer jest wyłączony, decyzja 2); dawny adres produkcyjny:
 // wss://haxball-replay-analyzer.com:443/
@@ -347,7 +356,21 @@ function Home() {
     }
   }
 
-  function showStatsExp(elStyle) {
+  function playerOpenedExp() {
+    playerOpenedAt = Date.now();
+    statsOpenedSinceLoad = false;
+    trackEvent('replay_loaded', { source: replaySource || 'unknown' });
+  }
+
+  function showStatsExp(elStyle, info) {
+    if (playerOpenedAt !== null && !statsOpenedSinceLoad) {
+      statsOpenedSinceLoad = true;
+      trackEvent('stats_opened', {
+        source: replaySource || 'unknown',
+        seconds_since_load: Math.round((Date.now() - playerOpenedAt) / 1000),
+        played_before: info && info.played ? 'yes' : 'no'
+      });
+    }
     const rect = elStyle.getBoundingClientRect();
     dispatch(setDivStyle({
       offsetLeft: rect.left,
@@ -489,6 +512,7 @@ function Home() {
   // userDidUpload, replayName (stan z tego renderu).
   configureReplayer({
     onShowStats: showStatsExp,
+    onPlayerOpened: playerOpenedExp,
     onStats: setGameStatsExp,
     onPlayerList: setPlayerListExp,
     onPlayerPos: setPlayerPosExp,
