@@ -4173,6 +4173,6 @@ r.sn = {
 export {
   Ab, Bb, C, Cb, D, F, Ga, H, Ia, J, Jb, K, Kb, La, Ma, Na, Oa, Pa, Qa, S,
   SUPPORTED_REPLAY_VERSIONS, U, Ua, V, Y, addRoomListener, da, ea, ec, fa, h,
-  ia, ka, kc, la, m, ma, na, oa, p, pa, q, qa, r, ra, inflateRawLimited,
+  ia, ka, kc, la, m, ma, na, oa, ob, p, pa, q, qa, r, ra, inflateRawLimited,
   removeRoomListener, sa, setInflateBudget, ta, vb, w, y
 };
