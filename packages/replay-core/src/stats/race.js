@@ -1,0 +1,1008 @@
+// Kolektor statystyk wyścigowych HBRA (MIT): auto-detekcja, sesje race/quali/solo,
+// czasy okrążeń z bezpiecznikiem anty-cofania, teleporty ob i flaga botModified.
+// Bez DOM i bez modułów Node (ES2022).
+
+import { addRoomListener, ob, removeRoomListener } from '../haxball.js';
+import {
+  TrackLine,
+  crossesFinishLine,
+  detectFinishLine,
+  extractStadiumData,
+  findLap,
+  hashPlayerPhysics,
+  hashTrackGeometry,
+  regularGrid,
+  resampleClosed,
+  smoothClosed
+} from './raceGeometry.js';
+
+const TICKS_PER_SEC = 60;
+const DEFAULT_MIN_LAP_SEC = 8;
+const DEFAULT_PROGRESS_EVERY = 10;
+const DEFAULT_TELEPORT_DIST = 120;
+const MIN_PART_TICKS = 15 * TICKS_PER_SEC;
+const MIN_SESSION_TICKS = 5 * TICKS_PER_SEC;
+const BOT_CHAT_REGEX = /\b(new\s+best\s+lap|best\s+lap|lap\s+time|personal\s+best|pb)\b|\blap\s*#?\d+\b/i;
+const BOT_TIME_REGEX = /\b\d+:\d{2}\.\d{2,3}\b|\b\d{1,3}\.\d{3}\b/;
+
+function growInt32(arr, len) {
+  if (len < arr.length) return arr;
+  const next = new Int32Array(arr.length * 2);
+  next.set(arr);
+  return next;
+}
+
+function growFloat64(arr, len) {
+  if (len < arr.length) return arr;
+  const next = new Float64Array(arr.length * 2);
+  next.set(arr);
+  return next;
+}
+
+function growFloat32(arr, len) {
+  if (len < arr.length) return arr;
+  const next = new Float32Array(arr.length * 2);
+  next.set(arr);
+  return next;
+}
+
+function createTrajectory(initialCap = 2048) {
+  return {
+    len: 0,
+    ticks: new Int32Array(initialCap),
+    x: new Float64Array(initialCap),
+    y: new Float64Array(initialCap),
+    vx: new Float32Array(initialCap),
+    vy: new Float32Array(initialCap)
+  };
+}
+
+function pushSample(traj, tick, x, y, vx, vy) {
+  const i = traj.len;
+  traj.ticks = growInt32(traj.ticks, i);
+  traj.x = growFloat64(traj.x, i);
+  traj.y = growFloat64(traj.y, i);
+  traj.vx = growFloat32(traj.vx, i);
+  traj.vy = growFloat32(traj.vy, i);
+  traj.ticks[i] = tick;
+  traj.x[i] = x;
+  traj.y[i] = y;
+  traj.vx[i] = vx;
+  traj.vy[i] = vy;
+  traj.len = i + 1;
+}
+
+function pointInBox(x, y, box) {
+  if (!box) return false;
+  return x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2;
+}
+
+function lowerBound(arr, len, target) {
+  let lo = 0;
+  let hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function hasIntervalOverlap(intervals, startTick, endTick) {
+  if (!intervals || intervals.length === 0) return false;
+  let lo = 0;
+  let hi = intervals.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const iv = intervals[mid];
+    if (iv[1] < startTick) lo = mid + 1;
+    else if (iv[0] > endTick) hi = mid - 1;
+    else return true;
+  }
+  return false;
+}
+
+function lookupKnownTrack(knownTracks, geometryHash) {
+  if (!knownTracks || !geometryHash) return null;
+  if (knownTracks instanceof Map) return knownTracks.get(geometryHash) || null;
+  if (Array.isArray(knownTracks)) return knownTracks.find((t) => t && t.geometryHash === geometryHash) || null;
+  if (typeof knownTracks === 'object') return knownTracks[geometryHash] || null;
+  return null;
+}
+
+/**
+ * Tworzy kolektor statystyk wyścigowych do przekazania w `analyzeReplay(..., { collectors: [race] })`.
+ * @param {object} [options]
+ * @param {Map|Array|object} [options.knownTracks] Katalog znanych torów po `geometryHash`
+ * @param {number} [options.minLapSec=8] Minimalny czas ważnego okrążenia (w sekundach)
+ * @param {number} [options.progressSampleEvery=6] Co ile ticków rzutować pozycję na `TrackLine`
+ * @param {number} [options.teleportDist=120] Próg skoku pozycji w 1 ticku unieważniający okrążenie
+ */
+export function createRaceStats(options = {}) {
+  const knownTracks = options.knownTracks || null;
+  const minLapSec = options.minLapSec != null ? options.minLapSec : DEFAULT_MIN_LAP_SEC;
+  const progressEvery = options.progressSampleEvery != null ? options.progressSampleEvery : DEFAULT_PROGRESS_EVERY;
+  const teleportDist = options.teleportDist != null ? options.teleportDist : DEFAULT_TELEPORT_DIST;
+
+  let room = null;
+  let tickNow = 0;
+  let result = null;
+
+  const labels = new Map(); // player.V -> driverKey
+  const driverMeta = new Map(); // driverKey -> { driverKey, nation }
+  const activeTeams = new Set(); // 1 = red, 2 = blue
+  let goalsScored = 0;
+  let kicksCount = 0;
+  let botChatSignals = 0;
+
+  const games = [];
+  let curGame = null;
+  let lastSeenStadium = null;
+  let lastSeenStadiumData = null;
+
+  // Globalne zdarzenia ob (teleporty i modyfikacje fizyki) indeksowane per driverKey
+  const obTeleportsByDriver = new Map();
+  const obPhysByDriver = new Map();
+  const obTeleportTicks = []; // [tick, driverKey]
+
+  function driverLabel(pl) {
+    const existing = labels.get(pl.V);
+    if (existing !== undefined) return existing;
+    const taken = new Set();
+    const list = room && Array.isArray(room.I) ? room.I : [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].V !== pl.V && labels.has(list[i].V)) taken.add(labels.get(list[i].V));
+    }
+    const base = pl.w || 'Player';
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = base + ' (' + n + ')';
+    labels.set(pl.V, name);
+    if (!driverMeta.has(name)) {
+      driverMeta.set(name, { driverKey: name, nation: pl.Kd || null });
+    }
+    return name;
+  }
+
+  function seeStadium(S) {
+    if (!S) return null;
+    if (S !== lastSeenStadium) {
+      lastSeenStadium = S;
+      lastSeenStadiumData = extractStadiumData(S);
+    }
+    return lastSeenStadiumData;
+  }
+
+  function startGame(tick, r) {
+    if (curGame) return;
+    const st = (r.K && r.K.S) || r.S || lastSeenStadium;
+    const stData = seeStadium(st);
+    const geomHash = stData ? hashTrackGeometry(stData) : '';
+    curGame = {
+      startTick: tick,
+      endTick: tick,
+      stadiumObj: st,
+      stadiumData: stData,
+      geometryHash: geomHash,
+      physicsHash: stData ? hashPlayerPhysics(stData) : '',
+      isKnownTrack: Boolean(lookupKnownTrack(knownTracks, geomHash)),
+      trajectories: new Map(), // driverKey -> trajectory
+      lastPos: new Map() // driverKey -> { tick, x, y }
+    };
+    games.push(curGame);
+  }
+
+  function stopGame(tick) {
+    if (!curGame) return;
+    curGame.endTick = tick;
+    curGame = null;
+  }
+
+  function checkBotSignal(text) {
+    if (typeof text !== 'string' || !text) return;
+    if (BOT_CHAT_REGEX.test(text) || (/\blap\b/i.test(text) && BOT_TIME_REGEX.test(text))) {
+      botChatSignals++;
+    }
+  }
+
+  const roomHandlers = {
+    Ki: function () {
+      startGame(tickNow, room);
+    },
+    vf: function () {
+      stopGame(tickNow);
+    },
+    Ii: function (_player, stadium) {
+      seeStadium(stadium);
+    },
+    Ni: function () {
+      goalsScored++;
+    },
+    ji: function () {
+      kicksCount++;
+    },
+    tl: function (pl) {
+      if (pl) {
+        driverLabel(pl);
+        if (pl.ea && (pl.ea.$ === 1 || pl.ea.$ === 2)) activeTeams.add(pl.ea.$);
+      }
+    },
+    xl: function (_admin, pl, team) {
+      if (pl) driverLabel(pl);
+      if (team && (team.$ === 1 || team.$ === 2)) activeTeams.add(team.$);
+    },
+    Vl: function (text) {
+      checkBotSignal(text);
+    },
+    rl: function (_pl, text) {
+      checkBotSignal(text);
+    }
+  };
+
+  function resolveObPlayer(e, r) {
+    if (e.Sm) return typeof r.na === 'function' ? r.na(e.ze) : (r.I || []).find((p) => p.V === e.ze) || null;
+    if (r.K && r.K.ta && Array.isArray(r.K.ta.F)) {
+      const disc = r.K.ta.F[e.ze];
+      if (!disc || !Array.isArray(r.I)) return null;
+      for (let i = 0; i < r.I.length; i++) {
+        if (r.I[i].H === disc) return r.I[i];
+      }
+    }
+    return null;
+  }
+
+  function onEvent(e, tick, r) {
+    tickNow = tick;
+    if (!e || e.f !== ob) return;
+    const pl = resolveObPlayer(e, r);
+    if (!pl) return;
+    const key = driverLabel(pl);
+    const ka = e.Ka;
+    const rc = e.Rc;
+    if (ka && (ka[0] != null || ka[1] != null)) {
+      let arr = obTeleportsByDriver.get(key);
+      if (!arr) {
+        arr = [];
+        obTeleportsByDriver.set(key, arr);
+      }
+      arr.push(tick);
+      obTeleportTicks.push([tick, key]);
+    }
+    const physMod =
+      (ka && (ka[2] != null || ka[3] != null || ka[4] != null || ka[5] != null || ka[6] != null || ka[7] != null || ka[8] != null || ka[9] != null)) ||
+      (rc && (rc[1] != null || rc[2] != null));
+    if (physMod) {
+      let ivs = obPhysByDriver.get(key);
+      if (!ivs) {
+        ivs = [];
+        obPhysByDriver.set(key, ivs);
+      }
+      const last = ivs.length > 0 ? ivs[ivs.length - 1] : null;
+      if (last && tick <= last[1] + 2) last[1] = tick;
+      else ivs.push([tick, tick]);
+    }
+  }
+
+  function onTick(tick, r) {
+    tickNow = tick;
+    const g = r.K;
+    if (g && !curGame) startGame(tick, r);
+    else if (!g && curGame) stopGame(tick);
+    if (!g || !curGame) return;
+
+    curGame.endTick = tick;
+    if (g.Oa > 0) return; // gra zatrzymana przez pause
+
+    // Szybka ścieżka dla potwierdzonych meczów piłkarskich: nie gromadzimy trajektorii aut
+    if (curGame.stadiumData && curGame.stadiumData.goalsCount >= 2 && !curGame.isKnownTrack && (goalsScored > 0 || kicksCount > 0)) {
+      return;
+    }
+
+    const ps = r.I;
+    if (!Array.isArray(ps)) return;
+    const trajs = curGame.trajectories;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.H) continue;
+      let key = labels.get(p.V);
+      if (key === undefined) {
+        key = driverLabel(p);
+        if (p.ea && (p.ea.$ === 1 || p.ea.$ === 2)) activeTeams.add(p.ea.$);
+      }
+      let traj = trajs.get(key);
+      if (!traj) {
+        traj = createTrajectory();
+        trajs.set(key, traj);
+      }
+      pushSample(traj, tick, p.H.a.x, p.H.a.y, p.H.D.x, p.H.D.y);
+    }
+  }
+
+  // Wyznacza TrackLine z czystych pętli ruchu aut w grze
+  function buildTrackLineFromGame(game) {
+    if (!game || game.trajectories.size === 0) return null;
+    const step = Math.max(1, progressEvery);
+    const sps = TICKS_PER_SEC / step;
+    const minSamples = Math.max(20, Math.round(minLapSec * sps));
+    const maxSamples = Math.round(300 * sps);
+    const laps = [];
+    const MAX_LAPS_FOR_LINE = 12;
+
+    for (const [key, traj] of game.trajectories) {
+      if (laps.length >= MAX_LAPS_FOR_LINE) break;
+      if (traj.len < minSamples * step) continue;
+      const teleports = obTeleportsByDriver.get(key) || [];
+      const sampled = [];
+      const sampleTicks = [];
+      let tpIdx = 0;
+      let prevX = null;
+      let prevY = null;
+      let prevTick = null;
+      for (let i = 0; i < traj.len; i++) {
+        const tk = traj.ticks[i];
+        const x = traj.x[i];
+        const y = traj.y[i];
+        while (tpIdx < teleports.length && teleports[tpIdx] < tk) tpIdx++;
+        const isObTp = tpIdx < teleports.length && teleports[tpIdx] === tk;
+        const jumped = prevX !== null && (Math.hypot(x - prevX, y - prevY) > teleportDist || tk - prevTick > 30 || isObTp);
+        prevX = x;
+        prevY = y;
+        prevTick = tk;
+        if (jumped) {
+          // Przerwa na teleport: wstaw null na koniec próbek, żeby findLap nie przeszedł przez skok
+          if (sampled.length > 0 && sampled[sampled.length - 1] !== null) {
+            sampled.push(null);
+            sampleTicks.push(tk);
+          }
+          continue;
+        }
+        if (i === 0 || tk % step === 0) {
+          sampled.push({ x, y });
+          sampleTicks.push(tk);
+        }
+      }
+
+      if (sampled.length < minSamples + 2) continue;
+      const offsetsSec = [10, 20, 35, 50, 65, 90, 120, 150];
+      const stepSamples = Math.round(15 * sps);
+      const tried = new Set();
+      for (const sec of offsetsSec) {
+        const idx = Math.round(sec * sps);
+        if (idx < sampled.length - minSamples) tried.add(idx);
+      }
+      for (let st = 0; st < sampled.length - minSamples; st += stepSamples) tried.add(st);
+
+      for (const st of tried) {
+        const lap = findLap(sampled, st, { closeDist: 45, minSamples, maxSamples });
+        if (lap) {
+          laps.push({
+            sampled,
+            from: lap.from,
+            to: lap.to,
+            sec: (sampleTicks[lap.to] - sampleTicks[lap.from]) / TICKS_PER_SEC
+          });
+          if (laps.length >= MAX_LAPS_FOR_LINE) break;
+        }
+      }
+    }
+
+    if (laps.length === 0) return null;
+    laps.sort((a, b) => a.sec - b.sec);
+    const chosen = laps.length >= 4 ? laps[Math.floor(laps.length * 0.1)] : laps[0];
+    const raw = [];
+    for (let i = chosen.from; i < chosen.to; i++) {
+      if (chosen.sampled[i]) raw.push(chosen.sampled[i]);
+    }
+    if (raw.length < 3) return null;
+    return new TrackLine(smoothClosed(resampleClosed(raw, 10), 2));
+  }
+
+  function findFirstMoveInfo(game) {
+    if (!game) return { startPoint: null, moveDir: null };
+    for (const traj of game.trajectories.values()) {
+      if (traj.len < 10) continue;
+      const x0 = traj.x[0];
+      const y0 = traj.y[0];
+      for (let i = 1; i < traj.len; i++) {
+        const d = Math.hypot(traj.x[i] - x0, traj.y[i] - y0);
+        if (d > 40) {
+          return {
+            startPoint: { x: x0, y: y0 },
+            moveDir: { x: (traj.x[i] - x0) / d, y: (traj.y[i] - y0) / d }
+          };
+        }
+      }
+    }
+    return { startPoint: null, moveDir: null };
+  }
+
+  // Dzieli pojedynczą grę HaxBalla na części (np. mini-wyścigi lub restarty wewnątrz 1 gry).
+  function splitGameSegments(game) {
+    const start = game.startTick;
+    const end = game.endTick;
+    if (end <= start) return [];
+
+    // Zbierz ticki dużych skoków poszczególnych kierowców (zarówno ob jak i nagłe przemieszczenie)
+    const jumpTicks = [];
+    for (const [key, traj] of game.trajectories) {
+      const tps = obTeleportsByDriver.get(key) || [];
+      let tpIdx = 0;
+      for (let i = 1; i < traj.len; i++) {
+        const tk = traj.ticks[i];
+        while (tpIdx < tps.length && tps[tpIdx] < tk) tpIdx++;
+        const isOb = tpIdx < tps.length && tps[tpIdx] === tk;
+        const d = Math.hypot(traj.x[i] - traj.x[i - 1], traj.y[i] - traj.y[i - 1]);
+        if (isOb || d > teleportDist) {
+          jumpTicks.push({ tick: tk, key });
+        }
+      }
+    }
+
+    const splitPoints = [start];
+    if (jumpTicks.length >= 2) {
+      jumpTicks.sort((a, b) => a.tick - b.tick);
+      let i = 0;
+      while (i < jumpTicks.length) {
+        const t0 = jumpTicks[i].tick;
+        const jumpedDrivers = new Set([jumpTicks[i].key]);
+        let j = i + 1;
+        while (j < jumpTicks.length && jumpTicks[j].tick - t0 <= 15) {
+          jumpedDrivers.add(jumpTicks[j].key);
+          j++;
+        }
+        if (jumpedDrivers.size >= 2) {
+          // Sprawdź, ilu kierowców było aktywnych wokół t0
+          let activeAtT0 = 0;
+          for (const traj of game.trajectories.values()) {
+            const idx = lowerBound(traj.ticks, traj.len, t0 - 15);
+            if (idx < traj.len && traj.ticks[idx] <= t0 + 15) activeAtT0++;
+          }
+          const lastSplit = splitPoints[splitPoints.length - 1];
+          const needed = Math.max(2, Math.ceil(activeAtT0 * 0.5));
+          if (jumpedDrivers.size >= needed && t0 - lastSplit >= MIN_PART_TICKS && end - t0 >= 5 * TICKS_PER_SEC) {
+            splitPoints.push(t0);
+          }
+        }
+        i = j;
+      }
+    }
+
+    const segments = [];
+    for (let s = 0; s < splitPoints.length; s++) {
+      const segStart = splitPoints[s];
+      const segEnd = s + 1 < splitPoints.length ? splitPoints[s + 1] - 1 : end;
+      if (segEnd - segStart >= MIN_SESSION_TICKS) {
+        segments.push({ game, startTick: segStart, endTick: segEnd });
+      }
+    }
+    return segments;
+  }
+
+  function analyzeSegment(segment, finishLine, trackLine, stadiumData) {
+    const { game, startTick, endTick } = segment;
+    const drivers = [];
+    let anyMovedFar = false;
+    for (const [key, traj] of game.trajectories) {
+      const fromIdx = lowerBound(traj.ticks, traj.len, startTick);
+      const toIdx = lowerBound(traj.ticks, traj.len, endTick + 1) - 1;
+      if (toIdx - fromIdx + 1 >= 2) {
+        if (!anyMovedFar) {
+          const x0 = traj.x[fromIdx];
+          const y0 = traj.y[fromIdx];
+          for (let k = fromIdx + 1; k <= toIdx; k += 10) {
+            if (Math.hypot(traj.x[k] - x0, traj.y[k] - y0) > 100) {
+              anyMovedFar = true;
+              break;
+            }
+          }
+          if (!anyMovedFar && Math.hypot(traj.x[toIdx] - x0, traj.y[toIdx] - y0) > 100) anyMovedFar = true;
+        }
+        drivers.push({ driverKey: key, traj, fromIdx, toIdx });
+      }
+    }
+    if (drivers.length === 0 || !anyMovedFar) return null;
+
+    // Znajdź greenTick (chwila ruszenia wszystkich aut na tor)
+    let greenTick = startTick;
+    if (drivers.length === 1) {
+      const d = drivers[0];
+      for (let i = d.fromIdx; i <= d.toIdx; i++) {
+        if (Math.hypot(d.traj.vx[i], d.traj.vy[i]) > 1.2) {
+          greenTick = d.traj.ticks[i];
+          break;
+        }
+      }
+    } else {
+      const cursors = drivers.map((d) => d.fromIdx);
+      for (let tk = startTick; tk <= endTick; tk++) {
+        let present = 0;
+        let moving = 0;
+        for (let k = 0; k < drivers.length; k++) {
+          const d = drivers[k];
+          while (cursors[k] <= d.toIdx && d.traj.ticks[cursors[k]] < tk) cursors[k]++;
+          if (cursors[k] <= d.toIdx && d.traj.ticks[cursors[k]] === tk) {
+            present++;
+            if (Math.hypot(d.traj.vx[cursors[k]], d.traj.vy[cursors[k]]) > 1.2) moving++;
+          }
+        }
+        const needed = present <= 2 ? present : Math.ceil(present / 2);
+        if (present >= 2 && moving >= needed) {
+          greenTick = tk;
+          break;
+        }
+      }
+    }
+
+    // Rozróżnienie race vs quali vs solo
+    let sessionType = 'solo';
+    if (drivers.length >= 2) {
+      let earlyCars = 0;
+      let stationaryAtStart = 0;
+      let launchedShortly = 0;
+      for (const d of drivers) {
+        const t0 = d.traj.ticks[d.fromIdx];
+        if (t0 <= startTick + 30) {
+          earlyCars++;
+          const sp0 = Math.hypot(d.traj.vx[d.fromIdx], d.traj.vy[d.fromIdx]);
+          let wasStill = sp0 < 0.5;
+          if (!wasStill && greenTick > t0) {
+            const gIdx = lowerBound(d.traj.ticks, d.traj.len, Math.max(t0, greenTick - 2));
+            if (gIdx <= d.toIdx) wasStill = Math.hypot(d.traj.vx[gIdx], d.traj.vy[gIdx]) < 0.5;
+          }
+          if (wasStill) stationaryAtStart++;
+          const launchEnd = lowerBound(d.traj.ticks, d.traj.len, greenTick + 240);
+          for (let i = d.fromIdx; i < Math.min(d.toIdx + 1, launchEnd); i++) {
+            if (d.traj.ticks[i] >= greenTick && Math.hypot(d.traj.vx[i], d.traj.vy[i]) > 1.2) {
+              launchedShortly++;
+              break;
+            }
+          }
+        }
+      }
+      const spawns = stadiumData
+        ? (stadiumData.redSpawns.length >= stadiumData.blueSpawns.length ? stadiumData.redSpawns : stadiumData.blueSpawns)
+        : [];
+      const hasGrid = Boolean(regularGrid(spawns)) || spawns.length >= 2;
+      if (earlyCars >= 2 && stationaryAtStart >= Math.ceil(earlyCars * 0.6) && launchedShortly >= 2 && (hasGrid || stationaryAtStart >= 2)) {
+        sessionType = 'race';
+      } else {
+        sessionType = 'quali';
+      }
+    }
+
+    // Jeśli nadal brak finishLine (np. nietypowe wywołanie), spróbuj awaryjnie
+    if (!finishLine) return null;
+
+    const checkpoints = finishLine.checkpoints || null;
+    const trackLen = trackLine ? trackLine.length : 0;
+    const laps = [];
+    const driverStats = new Map(); // driverKey -> stats
+
+    for (const d of drivers) {
+      const teleports = obTeleportsByDriver.get(d.driverKey) || [];
+      const physIntervals = obPhysByDriver.get(d.driverKey) || [];
+      let tpIdx = lowerBound(teleports, teleports.length, startTick);
+
+      let lapStartTick = null;
+      let lapNumber = 0;
+      let invalidated = false;
+      let reversed = false;
+      let cpStage = 0; // dla checkpointów 1 -> 2
+      let maxSReached = 0;
+      let minSReached = trackLen;
+      let visitedMid = false;
+      let lastS = null;
+      let maxSessionProgress = -Infinity;
+      let startProgress = null;
+
+      for (let i = d.fromIdx; i <= d.toIdx; i++) {
+        const tk = d.traj.ticks[i];
+        const x = d.traj.x[i];
+        const y = d.traj.y[i];
+        const vx = d.traj.vx[i];
+        const vy = d.traj.vy[i];
+
+        while (tpIdx < teleports.length && teleports[tpIdx] < tk) tpIdx++;
+        const isObTp = tpIdx < teleports.length && teleports[tpIdx] === tk;
+
+        if (i === d.fromIdx) {
+          if (trackLine) {
+            const pr0 = trackLine.project(x, y, null, 200, 80, vx, vy);
+            lastS = pr0.s;
+            startProgress = pr0.s > trackLen * 0.5 ? pr0.s - trackLen : pr0.s;
+            maxSessionProgress = startProgress;
+          }
+          continue;
+        }
+
+        const prevTick = d.traj.ticks[i - 1];
+        const prevX = d.traj.x[i - 1];
+        const prevY = d.traj.y[i - 1];
+        const jumped = isObTp || tk - prevTick > 30 || Math.hypot(x - prevX, y - prevY) > teleportDist;
+
+        if (jumped) {
+          if (lapStartTick !== null) invalidated = true;
+          cpStage = 0;
+          maxSReached = 0;
+          visitedMid = false;
+          if (trackLine) {
+            lastS = trackLine.project(x, y, null, 200, 80, vx, vy).s;
+          }
+          continue;
+        }
+
+        // Bezpiecznik anty-cofania
+        if (checkpoints) {
+          if (cpStage === 0 && pointInBox(x, y, checkpoints[0])) cpStage = 1;
+          else if (cpStage === 1 && pointInBox(x, y, checkpoints[1])) cpStage = 2;
+        } else if (trackLine && (i === d.fromIdx + 1 || tk % progressEvery === 0)) {
+          const pr = trackLine.project(x, y, lastS, 200, 80, vx, vy);
+          if (lapStartTick !== null) {
+            // Śledź czy auto przejechało środek toru bez przeskoku wstecz przez metę
+            if (pr.s >= 0.35 * trackLen && pr.s <= 0.72 * trackLen) visitedMid = true;
+            if (lastS !== null) {
+              const delta = pr.s - lastS;
+              if (delta > -trackLen * 0.4 && delta < trackLen * 0.4) {
+                if (pr.s > maxSReached) maxSReached = pr.s;
+                if (pr.s < minSReached) minSReached = pr.s;
+              }
+            }
+          }
+          lastS = pr.s;
+          const totalProg = lapNumber * trackLen + (pr.s > trackLen * 0.85 && lapNumber === 0 && lapStartTick === null ? pr.s - trackLen : pr.s);
+          if (totalProg > maxSessionProgress) maxSessionProgress = totalProg;
+        }
+
+        const hit = crossesFinishLine(prevX, prevY, x, y, finishLine);
+        if (!hit) continue;
+
+        if (!hit.forward) {
+          reversed = true;
+          continue;
+        }
+
+        const crossTick = prevTick + (tk - prevTick) * hit.t;
+
+        if (lapStartTick !== null) {
+          const timeMs = Math.round(((crossTick - lapStartTick) / TICKS_PER_SEC) * 1000);
+          let passedAntiReverse = true;
+          if (checkpoints) {
+            passedAntiReverse = cpStage >= 2;
+          } else if (trackLine && trackLen > 0) {
+            passedAntiReverse = visitedMid && maxSReached >= 0.55 * trackLen;
+          }
+          const valid = !invalidated && !reversed && passedAntiReverse && timeMs >= minLapSec * 1000;
+          const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
+          lapNumber++;
+          laps.push({
+            driverKey: d.driverKey,
+            lapNumber,
+            startTick: Math.round(lapStartTick),
+            endTick: Math.round(crossTick),
+            timeMs,
+            outLap: false,
+            standingStart: sessionType === 'race' && lapNumber === 1,
+            valid,
+            botModified,
+            posAtEnd: null
+          });
+        }
+
+        // Rozpocznij pomiar nowego okrążenia od chwili przecięcia mety
+        lapStartTick = crossTick;
+        invalidated = false;
+        reversed = false;
+        cpStage = 0;
+        maxSReached = 0;
+        minSReached = trackLen;
+        visitedMid = false;
+        lastS = 0;
+      }
+
+      driverStats.set(d.driverKey, {
+        driverKey: d.driverKey,
+        startProgress,
+        maxSessionProgress
+      });
+    }
+
+    // Sortuj chronologicznie po końcu okrążenia
+    laps.sort((a, b) => a.endTick - b.endTick);
+
+    // Wylicz posAtEnd dla każdego okrążenia
+    const validByDriver = new Map();
+    for (const lap of laps) {
+      if (!lap.valid) continue;
+      let list = validByDriver.get(lap.driverKey);
+      if (!list) {
+        list = [];
+        validByDriver.set(lap.driverKey, list);
+      }
+      list.push(lap);
+    }
+
+    for (const lap of laps) {
+      let targetCount = 0;
+      const myLaps = validByDriver.get(lap.driverKey) || [];
+      for (let i = 0; i < myLaps.length; i++) {
+        if (myLaps[i].endTick <= lap.endTick) targetCount++;
+      }
+      let ahead = 0;
+      for (const [otherKey, otherLaps] of validByDriver) {
+        if (otherKey === lap.driverKey) continue;
+        let otherCount = 0;
+        let otherNthEnd = Infinity;
+        for (let i = 0; i < otherLaps.length; i++) {
+          if (otherLaps[i].endTick <= lap.endTick) otherCount++;
+          if (i + 1 === targetCount) otherNthEnd = otherLaps[i].endTick;
+        }
+        if (otherCount > targetCount || (targetCount > 0 && otherCount === targetCount && otherNthEnd < lap.endTick)) {
+          ahead++;
+        }
+      }
+      lap.posAtEnd = ahead + 1;
+    }
+
+    // Wylicz gridPos dla sesji race (najbliżej mety = P1)
+    const gridPosByDriver = new Map();
+    if (sessionType === 'race') {
+      const order = [...driverStats.values()].sort((a, b) => {
+        const pa = a.startProgress != null ? a.startProgress : -Infinity;
+        const pb = b.startProgress != null ? b.startProgress : -Infinity;
+        return pb - pa;
+      });
+      order.forEach((d, idx) => gridPosByDriver.set(d.driverKey, idx + 1));
+    }
+
+    const standings = [];
+    for (const d of drivers) {
+      const meta = driverMeta.get(d.driverKey) || { driverKey: d.driverKey, nation: null };
+      const validLaps = validByDriver.get(d.driverKey) || [];
+      const lapsCompleted = validLaps.length;
+      let totalTimeMs = null;
+      let bestLap = null;
+      let avgLapMs = null;
+      let consistencyMs = null;
+
+      if (lapsCompleted > 0) {
+        totalTimeMs = 0;
+        for (const l of validLaps) {
+          totalTimeMs += l.timeMs;
+          if (!bestLap || l.timeMs < bestLap.timeMs) bestLap = l;
+        }
+        avgLapMs = Math.round(totalTimeMs / lapsCompleted);
+        if (lapsCompleted >= 2) {
+          let sumSq = 0;
+          for (const l of validLaps) {
+            const diff = l.timeMs - avgLapMs;
+            sumSq += diff * diff;
+          }
+          consistencyMs = Math.round(Math.sqrt(sumSq / lapsCompleted));
+        }
+      }
+
+      const dInfo = driverStats.get(d.driverKey);
+      standings.push({
+        pos: 0,
+        driverKey: d.driverKey,
+        nation: meta.nation,
+        gridPos: sessionType === 'race' ? (gridPosByDriver.get(d.driverKey) || null) : null,
+        lapsCompleted,
+        totalTimeMs,
+        gapMs: null,
+        bestLapMs: bestLap ? bestLap.timeMs : null,
+        bestLapTick: bestLap ? bestLap.startTick : null,
+        avgLapMs,
+        consistencyMs,
+        cleanBestLap: bestLap ? !bestLap.botModified : null,
+        _maxProgress: dInfo ? dInfo.maxSessionProgress : -Infinity
+      });
+    }
+
+    if (sessionType === 'race') {
+      standings.sort((a, b) => {
+        if (b.lapsCompleted !== a.lapsCompleted) return b.lapsCompleted - a.lapsCompleted;
+        if (a.lapsCompleted > 0 && a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
+        return b._maxProgress - a._maxProgress;
+      });
+      const p1 = standings[0];
+      for (const s of standings) {
+        if (p1 && p1.lapsCompleted > 0 && s.lapsCompleted === p1.lapsCompleted && s.totalTimeMs != null) {
+          s.gapMs = s.totalTimeMs - p1.totalTimeMs;
+        } else {
+          s.gapMs = null;
+        }
+        delete s._maxProgress;
+      }
+    } else {
+      standings.sort((a, b) => {
+        if (a.bestLapMs == null && b.bestLapMs == null) return b._maxProgress - a._maxProgress;
+        if (a.bestLapMs == null) return 1;
+        if (b.bestLapMs == null) return -1;
+        if (a.bestLapMs !== b.bestLapMs) return a.bestLapMs - b.bestLapMs;
+        return b.lapsCompleted - a.lapsCompleted;
+      });
+      const p1 = standings[0];
+      for (const s of standings) {
+        if (p1 && p1.bestLapMs != null && s.bestLapMs != null) {
+          s.gapMs = s.bestLapMs - p1.bestLapMs;
+        } else {
+          s.gapMs = null;
+        }
+        delete s._maxProgress;
+      }
+    }
+
+    standings.forEach((s, idx) => { s.pos = idx + 1; });
+
+    return {
+      type: sessionType,
+      startTick,
+      greenTick,
+      endTick,
+      standings,
+      laps
+    };
+  }
+
+  function finalize() {
+    if (curGame) stopGame(tickNow);
+
+    // Wybierz najdłuższą grę (główną) lub ostatni widziany stadion
+    let mainGame = null;
+    let bestLen = -1;
+    for (const g of games) {
+      const len = g.endTick - g.startTick;
+      if (len > bestLen) {
+        bestLen = len;
+        mainGame = g;
+      }
+    }
+
+    const stadiumData = mainGame ? mainGame.stadiumData : lastSeenStadiumData;
+    const geometryHash = stadiumData ? hashTrackGeometry(stadiumData) : '';
+    const physicsHash = stadiumData ? hashPlayerPhysics(stadiumData) : '';
+    const knownEntry = lookupKnownTrack(knownTracks, geometryHash);
+    const matchedKnownTrack = Boolean(knownEntry);
+    const goalsCount = stadiumData ? stadiumData.goalsCount : 0;
+    const hasGoalsOrKicks = goalsScored > 0 || kicksCount > 0;
+    const spawns = stadiumData
+      ? (stadiumData.redSpawns.length >= stadiumData.blueSpawns.length ? stadiumData.redSpawns : stadiumData.blueSpawns)
+      : [];
+    const hasRegularGrid = Boolean(regularGrid(spawns));
+    const cameraFollowPlayer = stadiumData ? stadiumData.cameraFollow === 'player' : false;
+    const singleActiveTeam = activeTeams.size === 1;
+
+    // Pętlę wyznaczamy tylko, gdy nie jest to oczywisty mecz piłkarski
+    let rawTrackLine = null;
+    const footballPreCheck = goalsCount >= 2 && hasGoalsOrKicks && !matchedKnownTrack;
+    if (!footballPreCheck && mainGame) {
+      rawTrackLine = buildTrackLineFromGame(mainGame);
+    }
+    const loopDetected = Boolean(rawTrackLine);
+
+    const signals = {
+      goalsCount,
+      hasGoalsOrKicks,
+      matchedKnownTrack,
+      loopDetected,
+      cameraFollowPlayer,
+      singleActiveTeam,
+      hasRegularGrid,
+      botChatSignals
+    };
+
+    let mode = 'unknown';
+    let confidence = 0.25;
+    if (footballPreCheck) {
+      mode = 'football';
+      confidence = 0.95;
+    } else if ((goalsCount < 2 || !hasGoalsOrKicks) && (matchedKnownTrack || loopDetected)) {
+      mode = 'racing';
+      confidence = matchedKnownTrack ? 0.85 : 0.7;
+      if (cameraFollowPlayer) confidence += 0.05;
+      if (singleActiveTeam) confidence += 0.05;
+      if (hasRegularGrid) confidence += 0.05;
+      if (botChatSignals > 0) confidence += 0.1;
+      confidence = Math.min(1, Math.round(confidence * 100) / 100);
+    } else if (goalsCount >= 2) {
+      mode = 'football';
+      confidence = 0.75;
+    }
+
+    if (mode !== 'racing') {
+      return {
+        detection: { mode, confidence, signals },
+        track: stadiumData
+          ? {
+            name: stadiumData.name,
+            geometryHash,
+            physicsHash,
+            knownTrackId: knownEntry && knownEntry.id != null ? knownEntry.id : null,
+            finishLine: null
+          }
+          : null,
+        sessions: []
+      };
+    }
+
+    const moveInfo = findFirstMoveInfo(mainGame);
+    const finishLine = detectFinishLine(stadiumData, rawTrackLine, {
+      knownTracks,
+      geometryHash,
+      startPoint: moveInfo.startPoint,
+      moveDir: moveInfo.moveDir
+    });
+
+    // Wyrównaj TrackLine tak, żeby s = 0 leżało na wykrytej linii start-meta
+    let trackLine = rawTrackLine;
+    if (trackLine && finishLine && finishLine.p0 && finishLine.p1) {
+      const mx = (finishLine.p0[0] + finishLine.p1[0]) / 2;
+      const my = (finishLine.p0[1] + finishLine.p1[1]) / 2;
+      const s0 = trackLine.project(mx, my, null, 200, 80, finishLine.direction[0], finishLine.direction[1]).s;
+      trackLine = trackLine.rotateStart(s0);
+    }
+
+    const sessions = [];
+    for (const g of games) {
+      if (g.geometryHash !== geometryHash) continue;
+      const segments = splitGameSegments(g);
+      for (const seg of segments) {
+        const s = analyzeSegment(seg, finishLine, trackLine, stadiumData);
+        if (s) sessions.push(s);
+      }
+    }
+
+    const trackFinishLine = finishLine
+      ? {
+        source: finishLine.source,
+        p0: finishLine.p0,
+        p1: finishLine.p1,
+        direction: finishLine.direction
+      }
+      : null;
+
+    return {
+      detection: { mode, confidence, signals },
+      track: {
+        name: (knownEntry && knownEntry.name) || (stadiumData && stadiumData.name) || null,
+        geometryHash,
+        physicsHash,
+        knownTrackId: finishLine ? finishLine.knownTrackId : null,
+        finishLine: trackFinishLine
+      },
+      sessions
+    };
+  }
+
+  return {
+    attach: function (r) {
+      room = r;
+      tickNow = 0;
+      result = null;
+      seeStadium(r.S);
+      if (Array.isArray(r.I)) {
+        for (let i = 0; i < r.I.length; i++) {
+          driverLabel(r.I[i]);
+          if (r.I[i].ea && (r.I[i].ea.$ === 1 || r.I[i].ea.$ === 2)) activeTeams.add(r.I[i].ea.$);
+        }
+      }
+      addRoomListener(r, roomHandlers);
+      if (r.K) startGame(0, r);
+    },
+    onEvent: onEvent,
+    onTick: onTick,
+    detach: function () {
+      if (room) {
+        removeRoomListener(room, roomHandlers);
+        result = finalize();
+        room = null;
+      }
+    },
+    get result() {
+      if (result === null && room === null && (games.length > 0 || lastSeenStadiumData !== null)) {
+        result = finalize();
+      }
+      return result;
+    }
+  };
+}

@@ -118,7 +118,13 @@ function analyze(bytes, options) {
     target = rep.mf,
     stats = createFootballStats();
   stats.attach(rep.T);
-  for (var i = 0; i < collectors.length; i++) collectors[i].attach(rep.T);
+  var eventCollectors = [],
+    tickCollectors = [];
+  for (var i = 0; i < collectors.length; i++) {
+    collectors[i].attach && collectors[i].attach(rep.T);
+    'function' === typeof collectors[i].onEvent && eventCollectors.push(collectors[i]);
+    'function' === typeof collectors[i].onTick && tickCollectors.push(collectors[i]);
+  }
   // czas gola: statystyki go nie zapisują, więc sprawdzamy, kiedy przybywa goli w bieżącym meczu
   var goalTimes = [],
     seenMatches = 0,
@@ -133,12 +139,14 @@ function analyze(bytes, options) {
     for (; null != rep.gg && rep.hg == rep.Y;) {
       var e = rep.gg;
       e.apply(rep.T);
+      for (var ecIdx = 0; ecIdx < eventCollectors.length; ecIdx++) eventCollectors[ecIdx].onEvent(e, rep.Y, rep.T);
       null != rep.fc && rep.fc(e);
       rep.Dl();
       watchGoals()
     }
     rep.Y++;
     rep.T.C(1);
+    for (var tcIdx = 0; tcIdx < tickCollectors.length; tcIdx++) tickCollectors[tcIdx].onTick(rep.Y, rep.T);
     steps++;
     watchGoals();
     if (positionsEvery && 0 === rep.Y % positionsEvery) {
