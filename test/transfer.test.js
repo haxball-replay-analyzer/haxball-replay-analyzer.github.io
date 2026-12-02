@@ -44,5 +44,18 @@ for (const [name, file] of replays) {
       assert.ok(transfer.every((b) => b.byteLength === 0));
       assert.deepStrictEqual(core.unpackAnalysis(received), r);
     });
+
+    it('wynik z podpiętym createRaceStats() (pole race) przechodzi przez packAnalysis/unpackAnalysis bez zmian', () => {
+      const race = core.createRaceStats();
+      const withRace = core.analyzeReplay(fs.readFileSync(file), { collectors: [race] });
+      withRace.race = race.result;
+      const { message, transfer } = core.packAnalysis(withRace);
+      assert.equal('playerPos' in message, false);
+      const received = structuredClone(message, { transfer });
+      assert.ok(transfer.every((b) => b.byteLength === 0));
+      const unpacked = core.unpackAnalysis(received);
+      assert.deepStrictEqual(unpacked.race, withRace.race);
+      assert.deepStrictEqual(unpacked, withRace);
+    });
   });
 }

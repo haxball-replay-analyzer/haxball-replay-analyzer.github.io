@@ -34,6 +34,7 @@ export function unpackPlayerPos(data) {
 }
 
 // Cały wynik analizy: { message, transfer } do postMessage(message, transfer).
+// Lekkie pola dodatkowych kolektorów (np. `race`) są kopiowane bezpośrednio i przechodzą przez structuredClone bez zmian.
 export function packAnalysis(result) {
   if (!result.playerPos) return { message: result, transfer: [] };
   var packed = packPlayerPos(result.playerPos),

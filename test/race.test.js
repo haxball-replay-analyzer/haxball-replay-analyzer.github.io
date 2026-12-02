@@ -529,6 +529,153 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(s.standings[0].lapsCompleted, 2);
     assert.equal(s.standings[0].cleanBestLap, false);
   });
+
+  it('pauza gry (Oa > 0) nie unieważnia okrążenia i nie wlicza się do jego czasu', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const d1 = { V: 1, w: 'pausing_driver', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -170 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 60; i++) {
+      tk++;
+      const pose = ovalPose(-Math.PI / 2 - 0.3 + (0.3 * (i + 1)) / 60, 0.3 / 60);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI) / 600;
+    let th = -Math.PI / 2;
+    for (let i = 0; i < 300; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    // Pauza 180 ticków (3 s) w trakcie okrążenia
+    room.K.Oa = 1;
+    for (let i = 0; i < 180; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    room.K.Oa = 0;
+    for (let i = 0; i < 300; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.laps.length, 1);
+    assert.equal(s.laps[0].valid, true);
+    assert.ok(Math.abs(s.laps[0].timeMs - 10000) <= 50);
+  });
+
+  it('przejazd przez równoległy pit-lane obok mety zalicza ważne okrążenie bez łączenia dwóch okrążeń', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const d1 = { V: 1, w: 'pit_driver', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -170 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 60; i++) {
+      tk++;
+      const pose = ovalPose(-Math.PI / 2 - 0.3 + (0.3 * (i + 1)) / 60, 0.3 / 60);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI) / 600;
+    let th = -Math.PI / 2;
+    // Okrążenie 1 po torze głównym (buduje TrackLine)
+    for (let i = 0; i < 600; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    // Okrążenie 2 z zjazdem do równoległego pit-lane przy końcu okrążenia (y ~ -420 zamiast -170 przy x = 0)
+    for (let i = 0; i < 600; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      const frac = i / 600;
+      const pitShift = frac > 0.75 ? -250 * Math.sin(((frac - 0.75) / 0.25) * (Math.PI / 2)) : 0;
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y + pitShift; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    // Okrążenie 3 z powrotem na tor główny
+    for (let i = 0; i < 600; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      const frac = i / 600;
+      const pitShift = frac < 0.25 ? -250 * Math.cos((frac / 0.25) * (Math.PI / 2)) : 0;
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y + pitShift; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.laps.length, 3);
+    assert.ok(s.laps.every((l) => l.valid));
+  });
+
+  it('wyścig ze startu zatrzymanego liczy totalTimeMs i kolejność od greenTick do mety, nie sumę okrążeń', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    const d1 = { V: 1, w: 'pole', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const d2 = { V: 2, w: 'p2_grid', Kd: 'de', ea: { $: 2 }, H: { a: { x: -125, y: -140 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1, d2]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 30; i++) {
+      tk++;
+      d1.H.D.x = 0; d1.H.D.y = 0;
+      d2.H.D.x = 0; d2.H.D.y = 0;
+      race.onTick(tk, room);
+    }
+    // d1 z P1 startuje bliżej mety (-0.25 rad) i jedzie 1200 ticków do mety 2. okrążenia;
+    // d2 z P2 startuje dalej (-0.65 rad) i mija metę 2. okrążenia 40 ticków później (mimo szybszych okrążeń po pierwszym przecięciu)
+    const total1 = 1200;
+    const total2 = 1240;
+    const start1 = -Math.PI / 2 - 0.25;
+    const start2 = -Math.PI / 2 - 0.65;
+    const om1 = (2 * Math.PI * 2 + 0.30) / total1;
+    const om2 = (2 * Math.PI * 2 + 0.70) / total2;
+    for (let i = 1; i <= total2; i++) {
+      tk++;
+      const th1 = start1 + om1 * Math.min(i, total1);
+      const th2 = start2 + om2 * i;
+      const p1 = ovalPose(th1, i <= total1 ? om1 : 0);
+      const p2 = ovalPose(th2, om2);
+      d1.H.a.x = p1.x; d1.H.a.y = p1.y; d1.H.D.x = p1.vx; d1.H.D.y = p1.vy;
+      d2.H.a.x = p2.x; d2.H.a.y = p2.y; d2.H.D.x = p2.vx; d2.H.D.y = p2.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.type, 'race');
+    assert.equal(s.standings[0].driverKey, 'pole');
+    assert.equal(s.standings[1].driverKey, 'p2_grid');
+    assert.ok(s.standings[1].gapMs > 400);
+  });
 });
 
 const raceReplay = process.env.HBRA_RACE_REPLAY;

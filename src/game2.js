@@ -32,6 +32,7 @@ import {
 var replayerHooks = {
   onClearStats: function () { },
   onStats: function (match) { },
+  onRaceStats: function (race) { },
   onPlayerList: function (playerList) { },
   onPlayerPos: function (playerPos) { },
   onProgress: function (fraction) { }, // postęp analizy 0..1 (ekran „Analyzing...”)
@@ -182,6 +183,7 @@ function resetReplay() {
 
 function newReplay() {
   cameraPoint = null;
+  pendingFollowDriver = null;
   replayerHooks.onClearStats();
 }
 
@@ -220,6 +222,8 @@ function leaveReplayer() {
   lastAnalysis = null;
   players = [];
   // id gracza z poprzedniej powtórki to w nowej zwykle inny człowiek albo nikt (TD-036)
+  activeReplayer = null;
+  pendingFollowDriver = null;
   playerToFollow = 0;
   cameraPoint = null;
   followView.room = null;
@@ -586,6 +590,8 @@ function removePopups() {
 
 var players = [], playSounds = false, autoClick = false, autoClickValue;
 var lastAnalysis = null; // wynik analyzeReplay() wczytanej powtórki
+var activeReplayer = null; // aktywna instancja Vb otwartego odtwarzacza
+var pendingFollowDriver = null; // kierowca do śledzenia po zakończeniu skoku seekToTick
 var playerToFollow = 0, mainCanvas;
 // kamera przypięta do punktu boiska (Shift+klik, PR #16): {x, y} albo null
 var cameraPoint = null;
@@ -678,6 +684,7 @@ function setPlayerToFollow(id) {
 
 // przypina kamerę do punktu boiska; kończy śledzenie gracza i piłki
 function setCameraPoint(pt) {
+  pendingFollowDriver = null;
   playerToFollow = 0;
   cameraPoint = pt ? { x: pt.x, y: pt.y } : null;
   updateFollowSelect();
@@ -732,6 +739,84 @@ export function watchGoal(par) {
   autoClick = true;
   autoClickValue = '' + g;
   document.getElementsByClassName("timebar")[0].click();
+}
+
+function resolveDriverId(driverKey, room) {
+  if (typeof driverKey === 'number' && driverKey > 0) return driverKey;
+  if (driverKey == null || driverKey === '') return 0;
+  var key = String(driverKey);
+  var dupMatch = key.match(/^(.+) \((\d+)\)$/);
+  var base = dupMatch ? dupMatch[1] : null;
+  var nth = dupMatch ? Number(dupMatch[2]) : 0;
+
+  if (room && Array.isArray(room.I)) {
+    var activeExact = null;
+    var anyExact = null;
+    var baseMatches = [];
+    for (var i = 0; i < room.I.length; i++) {
+      var p = room.I[i];
+      if (!p || p.V === 0) continue;
+      if (p.w === key) {
+        if (!anyExact) anyExact = p;
+        if (null != p.H && !activeExact) activeExact = p;
+      }
+      if (base && p.w === base) baseMatches.push(p);
+    }
+    if (activeExact) return activeExact.V;
+    if (anyExact) return anyExact.V;
+    if (base && nth >= 2 && baseMatches.length >= nth) return baseMatches[nth - 1].V;
+  }
+
+  var uniquePlayers = [];
+  var seenIds = new Set();
+  for (var j = 0; j < players.length; j++) {
+    var pl = players[j];
+    if (!pl || pl.V === 0 || seenIds.has(pl.V)) continue;
+    seenIds.add(pl.V);
+    uniquePlayers.push(pl);
+  }
+  for (var k = 0; k < uniquePlayers.length; k++) {
+    if (uniquePlayers[k].w === key) return uniquePlayers[k].V;
+  }
+  if (base && nth >= 2) {
+    var count = 0;
+    for (var m = 0; m < uniquePlayers.length; m++) {
+      if (uniquePlayers[m].w === base) {
+        count++;
+        if (count === nth) return uniquePlayers[m].V;
+      }
+    }
+  }
+  return 0;
+}
+
+// Przenosi odtwarzacz na wybrany tick (np. start okrążenia z Race Stats) i opcjonalnie ustawia Player To Follow.
+export function seekToTick(tick, options) {
+  options = options || {};
+  if (!activeReplayer || !activeReplayer.ya || !activeReplayer.je) return false;
+  var rep = activeReplayer.ya;
+  var ctrl = activeReplayer.je;
+  var targetTick = Math.max(0, Math.min(Math.round(Number(tick) || 0), rep.mf));
+  var targetMs = targetTick * rep.mh;
+
+  if (options.followDriver != null) {
+    pendingFollowDriver = options.followDriver;
+    var immediateId = resolveDriverId(options.followDriver, rep.T);
+    if (0 !== immediateId) setPlayerToFollow(immediateId);
+  } else {
+    pendingFollowDriver = null;
+  }
+
+  if (options.play !== false && typeof ctrl.startPlayback === 'function') {
+    ctrl.startPlayback();
+  }
+  rep.er(targetMs);
+  if (!ctrl.Wf) {
+    ctrl.Wf = !0;
+    ctrl.Vp();
+    ctrl.el();
+  }
+  return true;
 }
 
 function hc() {
@@ -1294,6 +1379,14 @@ function ha(a) {
     k.classList.toggle('icon-pause', e)
   }
   setPlayIcon();
+  this.startPlayback = function () {
+    if (!e) {
+      e = !0;
+      playedSinceOpen = !0;
+      setPlayIcon();
+      b();
+    }
+  };
   d.get('play').onclick = function () {
     e = !e;
     e && (playedSinceOpen = !0);
@@ -2054,7 +2147,12 @@ function Vb(a) {
   };
   this.je.Up = function () {
     b.j.me(null == a.T.K);
-    c.ri(a.T)
+    c.ri(a.T);
+    if (null != pendingFollowDriver) {
+      var fid = resolveDriverId(pendingFollowDriver, a.T);
+      if (0 !== fid) setPlayerToFollow(fid);
+      pendingFollowDriver = null;
+    }
   };
   this.je.el = function () {
     b.j.Fb.Eb.Xq()
@@ -4978,6 +5076,7 @@ u.analysisDone = function (a, result) {
     replayerHooks.onPlayerList(result.playerList);
     replayerHooks.onPlayerPos(result.playerPos);
     replayerHooks.onStats(result.matches);
+    replayerHooks.onRaceStats(result.race || null);
   } catch (e) {
     u.replayError(e);
     return
@@ -4996,7 +5095,10 @@ u.openPlayer = function (a) {
   try {
     // odtwarzacz tylko do oglądania: start na początku, pauza, 1x (ha)
     var b = new Vb(new Jb(new Uint8Array(a), new fa));
+    activeReplayer = b;
     b.je.de = function () {
+      if (activeReplayer === b) activeReplayer = null;
+      pendingFollowDriver = null;
       b.ia();
       u.xb()
     };

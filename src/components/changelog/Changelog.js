@@ -5,6 +5,15 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.3.9',
+    date: '02.12.2026',
+    changes: [
+      'Added Race Stats view for racing replays (auto-detected, with a Football / Racing switch to toggle back to Football stats)',
+      'Race & qualifying standings, solo driver summary, lap times with deltas, lap time & position progression charts, track preview with the detected start/finish line and driver heatmap',
+      'Click "Watch lap" or a Best Lap time to jump straight to the start of that lap and follow the driver with the camera'
+    ]
+  },
+  {
     version: '3.3.8',
     date: '28.11.2026',
     changes: [

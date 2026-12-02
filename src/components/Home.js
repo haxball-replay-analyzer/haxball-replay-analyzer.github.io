@@ -4,7 +4,7 @@ import { handleFile, replayFromSite, configureReplayer } from "../game2.js";
 import LoadingScreen from "./LoadingScreen";
 import { useSelector, useDispatch } from "react-redux";
 import { setMainMode, setUserUploaded } from "../slices/mainModeSlice";
-import { setDivStyle, setStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves } from "../slices/gameStatsSlice";
+import { setDivStyle, setStats, setRaceStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves } from "../slices/gameStatsSlice";
 import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
@@ -432,6 +432,10 @@ function Home() {
     dispatch(setPlayerPos(el));
   }
 
+  function setRaceStatsExp(race) {
+    dispatch(setRaceStats(race));
+  }
+
   function dispatchClearStatsExp() {
     dispatch(clearStats());
   }
@@ -514,6 +518,7 @@ function Home() {
     onShowStats: showStatsExp,
     onPlayerOpened: playerOpenedExp,
     onStats: setGameStatsExp,
+    onRaceStats: setRaceStatsExp,
     onPlayerList: setPlayerListExp,
     onPlayerPos: setPlayerPosExp,
     onClearStats: dispatchClearStatsExp,

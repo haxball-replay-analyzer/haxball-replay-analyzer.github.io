@@ -7,18 +7,21 @@
 //           { type: 'error', kind: 'other', message, code, limit }  code i limit przy przekroczonym
 //                                                      limicie analizy ('replay_too_long', 'replay_too_large')
 // Strona tworzy nowy Worker na każdą analizę i kończy go po wyniku (src/analysis/client.js).
-import { analyzeReplay, packAnalysis } from '@hbra/replay-core';
+import { analyzeReplay, createRaceStats, packAnalysis } from '@hbra/replay-core';
 import { Kb, q } from '@hbra/replay-core/haxball';
 
 self.onmessage = function (ev) {
   var data = ev.data;
   try {
+    var race = createRaceStats();
     var result = analyzeReplay(data.bytes, {
+      collectors: [race],
       progressEvery: data.progressEvery,
       onProgress: function (value) {
         self.postMessage({ type: 'progress', value: value })
       }
     });
+    result.race = race.result;
     var packed = packAnalysis(result);
     self.postMessage({ type: 'result', result: packed.message }, packed.transfer)
   } catch (e) {

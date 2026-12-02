@@ -226,6 +226,379 @@ table {
   }
 }
 
+.stats-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  background-color: #13181c;
+  border: 1px solid #2c373d;
+  border-radius: 4px;
+  overflow: hidden;
+
+  button {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 3px 9px !important;
+    font-size: 12px !important;
+    font-weight: 600;
+    color: #9fb0b9;
+    cursor: pointer;
+
+    &.active {
+      background-color: #244967 !important;
+      color: #ffffff;
+      cursor: default;
+    }
+
+    &:not(.active):hover {
+      background-color: #21303a !important;
+      color: #ffffff;
+    }
+  }
+}
+
+.race-stats-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.race-stats-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-right: 110px !important;
+}
+
+.race-header-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.race-track-title {
+  font-weight: 700;
+  font-size: 17px;
+  color: #ffffff;
+}
+
+.race-badge {
+  background-color: #2c373d;
+  color: #cbd5e1;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.race-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.race-stats-body {
+  display: flex;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding-top: 8px;
+}
+
+.race-stats-left {
+  flex: 1.15;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.race-stats-right {
+  flex: 0.95;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.race-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  margin: 10px 0 6px;
+
+  &:first-child {
+    margin-top: 2px;
+  }
+}
+
+.race-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+
+  th,
+  td {
+    padding: 5px 6px;
+    border-bottom: 1px solid #263138;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  th {
+    color: #9fb0b9;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    position: sticky;
+    top: 0;
+    background-color: #1a2125;
+    z-index: 1;
+  }
+
+  td.num,
+  th.num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  tbody tr:hover {
+    background-color: #222d33;
+  }
+
+  tbody tr.selected {
+    background-color: #244a67;
+  }
+
+  tbody tr.best-lap-row {
+    background-color: rgba(6, 214, 160, 0.12);
+  }
+
+  tbody tr.invalid-lap-row {
+    opacity: 0.68;
+  }
+}
+
+.race-driver-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.race-best-link {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: #4cc9f0 !important;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    color: #ffd166 !important;
+  }
+}
+
+.race-watch-btn {
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.race-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.race-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+
+  &.best {
+    background-color: rgba(6, 214, 160, 0.22);
+    color: #06d6a0;
+  }
+
+  &.info {
+    background-color: rgba(76, 201, 240, 0.2);
+    color: #4cc9f0;
+  }
+
+  &.warn {
+    background-color: rgba(255, 209, 102, 0.2);
+    color: #ffd166;
+  }
+
+  &.invalid {
+    background-color: rgba(247, 37, 133, 0.22);
+    color: #fb7185;
+  }
+
+  &.bot {
+    background-color: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+  }
+}
+
+.race-solo-card {
+  background-color: #141a1e;
+  border: 1px solid #2c373d;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.race-solo-driver {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.race-solo-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.race-metric {
+  background-color: #1d262b;
+  border-radius: 4px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.race-metric-label {
+  font-size: 11px;
+  color: #9fb0b9;
+  text-transform: uppercase;
+}
+
+.race-metric-value {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.race-chart-card {
+  background-color: #141a1e;
+  border: 1px solid #2c373d;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.race-chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.race-chart-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.race-chart-note {
+  font-size: 11px;
+  color: #9fb0b9;
+}
+
+.race-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.race-chart-empty,
+.race-table-empty,
+.race-stats-empty {
+  text-align: center;
+  color: #9fb0b9;
+  padding: 16px 8px;
+}
+
+.race-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+
+.race-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 3px;
+  padding: 2px 5px !important;
+  font-size: 11px !important;
+  color: #cbd5e1;
+  cursor: pointer;
+
+  &.active {
+    background-color: #244a67 !important;
+    color: #ffffff;
+  }
+}
+
+.race-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.race-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.race-heatmap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #cbd5e1;
+}
+
+.race-canvas-frame {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
 .view-wrapper {
   position: absolute;
   width: 100%;

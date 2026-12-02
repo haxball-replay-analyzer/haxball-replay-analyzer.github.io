@@ -15,7 +15,11 @@ export const gameStatsSlice = createSlice({
     connectHalves: false,
     connectedHalves: false,
     redTeamNames: [],
-    blueTeamNames: []
+    blueTeamNames: [],
+    race: null,
+    statsMode: 'auto',
+    selectedRaceSession: 0,
+    selectedRaceDriver: null
   },
   reducers: {
     setDivStyle: (state, action) => {
@@ -72,8 +76,36 @@ export const gameStatsSlice = createSlice({
         selectedMatch: 0,
         selectedStat: -1,
         selectedPlayer: -1,
-        selectedHeatmap: 'Heatmap'
+        selectedHeatmap: 'Heatmap',
+        race: null,
+        statsMode: 'auto',
+        selectedRaceSession: 0,
+        selectedRaceDriver: null
       })
+    },
+    setRaceStats: (state, action) => {
+      state.race = action.payload || null;
+      state.statsMode = 'auto';
+      state.selectedRaceSession = 0;
+      state.selectedRaceDriver = null;
+    },
+    setStatsMode: (state, action) => {
+      state.statsMode = action.payload;
+    },
+    selectRaceSession: (state, action) => {
+      state.selectedRaceSession = Number(action.payload);
+      state.selectedRaceDriver = null;
+    },
+    showNextRaceSession: (state) => {
+      state.selectedRaceSession++;
+      state.selectedRaceDriver = null;
+    },
+    showPreviousRaceSession: (state) => {
+      state.selectedRaceSession--;
+      state.selectedRaceDriver = null;
+    },
+    selectRaceDriver: (state, action) => {
+      state.selectedRaceDriver = action.payload;
     },
     setConnectHalves: (state, action) => {
       state.connectHalves = action.payload
@@ -94,6 +126,6 @@ export const gameStatsSlice = createSlice({
 })
 
 // Action creators are generated for each case reducer function
-export const { testFunction, setDivStyle, setStats, showNextMatch, showPreviousMatch, selectMatch, selectStat, selectPlayer, selectHeatmap, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, splitHalves, setConnectedHalves } = gameStatsSlice.actions
+export const { testFunction, setDivStyle, setStats, showNextMatch, showPreviousMatch, selectMatch, selectStat, selectPlayer, selectHeatmap, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, splitHalves, setConnectedHalves, setRaceStats, setStatsMode, selectRaceSession, showNextRaceSession, showPreviousRaceSession, selectRaceDriver } = gameStatsSlice.actions
 
 export default gameStatsSlice.reducer

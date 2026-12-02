@@ -8,7 +8,7 @@
 // Gdy przeglądarka nie ma Workerów albo Worker się nie wczytał, analiza idzie na głównym wątku
 // (jak przed TD-019). Błąd wersji pliku: Error z polem replayVersion (z Workera nie da się
 // przekazać obiektu błędu HaxBalla; game2.js odtwarza go jako Kb).
-import { analyzeReplay, unpackAnalysis } from '@hbra/replay-core';
+import { analyzeReplay, createRaceStats, unpackAnalysis } from '@hbra/replay-core';
 
 var current = null;
 
@@ -42,7 +42,13 @@ export function analyzeInWorker(bytes, options) {
     function runHere() {
       if (settled) return;
       try {
-        var result = analyzeReplay(bytes, { onProgress: options.onProgress, progressEvery: options.progressEvery });
+        var race = createRaceStats();
+        var result = analyzeReplay(bytes, {
+          collectors: [race],
+          onProgress: options.onProgress,
+          progressEvery: options.progressEvery
+        });
+        result.race = race.result;
         finish();
         resolve(result)
       } catch (e) {

@@ -102,6 +102,27 @@ function hasIntervalOverlap(intervals, startTick, endTick) {
   return false;
 }
 
+function pausedTicksBetween(pauseIntervals, tA, tB) {
+  if (!pauseIntervals || pauseIntervals.length === 0 || tB <= tA) return 0;
+  let sum = 0;
+  for (let i = 0; i < pauseIntervals.length; i++) {
+    const ps = pauseIntervals[i][0];
+    const peEnd = pauseIntervals[i][1] + 1;
+    if (peEnd <= tA) continue;
+    if (ps >= tB) break;
+    const from = tA > ps ? tA : ps;
+    const to = tB < peEnd ? tB : peEnd;
+    if (to > from) sum += to - from;
+  }
+  return sum;
+}
+
+function activeTicksBetween(pauseIntervals, tA, tB) {
+  if (tB <= tA) return 0;
+  const active = (tB - tA) - pausedTicksBetween(pauseIntervals, tA, tB);
+  return active > 0 ? active : 0;
+}
+
 function lookupKnownTrack(knownTracks, geometryHash) {
   if (!knownTracks || !geometryHash) return null;
   if (knownTracks instanceof Map) return knownTracks.get(geometryHash) || null;
@@ -186,7 +207,9 @@ export function createRaceStats(options = {}) {
       physicsHash: stData ? hashPlayerPhysics(stData) : '',
       isKnownTrack: Boolean(lookupKnownTrack(knownTracks, geomHash)),
       trajectories: new Map(), // driverKey -> trajectory
-      lastPos: new Map() // driverKey -> { tick, x, y }
+      lastPos: new Map(), // driverKey -> { tick, x, y }
+      pauseIntervals: [],
+      curPause: null
     };
     games.push(curGame);
   }
@@ -290,7 +313,17 @@ export function createRaceStats(options = {}) {
     if (!g || !curGame) return;
 
     curGame.endTick = tick;
-    if (g.Oa > 0) return; // gra zatrzymana przez pause
+    if (g.Oa > 0) {
+      // Zapamiętaj przedziały pauzy gry, żeby nie unieważniać okrążenia i nie wliczać pauzy do czasu
+      if (curGame.curPause && tick <= curGame.curPause[1] + 1) {
+        curGame.curPause[1] = tick;
+      } else {
+        curGame.curPause = [tick, tick];
+        curGame.pauseIntervals.push(curGame.curPause);
+      }
+      return;
+    }
+    curGame.curPause = null;
 
     // Szybka ścieżka dla potwierdzonych meczów piłkarskich: nie gromadzimy trajektorii aut
     if (curGame.stadiumData && curGame.stadiumData.goalsCount >= 2 && !curGame.isKnownTrack && (goalsScored > 0 || kicksCount > 0)) {
@@ -343,7 +376,8 @@ export function createRaceStats(options = {}) {
         const y = traj.y[i];
         while (tpIdx < teleports.length && teleports[tpIdx] < tk) tpIdx++;
         const isObTp = tpIdx < teleports.length && teleports[tpIdx] === tk;
-        const jumped = prevX !== null && (Math.hypot(x - prevX, y - prevY) > teleportDist || tk - prevTick > 30 || isObTp);
+        const activeGap = prevTick !== null ? activeTicksBetween(game.pauseIntervals, prevTick, tk) : 0;
+        const jumped = prevX !== null && (Math.hypot(x - prevX, y - prevY) > teleportDist || activeGap > 30 || isObTp);
         prevX = x;
         prevY = y;
         prevTick = tk;
@@ -576,6 +610,7 @@ export function createRaceStats(options = {}) {
     const trackLen = trackLine ? trackLine.length : 0;
     const laps = [];
     const driverStats = new Map(); // driverKey -> stats
+    const lastValidEndExactByDriver = new Map(); // driverKey -> dokładny crossTick ostatniego ważnego okrążenia
 
     for (const d of drivers) {
       const teleports = obTeleportsByDriver.get(d.driverKey) || [];
@@ -593,6 +628,7 @@ export function createRaceStats(options = {}) {
       let lastS = null;
       let maxSessionProgress = -Infinity;
       let startProgress = null;
+      let lastValidEndExact = null;
 
       for (let i = d.fromIdx; i <= d.toIdx; i++) {
         const tk = d.traj.ticks[i];
@@ -617,7 +653,8 @@ export function createRaceStats(options = {}) {
         const prevTick = d.traj.ticks[i - 1];
         const prevX = d.traj.x[i - 1];
         const prevY = d.traj.y[i - 1];
-        const jumped = isObTp || tk - prevTick > 30 || Math.hypot(x - prevX, y - prevY) > teleportDist;
+        const activeGap = activeTicksBetween(game.pauseIntervals, prevTick, tk);
+        const jumped = isObTp || activeGap > 30 || Math.hypot(x - prevX, y - prevY) > teleportDist;
 
         if (jumped) {
           if (lapStartTick !== null) invalidated = true;
@@ -652,7 +689,24 @@ export function createRaceStats(options = {}) {
           if (totalProg > maxSessionProgress) maxSessionProgress = totalProg;
         }
 
-        const hit = crossesFinishLine(prevX, prevY, x, y, finishLine);
+        let hit = crossesFinishLine(prevX, prevY, x, y, finishLine);
+        if (!hit && lapStartTick !== null) {
+          // Przejazd przez równoległy pit-lane obok prostej start-meta po przejechaniu pełnej pętli toru
+          const antiRevReady = checkpoints
+            ? cpStage >= 2
+            : (trackLine && trackLen > 0 && visitedMid && maxSReached >= 0.55 * trackLen);
+          if (antiRevReady) {
+            const pitHit = crossesFinishLine(prevX, prevY, x, y, finishLine, 650);
+            if (pitHit && pitHit.forward) {
+              if (!trackLine || trackLen <= 0) {
+                hit = pitHit;
+              } else {
+                const prPit = trackLine.project(pitHit.x, pitHit.y, null, 200, 80, vx, vy);
+                if (Math.abs(trackLine.diff(prPit.s, 0)) <= 0.2 * trackLen) hit = pitHit;
+              }
+            }
+          }
+        }
         if (!hit) continue;
 
         if (!hit.forward) {
@@ -663,7 +717,7 @@ export function createRaceStats(options = {}) {
         const crossTick = prevTick + (tk - prevTick) * hit.t;
 
         if (lapStartTick !== null) {
-          const timeMs = Math.round(((crossTick - lapStartTick) / TICKS_PER_SEC) * 1000);
+          const timeMs = Math.round((activeTicksBetween(game.pauseIntervals, lapStartTick, crossTick) / TICKS_PER_SEC) * 1000);
           let passedAntiReverse = true;
           if (checkpoints) {
             passedAntiReverse = cpStage >= 2;
@@ -673,6 +727,7 @@ export function createRaceStats(options = {}) {
           const valid = !invalidated && !reversed && passedAntiReverse && timeMs >= minLapSec * 1000;
           const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
           lapNumber++;
+          if (valid) lastValidEndExact = crossTick;
           laps.push({
             driverKey: d.driverKey,
             lapNumber,
@@ -698,6 +753,7 @@ export function createRaceStats(options = {}) {
         lastS = 0;
       }
 
+      if (lastValidEndExact !== null) lastValidEndExactByDriver.set(d.driverKey, lastValidEndExact);
       driverStats.set(d.driverKey, {
         driverKey: d.driverKey,
         startProgress,
@@ -780,6 +836,11 @@ export function createRaceStats(options = {}) {
         }
       }
 
+      const lastEndExact = lastValidEndExactByDriver.get(d.driverKey);
+      if (sessionType === 'race' && lapsCompleted > 0 && lastEndExact != null && lastEndExact > greenTick) {
+        totalTimeMs = Math.round((activeTicksBetween(game.pauseIntervals, greenTick, lastEndExact) / TICKS_PER_SEC) * 1000);
+      }
+
       const dInfo = driverStats.get(d.driverKey);
       standings.push({
         pos: 0,
@@ -794,14 +855,18 @@ export function createRaceStats(options = {}) {
         avgLapMs,
         consistencyMs,
         cleanBestLap: bestLap ? !bestLap.botModified : null,
-        _maxProgress: dInfo ? dInfo.maxSessionProgress : -Infinity
+        _maxProgress: dInfo ? dInfo.maxSessionProgress : -Infinity,
+        _finishExact: lastEndExact != null ? lastEndExact : Infinity
       });
     }
 
     if (sessionType === 'race') {
       standings.sort((a, b) => {
         if (b.lapsCompleted !== a.lapsCompleted) return b.lapsCompleted - a.lapsCompleted;
-        if (a.lapsCompleted > 0 && a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
+        if (a.lapsCompleted > 0) {
+          if (a._finishExact !== b._finishExact) return a._finishExact - b._finishExact;
+          if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
+        }
         return b._maxProgress - a._maxProgress;
       });
       const p1 = standings[0];
@@ -812,6 +877,7 @@ export function createRaceStats(options = {}) {
           s.gapMs = null;
         }
         delete s._maxProgress;
+        delete s._finishExact;
       }
     } else {
       standings.sort((a, b) => {
@@ -829,6 +895,7 @@ export function createRaceStats(options = {}) {
           s.gapMs = null;
         }
         delete s._maxProgress;
+        delete s._finishExact;
       }
     }
 

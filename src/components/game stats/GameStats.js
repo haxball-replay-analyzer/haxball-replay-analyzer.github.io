@@ -5,8 +5,9 @@ import PlayerStats from "./PlayerStats";
 import ThirdStats from "./ThirdStats";
 import { watchGoal } from "../../game2";
 import $ from 'jquery'
-import { selectMatch, showNextMatch, showPreviousMatch, setStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, splitHalves } from "../../slices/gameStatsSlice";
+import { selectMatch, showNextMatch, showPreviousMatch, setStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, splitHalves, setStatsMode, showNextRaceSession, showPreviousRaceSession } from "../../slices/gameStatsSlice";
 import HeatMap, { HeatMapDownload } from "./HeatMap";
+import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
 
@@ -44,8 +45,17 @@ function GameStats(props) {
   const redTeamNames = useSelector(state => state.gameStats.redTeamNames)
   const blueTeamNames = useSelector(state => state.gameStats.blueTeamNames)
   const connectedHalves = useSelector(state => state.gameStats.connectedHalves)
+  const race = useSelector(state => state.gameStats.race)
+  const statsMode = useSelector(state => state.gameStats.statsMode)
+  const selectedRaceSession = useSelector(state => state.gameStats.selectedRaceSession)
   const replayId = props.replayId
   const dispatch = useDispatch();
+
+  const isRaceDetected = race?.detection?.mode === 'racing';
+  const isRacingMode = isRaceDetected && statsMode !== 'football';
+  const raceSessions = race?.sessions || [];
+  const navIndex = isRacingMode ? selectedRaceSession : mtc;
+  const navTotal = isRacingMode ? raceSessions.length : match.length;
 
   var offset = {
     left: divStyle.offsetLeft,
@@ -104,12 +114,16 @@ function GameStats(props) {
   }
 
   function nextMatch() {
-    if (mtc < match.length - 1) {
+    if (isRacingMode) {
+      if (selectedRaceSession < raceSessions.length - 1) dispatch(showNextRaceSession());
+    } else if (mtc < match.length - 1) {
       showMatch('next')
     }
   }
   function prevMatch() {
-    if (mtc != 0) {
+    if (isRacingMode) {
+      if (selectedRaceSession > 0) dispatch(showPreviousRaceSession());
+    } else if (mtc != 0) {
       showMatch('prev')
     }
   }
@@ -243,8 +257,8 @@ function GameStats(props) {
   }
 
   function showButtons() {
-    $('#prevMatch').css('display', mtc === 0 ? 'none' : 'block')
-    $('#nextMatch').css('display', mtc === match.length - 1 ? 'none' : 'block')
+    $('#prevMatch').css('display', navIndex <= 0 || navTotal <= 1 ? 'none' : 'block')
+    $('#nextMatch').css('display', navIndex >= navTotal - 1 || navTotal <= 1 ? 'none' : 'block')
 
     const newLeft = $("#greyer").width() * 0.1 - 50;
     const newRight = $("#greyer").width() * 0.9 + 10;
@@ -258,9 +272,9 @@ function GameStats(props) {
   }
 
   useEffect(() => {
-    $("#prevMatch").css('display', mtc === 0 ? 'none' : 'block')
-    $("#nextMatch").css('display', mtc === match.length - 1 ? 'none' : 'block')
-  }, [mtc, match.length])
+    $("#prevMatch").css('display', navIndex <= 0 || navTotal <= 1 ? 'none' : 'block')
+    $("#nextMatch").css('display', navIndex >= navTotal - 1 || navTotal <= 1 ? 'none' : 'block')
+  }, [navIndex, navTotal])
 
   useEffect(() => {
 
@@ -286,25 +300,47 @@ function GameStats(props) {
   return (
     <>
       <button id='prevMatch' onClick={prevMatch} style={{ display: 'none', zIndex: 2, fontSize: 25, position: 'fixed', width: 40, height: 40, padding: '0 0 0 0', top: 'calc(50% - 20px)', left: '10vw' }}>◄
-        <span className="tooltip-left">Previous match</span>
+        <span className="tooltip-left">{isRacingMode ? 'Previous session' : 'Previous match'}</span>
       </button>
       <button id='nextMatch' onClick={nextMatch} style={{ display: 'none', zIndex: 2, fontSize: 25, position: 'fixed', width: 40, height: 40, padding: '0 0 0 0', top: 'calc(50% - 20px)', left: 'calc(90vw - 40px)' }}>►
-        <span className="tooltip">Next match</span>
+        <span className="tooltip">{isRacingMode ? 'Next session' : 'Next match'}</span>
       </button>
       <div id='game-stats' className="dialog kick-player-view" style={{ zIndex: 2, opacity: 0.5, overflowY: 'hidden', position: 'absolute', left: offset.left, top: offset.top, width: divStyle.clientWidth, height: divStyle.clientHeight }}>
-        <h1 id="title" className="title">
-          Match stats{match[mtc].spaceMode && ' (space mode)'}:
-          <select value={mtc} onChange={showMatch}>
-            {match.map((m, index) => <option value={index} key={index} >
-              {index + 1}: {redTeamNames[index]} {match[index].scoreRed}:{match[index].scoreBlue} {blueTeamNames[index]}
-            </option>)}
-          </select>
-          {(match.length === 2 && userUploaded) && <button onClick={connectHalves} style={{ margin: '0 10px 0 30px' }}>Connect 2 halves</button>}
-          {(connectedHalves && userUploaded) && <button onClick={splitHalvesFn} style={{ margin: '0 10px 0 30px' }}>Split halves back</button>}
-          {match[mtc].stadium.canBeStored && <button onClick={downloadMap} style={{ margin: '0 10px 0 30px' }}>Download map</button>}
-        </h1>
-        <button onClick={closeStats} style={{ position: 'absolute', right: 20 }} >Close ❌</button>
-        <div id='leftHalf' style={{ overflowY: 'scroll', width: '50%', float: 'left', height: '100%' }}>
+        <button onClick={closeStats} style={{ position: 'absolute', right: 20, zIndex: 3 }} >Close ❌</button>
+        {isRacingMode ? (
+          <RaceStats
+            onClose={closeStats}
+            onSwitchToFootball={() => dispatch(setStatsMode('football'))}
+            ErrorBoundary={StatsErrorBoundary}
+          />
+        ) : !match[mtc] ? (
+          <div className="race-stats-empty" style={{ paddingTop: 40 }}>
+            <h1 className="title">Match stats</h1>
+            <p>No football match stats were recorded in this replay.</p>
+            {isRaceDetected && (
+              <button type="button" onClick={() => dispatch(setStatsMode('racing'))}>Switch to Racing stats</button>
+            )}
+          </div>
+        ) : (
+          <>
+            <h1 id="title" className="title" style={{ paddingRight: 110 }}>
+              Match stats{match[mtc].spaceMode && ' (space mode)'}:
+              <select value={mtc} onChange={showMatch}>
+                {match.map((m, index) => <option value={index} key={index} >
+                  {index + 1}: {redTeamNames[index]} {match[index].scoreRed}:{match[index].scoreBlue} {blueTeamNames[index]}
+                </option>)}
+              </select>
+              {(match.length === 2 && userUploaded) && <button onClick={connectHalves} style={{ margin: '0 10px 0 30px' }}>Connect 2 halves</button>}
+              {(connectedHalves && userUploaded) && <button onClick={splitHalvesFn} style={{ margin: '0 10px 0 30px' }}>Split halves back</button>}
+              {match[mtc].stadium.canBeStored && <button onClick={downloadMap} style={{ margin: '0 10px 0 30px' }}>Download map</button>}
+              {isRaceDetected && (
+                <span className="stats-mode-switch" role="group" aria-label="Stats view mode" style={{ marginLeft: 12 }}>
+                  <button type="button" className="active" disabled>Football</button>
+                  <button type="button" onClick={() => dispatch(setStatsMode('racing'))}>Racing</button>
+                </span>
+              )}
+            </h1>
+            <div id='leftHalf' style={{ overflowY: 'scroll', width: '50%', float: 'left', height: '100%' }}>
           <table style={{ width: '100%' }}><tbody>
             <tr id='trosso' style={{ textAlign: 'center' }}>
               <td style={{ fontSize: 40, color: 'red', width: '40%' }}>
@@ -416,6 +452,8 @@ function GameStats(props) {
             ) : null}
           </div>
         </div >
+          </>
+        )}
       </div>
       <div id='greyer' onClick={closeStats} style={{ zIndex: 1, opacity: 0, backgroundColor: 'rgba(115, 136, 92)', position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh' }}></div>
     </>
