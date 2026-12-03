@@ -4,3 +4,6 @@
 *.ico binary
 *.eot binary
 *.woff2 binary
+
+# Domena GitHub Pages: zawsze LF (CRLF z autocrlf trafiałby do build/CNAME).
+public/CNAME text eol=lf
