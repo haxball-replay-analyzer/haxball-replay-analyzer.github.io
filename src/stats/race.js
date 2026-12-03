@@ -131,6 +131,28 @@ function lookupKnownTrack(knownTracks, geometryHash) {
   return null;
 }
 
+function isSameTrackGame(game, mainName, mainGeometryHash, trackLine) {
+  if (!game) return false;
+  if (game.geometryHash === mainGeometryHash) return true;
+  const sd = game.stadiumData;
+  if (!sd || !mainName || sd.name !== mainName) return false;
+  if (sd.goalsCount >= 2) return false;
+  if (!trackLine || !game.trajectories || game.trajectories.size === 0) return true;
+  const dists = [];
+  for (const traj of game.trajectories.values()) {
+    if (traj.len === 0) continue;
+    const step = Math.max(1, Math.floor(traj.len / 6));
+    for (let i = 0; i < traj.len && dists.length < 24; i += step) {
+      dists.push(trackLine.project(traj.x[i], traj.y[i]).dist);
+    }
+    if (dists.length >= 24) break;
+  }
+  if (dists.length === 0) return true;
+  dists.sort((a, b) => a - b);
+  const median = dists[Math.floor(dists.length / 2)];
+  return median <= 250;
+}
+
 /**
  * Tworzy kolektor statystyk wyścigowych do przekazania w `analyzeReplay(..., { collectors: [race] })`.
  * @param {object} [options]
@@ -547,19 +569,50 @@ export function createRaceStats(options = {}) {
       }
     } else {
       const cursors = drivers.map((d) => d.fromIdx);
+      let firstLaunch = null;
+      let sawGridStop = false;
+      let stillStreak = 0;
+      const formLimit = Math.min(endTick, startTick + 120 * TICKS_PER_SEC);
       for (let tk = startTick; tk <= endTick; tk++) {
         let present = 0;
         let moving = 0;
+        let still = 0;
+        let maxDisp = 0;
         for (let k = 0; k < drivers.length; k++) {
           const d = drivers[k];
           while (cursors[k] <= d.toIdx && d.traj.ticks[cursors[k]] < tk) cursors[k]++;
           if (cursors[k] <= d.toIdx && d.traj.ticks[cursors[k]] === tk) {
             present++;
-            if (Math.hypot(d.traj.vx[cursors[k]], d.traj.vy[cursors[k]]) > 1.2) moving++;
+            const idx = cursors[k];
+            const sp = Math.hypot(d.traj.vx[idx], d.traj.vy[idx]);
+            if (sp > 1.2) moving++;
+            if (sp < 0.5) still++;
+            const disp = Math.hypot(d.traj.x[idx] - d.traj.x[d.fromIdx], d.traj.y[idx] - d.traj.y[d.fromIdx]);
+            if (disp > maxDisp) maxDisp = disp;
           }
         }
         const needed = present <= 2 ? present : Math.ceil(present / 2);
-        if (present >= 2 && moving >= needed) {
+        if (firstLaunch === null) {
+          if (present >= 2 && moving >= needed) {
+            firstLaunch = tk;
+            greenTick = tk;
+            if (tk >= formLimit) break;
+          }
+          continue;
+        }
+        if (tk > formLimit) break;
+        if (!sawGridStop) {
+          // Jeśli auta rozjechały się na dużą część toru bez zatrzymania na gridzie, zostawiamy pierwszy start.
+          if (trackLine && trackLine.length > 0 && maxDisp > trackLine.length * 0.4) break;
+          if (present >= 2) {
+            if (still >= Math.ceil(present * 0.7)) {
+              stillStreak++;
+              if (stillStreak >= 60) sawGridStop = true;
+            } else {
+              stillStreak = 0;
+            }
+          }
+        } else if (present >= 2 && moving >= needed) {
           greenTick = tk;
           break;
         }
@@ -753,6 +806,53 @@ export function createRaceStats(options = {}) {
         lastS = 0;
       }
 
+      // Despawn auta na mecie tuż przed przecięciem linii przez środek dysku (bot łapie krawędź auta).
+      const lastTk = d.traj.ticks[d.toIdx];
+      if (lapStartTick !== null && !invalidated && !reversed && lastTk < endTick - 2) {
+        const passedAntiReverse = checkpoints
+          ? cpStage >= 2
+          : (trackLine && trackLen > 0 ? visitedMid && maxSReached >= 0.55 * trackLen : true);
+        if (passedAntiReverse) {
+          const lastX = d.traj.x[d.toIdx];
+          const lastY = d.traj.y[d.toIdx];
+          const lastVx = d.traj.vx[d.toIdx];
+          const lastVy = d.traj.vy[d.toIdx];
+          const fwdSpeed = lastVx * finishLine.direction[0] + lastVy * finishLine.direction[1];
+          if (fwdSpeed > 0.5) {
+            const carRadius = (stadiumData && stadiumData.playerPhysics && stadiumData.playerPhysics.radius) || 15;
+            const reach = carRadius + Math.min(12, fwdSpeed);
+            const edgeHit = crossesFinishLine(
+              lastX,
+              lastY,
+              lastX + finishLine.direction[0] * reach,
+              lastY + finishLine.direction[1] * reach,
+              finishLine
+            );
+            if (edgeHit && edgeHit.forward) {
+              const crossTick = lastTk + (edgeHit.t * reach) / fwdSpeed;
+              const timeMs = Math.round((activeTicksBetween(game.pauseIntervals, lapStartTick, crossTick) / TICKS_PER_SEC) * 1000);
+              if (timeMs >= minLapSec * 1000) {
+                const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
+                lapNumber++;
+                lastValidEndExact = crossTick;
+                laps.push({
+                  driverKey: d.driverKey,
+                  lapNumber,
+                  startTick: Math.round(lapStartTick),
+                  endTick: Math.round(crossTick),
+                  timeMs,
+                  outLap: false,
+                  standingStart: sessionType === 'race' && lapNumber === 1,
+                  valid: true,
+                  botModified,
+                  posAtEnd: null
+                });
+              }
+            }
+          }
+        }
+      }
+
       if (lastValidEndExact !== null) lastValidEndExactByDriver.set(d.driverKey, lastValidEndExact);
       driverStats.set(d.driverKey, {
         driverKey: d.driverKey,
@@ -774,6 +874,22 @@ export function createRaceStats(options = {}) {
         validByDriver.set(lap.driverKey, list);
       }
       list.push(lap);
+    }
+
+    // Gdy w pokoju obok jednego kierowcy stoi tylko nieaktywny sędzia/obserwator, to nie jest wyścig.
+    if (sessionType === 'race') {
+      let activeTrackDrivers = 0;
+      for (const d of drivers) {
+        const vLaps = validByDriver.get(d.driverKey) || [];
+        const dInfo = driverStats.get(d.driverKey);
+        const movedOnTrack = trackLine && trackLen > 0 && dInfo && dInfo.startProgress != null
+          && (dInfo.maxSessionProgress - dInfo.startProgress) >= 0.3 * trackLen;
+        if (vLaps.length >= 1 || movedOnTrack) activeTrackDrivers++;
+      }
+      if (laps.length > 0 && activeTrackDrivers < 2) {
+        sessionType = 'quali';
+        for (let i = 0; i < laps.length; i++) laps[i].standingStart = false;
+      }
     }
 
     for (const lap of laps) {
@@ -914,37 +1030,75 @@ export function createRaceStats(options = {}) {
   function finalize() {
     if (curGame) stopGame(tickNow);
 
-    // Wybierz najdłuższą grę (główną) lub ostatni widziany stadion
-    let mainGame = null;
-    let bestLen = -1;
-    for (const g of games) {
-      const len = g.endTick - g.startTick;
-      if (len > bestLen) {
-        bestLen = len;
-        mainGame = g;
-      }
-    }
+    // Wybierz najdłuższą aktywną grę (z pominięciem przerw na pauzę) lub ostatni widziany stadion
+    const sortedGames = [...games].sort((a, b) => {
+      const actA = activeTicksBetween(a.pauseIntervals, a.startTick, a.endTick);
+      const actB = activeTicksBetween(b.pauseIntervals, b.startTick, b.endTick);
+      if (actB !== actA) return actB - actA;
+      return (b.endTick - b.startTick) - (a.endTick - a.startTick);
+    });
+    let mainGame = sortedGames.length > 0 ? sortedGames[0] : null;
 
-    const stadiumData = mainGame ? mainGame.stadiumData : lastSeenStadiumData;
-    const geometryHash = stadiumData ? hashTrackGeometry(stadiumData) : '';
-    const physicsHash = stadiumData ? hashPlayerPhysics(stadiumData) : '';
-    const knownEntry = lookupKnownTrack(knownTracks, geometryHash);
-    const matchedKnownTrack = Boolean(knownEntry);
-    const goalsCount = stadiumData ? stadiumData.goalsCount : 0;
+    const readGameMeta = (g) => {
+      const sd = g ? g.stadiumData : lastSeenStadiumData;
+      const gHash = sd ? hashTrackGeometry(sd) : '';
+      const pHash = sd ? hashPlayerPhysics(sd) : '';
+      const kEntry = lookupKnownTrack(knownTracks, gHash);
+      const matched = Boolean(kEntry);
+      const gCount = sd ? sd.goalsCount : 0;
+      const sp = sd
+        ? (sd.redSpawns.length >= sd.blueSpawns.length ? sd.redSpawns : sd.blueSpawns)
+        : [];
+      return {
+        stadiumData: sd,
+        geometryHash: gHash,
+        physicsHash: pHash,
+        knownEntry: kEntry,
+        matchedKnownTrack: matched,
+        goalsCount: gCount,
+        hasRegularGrid: Boolean(regularGrid(sp)),
+        cameraFollowPlayer: sd ? sd.cameraFollow === 'player' : false
+      };
+    };
+
+    let meta = readGameMeta(mainGame);
     const hasGoalsOrKicks = goalsScored > 0 || kicksCount > 0;
-    const spawns = stadiumData
-      ? (stadiumData.redSpawns.length >= stadiumData.blueSpawns.length ? stadiumData.redSpawns : stadiumData.blueSpawns)
-      : [];
-    const hasRegularGrid = Boolean(regularGrid(spawns));
-    const cameraFollowPlayer = stadiumData ? stadiumData.cameraFollow === 'player' : false;
     const singleActiveTeam = activeTeams.size === 1;
 
-    // Pętlę wyznaczamy tylko, gdy nie jest to oczywisty mecz piłkarski
+    // Pętlę wyznaczamy tylko, gdy nie jest to oczywisty mecz piłkarski; jeśli mainGame nie ma pętli, próbujemy kolejne gry.
     let rawTrackLine = null;
-    const footballPreCheck = goalsCount >= 2 && hasGoalsOrKicks && !matchedKnownTrack;
+    const footballPreCheck = meta.goalsCount >= 2 && hasGoalsOrKicks && !meta.matchedKnownTrack;
     if (!footballPreCheck && mainGame) {
       rawTrackLine = buildTrackLineFromGame(mainGame);
+      if (!rawTrackLine && sortedGames.length > 1) {
+        const mainName = meta.stadiumData ? meta.stadiumData.name : null;
+        const candidates = [
+          ...sortedGames.filter((g) => g !== mainGame && g.stadiumData && mainName && g.stadiumData.name === mainName),
+          ...sortedGames.filter((g) => g !== mainGame && (!g.stadiumData || !mainName || g.stadiumData.name !== mainName))
+        ];
+        for (const cand of candidates) {
+          const cGoals = cand.stadiumData ? cand.stadiumData.goalsCount : 0;
+          if (cGoals >= 2 && hasGoalsOrKicks && !lookupKnownTrack(knownTracks, cand.geometryHash)) continue;
+          const tl = buildTrackLineFromGame(cand);
+          if (tl) {
+            rawTrackLine = tl;
+            mainGame = cand;
+            meta = readGameMeta(mainGame);
+            break;
+          }
+        }
+      }
     }
+    const {
+      stadiumData,
+      geometryHash,
+      physicsHash,
+      knownEntry,
+      matchedKnownTrack,
+      goalsCount,
+      hasRegularGrid,
+      cameraFollowPlayer
+    } = meta;
     const loopDetected = Boolean(rawTrackLine);
 
     const signals = {
@@ -1009,15 +1163,26 @@ export function createRaceStats(options = {}) {
       trackLine = trackLine.rotateStart(s0);
     }
 
-    const sessions = [];
+    const mainName = stadiumData ? stadiumData.name : null;
+    const rawSessions = [];
     for (const g of games) {
-      if (g.geometryHash !== geometryHash) continue;
+      if (!isSameTrackGame(g, mainName, geometryHash, trackLine)) continue;
       const segments = splitGameSegments(g);
       for (const seg of segments) {
-        const s = analyzeSegment(seg, finishLine, trackLine, stadiumData);
-        if (s) sessions.push(s);
+        const s = analyzeSegment(seg, finishLine, trackLine, g.stadiumData || stadiumData);
+        if (s) {
+          rawSessions.push({
+            session: s,
+            activeTicks: activeTicksBetween(g.pauseIntervals, s.startTick, s.endTick)
+          });
+        }
       }
     }
+    const hasAnyLaps = rawSessions.some((item) => item.session.laps.length > 0);
+    const sessions = (hasAnyLaps
+      ? rawSessions.filter((item) => item.session.laps.length > 0 || item.activeTicks >= 25 * TICKS_PER_SEC)
+      : rawSessions
+    ).map((item) => item.session);
 
     const trackFinishLine = finishLine
       ? {
