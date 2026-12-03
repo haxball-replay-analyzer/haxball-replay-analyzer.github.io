@@ -129,14 +129,14 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
               <button type="button" onClick={downloadMap}>Download map (.hbs)</button>
             )}
             <div className="stats-mode-switch" role="group" aria-label="Stats view mode">
-              <button type="button" onClick={onSwitchToFootball}>Football</button>
+              <button type="button" onClick={onSwitchToFootball}>Match</button>
               <button type="button" className="active" disabled>Racing</button>
             </div>
           </div>
         </div>
         <div className="race-stats-empty">
           <p>No racing sessions were detected in this replay.</p>
-          <button type="button" onClick={onSwitchToFootball}>Switch to Football stats</button>
+          <button type="button" onClick={onSwitchToFootball}>Switch to Match stats</button>
           {stadium && (
             <div style={{ maxWidth: 540, margin: '20px auto 0' }}>
               {renderTrackPreview()}
@@ -172,7 +172,7 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
             <button type="button" onClick={downloadMap}>Download map (.hbs)</button>
           )}
           <div className="stats-mode-switch" role="group" aria-label="Stats view mode">
-            <button type="button" onClick={onSwitchToFootball}>Football</button>
+            <button type="button" onClick={onSwitchToFootball}>Match</button>
             <button type="button" className="active" disabled>Racing</button>
           </div>
         </div>

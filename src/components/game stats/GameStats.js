@@ -316,7 +316,7 @@ function GameStats(props) {
         ) : !match[mtc] ? (
           <div className="race-stats-empty" style={{ paddingTop: 40 }}>
             <h1 className="title">Match stats</h1>
-            <p>No football match stats were recorded in this replay.</p>
+            <p>No match stats were recorded in this replay.</p>
             {isRaceDetected && (
               <button type="button" onClick={() => dispatch(setStatsMode('racing'))}>Switch to Racing stats</button>
             )}
@@ -335,7 +335,7 @@ function GameStats(props) {
               {match[mtc].stadium.canBeStored && <button onClick={downloadMap} style={{ margin: '0 10px 0 30px' }}>Download map</button>}
               {isRaceDetected && (
                 <span className="stats-mode-switch" role="group" aria-label="Stats view mode" style={{ marginLeft: 12 }}>
-                  <button type="button" className="active" disabled>Football</button>
+                  <button type="button" className="active" disabled>Match</button>
                   <button type="button" onClick={() => dispatch(setStatsMode('racing'))}>Racing</button>
                 </span>
               )}

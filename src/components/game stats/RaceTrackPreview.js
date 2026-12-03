@@ -165,7 +165,7 @@ export default function RaceTrackPreview({ stadium, finishLine, positions, drive
           ref={canvasRef}
           width={pxW}
           height={pxH}
-          style={{ width: css.width, height: css.height, display: 'block', margin: '0 auto' }}
+          style={{ width: css.width, maxWidth: '100%', height: 'auto', aspectRatio: `${css.width} / ${css.height}`, display: 'block', margin: '0 auto' }}
         />
       </div>
     </div>

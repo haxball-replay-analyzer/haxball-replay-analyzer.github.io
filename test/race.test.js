@@ -177,8 +177,8 @@ describe('testy jednostkowe geometrii (raceGeometry)', () => {
     const cat = detectFinishLine(sWith, null, { knownTracks });
     assert.equal(cat.source, 'catalog');
     assert.equal(cat.knownTrackId, 'oval-1');
-    assert.deepEqual(cat.p0, [0, -250]);
-    assert.deepEqual(cat.p1, [0, -90]);
+    assert.deepEqual(cat.p0, [-10, -250]);
+    assert.deepEqual(cat.p1, [-10, -90]);
 
     // Poziom 2a: hbs-heuristic z gridem
     const hbsGrid = detectFinishLine(sWith, null);
@@ -204,6 +204,60 @@ describe('testy jednostkowe geometrii (raceGeometry)', () => {
     assert.equal(tl.source, 'trackline');
     assert.ok(tl.p0 && tl.p1);
     assert.ok(Math.hypot(tl.p1[0] - tl.p0[0], tl.p1[1] - tl.p0[1]) > 100);
+  });
+
+  it('catalogFinishLine wybiera krawędź wejściową strefy dla wszystkich 4 kierunków', async () => {
+    const { detectFinishLine, hashTrackGeometry } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: false, withGrid: false });
+    const geomHash = hashTrackGeometry(stadium);
+    const startLine = { x1: -50, x2: 0, y1: -200, y2: -40 };
+
+    const flRight = detectFinishLine(stadium, null, {
+      knownTracks: [{ id: 'r', geometryHash: geomHash, direction: 'right', startLine }]
+    });
+    assert.deepEqual(flRight.p0, [-50, -200]);
+    assert.deepEqual(flRight.p1, [-50, -40]);
+
+    const flLeft = detectFinishLine(stadium, null, {
+      knownTracks: [{ id: 'l', geometryHash: geomHash, direction: 'left', startLine }]
+    });
+    assert.deepEqual(flLeft.p0, [0, -200]);
+    assert.deepEqual(flLeft.p1, [0, -40]);
+
+    const flDown = detectFinishLine(stadium, null, {
+      knownTracks: [{ id: 'd', geometryHash: geomHash, direction: 'down', startLine }]
+    });
+    assert.deepEqual(flDown.p0, [-50, -200]);
+    assert.deepEqual(flDown.p1, [0, -200]);
+
+    const flUp = detectFinishLine(stadium, null, {
+      knownTracks: [{ id: 'u', geometryHash: geomHash, direction: 'up', startLine }]
+    });
+    assert.deepEqual(flUp.p0, [-50, -40]);
+    assert.deepEqual(flUp.p1, [0, -40]);
+  });
+
+  it('detectFinishLine bez regularGrid pomija długą linię dekoracyjną i wybiera kickoffOnly przez TrackLine', async () => {
+    const { detectFinishLine, TrackLine, resampleClosed } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    // Długa pozioma linia dekoracyjna (1300 u) obok startPoint z ruchem w górę
+    const vStart = stadium.vertexes.length;
+    stadium.vertexes.push({ x: -650, y: -17 }, { x: 650, y: -17 });
+    stadium.segments.push({ v0: vStart, v1: vStart + 1, cMask: [], cGroup: ['wall'], vis: true, color: '9d1826' });
+
+    const raw = [];
+    for (let i = 0; i < 60; i++) {
+      const th = -Math.PI / 2 + (2 * Math.PI * i) / 60;
+      raw.push({ x: 225 * Math.cos(th), y: 170 * Math.sin(th) });
+    }
+    const line = new TrackLine(resampleClosed(raw, 15));
+    const fl = detectFinishLine(stadium, line, {
+      startPoint: { x: -300, y: 0 },
+      moveDir: { x: 0, y: -1 }
+    });
+    assert.equal(fl.source, 'hbs-heuristic');
+    assert.ok(Math.abs(fl.p0[0] - (-2)) <= 3);
+    assert.ok(fl.direction[0] > 0.9);
   });
 });
 
@@ -675,6 +729,271 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(s.standings[0].driverKey, 'pole');
     assert.equal(s.standings[1].driverKey, 'p2_grid');
     assert.ok(s.standings[1].gapMs > 400);
+  });
+
+  it('wybiera aktywnie najdłuższą grę i szuka pętli w kolejnych grach po długiej pauzie', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const d1 = { V: 1, w: 'driver', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -170 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1]);
+    const race = createRaceStats();
+    race.attach(room);
+
+    // Gra 1: 400 s pauzy + 20 s krótkiej jazdy (bez pełnego okrążenia)
+    let tk = 0;
+    room.K = { Oa: 1, S: stadium };
+    for (let i = 0; i < 24000; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    room.K.Oa = 0;
+    for (let i = 0; i < 1200; i++) {
+      tk++;
+      const th = -Math.PI / 2 - 0.3 + (1.2 * (i + 1)) / 1200;
+      const pose = ovalPose(th, 1.2 / 1200);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.onTick(++tk, room);
+
+    // Gra 2: 20 s czystej jazdy z pełnymi okrążeniami
+    d1.H.a.x = -60; d1.H.a.y = -170; d1.H.D.x = 0; d1.H.D.y = 0;
+    room.K = { Oa: 0, S: stadium };
+    for (let i = 0; i < 60; i++) {
+      tk++;
+      const pose = ovalPose(-Math.PI / 2 - 0.3 + (0.3 * (i + 1)) / 60, 0.3 / 60);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI) / 600;
+    let th = -Math.PI / 2;
+    for (let i = 0; i < 1200; i++) {
+      tk++;
+      th += om;
+      const pose = ovalPose(th, om);
+      d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    assert.equal(race.result.detection.mode, 'racing');
+    assert.ok(race.result.sessions.some((s) => s.laps.filter((l) => l.valid).length === 2));
+  });
+
+  it('łączy wieloczęściowy wyścig mimo zmiany ściany na tym samym stadionie i pomija Podium', async () => {
+    const { createRaceStats } = await loadCore();
+    const sSprint = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const sLastOut = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    // Dodatkowa ściana zamykająca pit-lane w Last-Out -> inny geometryHash, ta sama nazwa stadionu
+    const vIdx = sLastOut.vertexes.length;
+    sLastOut.vertexes.push({ x: -20, y: -250 }, { x: -20, y: -230 });
+    sLastOut.segments.push({ v0: vIdx, v1: vIdx + 1, cMask: ['red', 'blue'], cGroup: ['wall'], vis: true, color: '333333' });
+    const sPodium = {
+      name: 'Podium',
+      width: 300,
+      height: 200,
+      cameraFollow: 'ball',
+      redSpawnPoints: [[-40, 0]],
+      blueSpawnPoints: [[40, 0]],
+      vertexes: [{ x: -100, y: -100 }, { x: 100, y: 100 }],
+      segments: [{ v0: 0, v1: 1, cMask: ['all'], cGroup: ['wall'], vis: true, color: 'ffffff' }],
+      goals: []
+    };
+
+    const d1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -170 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(sSprint, [d1]);
+    const race = createRaceStats();
+    race.attach(room);
+
+    let tk = 0;
+    const driveLap = (stadium) => {
+      room.S = stadium;
+      room.K = { Oa: 0, S: stadium };
+      for (let i = 0; i < 60; i++) {
+        tk++;
+        const pose = ovalPose(-Math.PI / 2 - 0.3 + (0.3 * (i + 1)) / 60, 0.3 / 60);
+        d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+        race.onTick(tk, room);
+      }
+      const om = (2 * Math.PI) / 600;
+      let th = -Math.PI / 2;
+      for (let i = 0; i < 600; i++) {
+        tk++;
+        th += om;
+        const pose = ovalPose(th, om);
+        d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
+        race.onTick(tk, room);
+      }
+      room.K = null;
+      race.onTick(++tk, room);
+    };
+
+    driveLap(sSprint);
+    driveLap(sLastOut);
+
+    // Gra Podium -> powinna zostać pominięta
+    room.S = sPodium;
+    room.K = { Oa: 0, S: sPodium };
+    for (let i = 0; i < 400; i++) {
+      tk++;
+      d1.H.a.x = -50 + i * 0.3; d1.H.a.y = 0; d1.H.D.x = 0.3; d1.H.D.y = 0;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    assert.equal(race.result.sessions.length, 2);
+    assert.equal(race.result.sessions[0].laps.length, 1);
+    assert.equal(race.result.sessions[1].laps.length, 1);
+  });
+
+  it('zalicza ostatnie okrążenie przy despawnie auta tuż przed środkiem linii mety (promień 15 u)', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    const d1 = { V: 1, w: 'winner', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const d2 = { V: 2, w: 'second', Kd: 'de', ea: { $: 2 }, H: { a: { x: -75, y: -140 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1, d2]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 30; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    // 2 okrążenia po ~600 ticków: d1 jedzie minimalnie szybciej, ale znika z toru przy x = -2 (przed x = 0)
+    const om1 = (2 * Math.PI * 2 + 0.25) / 1200;
+    const om2 = (2 * Math.PI * 2 + 0.25) / 1240;
+    for (let i = 1; i <= 1280; i++) {
+      tk++;
+      if (d1.H) {
+        const th1 = -Math.PI / 2 - 0.25 + om1 * i;
+        const p1 = ovalPose(th1, om1);
+        // Gdy d1 zbliży się do x = -2 na 2. okrążeniu (i ~ 1196..1200), despawn przed x = 0!
+        if (i > 1180 && p1.x >= -2) {
+          d1.H = null;
+        } else {
+          d1.H.a.x = p1.x; d1.H.a.y = p1.y; d1.H.D.x = p1.vx; d1.H.D.y = p1.vy;
+        }
+      }
+      if (i <= 1250) {
+        const th2 = -Math.PI / 2 - 0.25 + om2 * i;
+        const p2 = ovalPose(th2, om2);
+        d2.H.a.x = p2.x; d2.H.a.y = p2.y; d2.H.D.x = p2.vx; d2.H.D.y = p2.vy;
+      } else {
+        d2.H.D.x = 0; d2.H.D.y = 0;
+      }
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.standings[0].driverKey, 'winner');
+    assert.equal(s.standings[0].lapsCompleted, 2);
+    assert.equal(s.standings[1].driverKey, 'second');
+    assert.equal(s.standings[1].lapsCompleted, 2);
+  });
+
+  it('klasyfikuje przejazd z 1 aktywnym kierowcą i stojącym sędzią jako quali', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    stadium.blueSpawnPoints = [[-60, -190], [-75, -140]];
+    const driver = { V: 1, w: 'quali_drv', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const ref = { V: 2, w: 'referee', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -75, y: -140 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [driver, ref]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 15; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    // Sędzia lekko zjeżdża na bok po starcie i stoi, a kierowca robi 2 okrążenia
+    const om = (2 * Math.PI) / 600;
+    let th = -Math.PI / 2 - 0.25;
+    for (let i = 0; i < 1300; i++) {
+      tk++;
+      th += om;
+      const p = ovalPose(th, om);
+      driver.H.a.x = p.x; driver.H.a.y = p.y; driver.H.D.x = p.vx; driver.H.D.y = p.vy;
+      if (i < 10) {
+        ref.H.a.y -= 2;
+        ref.H.D.y = -2;
+      } else {
+        ref.H.D.x = 0; ref.H.D.y = 0;
+      }
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.type, 'quali');
+    assert.ok(s.laps.length >= 2);
+    assert.ok(s.laps.every((l) => l.standingStart === false));
+    assert.equal(s.standings[0].driverKey, 'quali_drv');
+    assert.equal(s.standings[0].gridPos, null);
+  });
+
+  it('odfiltrowuje krótki falstart 0L oraz pomija dojazd na grid przy greenTick', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    const d1 = { V: 1, w: 'p1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -200, y: -190 }, D: { x: 0, y: 0 } } };
+    const d2 = { V: 2, w: 'p2', Kd: 'de', ea: { $: 2 }, H: { a: { x: -215, y: -140 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1, d2]);
+    const race = createRaceStats();
+    race.attach(room);
+
+    // Gra 1: 10 s falstart (0 okrążeń)
+    let tk = 0;
+    room.K = { Oa: 0, S: stadium };
+    for (let i = 0; i < 600; i++) {
+      tk++;
+      d1.H.a.x += 0.3; d1.H.D.x = 0.3;
+      d2.H.a.x += 0.3; d2.H.D.x = 0.3;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.onTick(++tk, room);
+
+    // Gra 2: dojazd 3 s z paddoku na grid -> postój 90 ticków -> właściwy start 2 okrążeń (ok. 1200 ticków = 20 s)
+    d1.H.a.x = -200; d1.H.a.y = -190; d1.H.D.x = 0; d1.H.D.y = 0;
+    d2.H.a.x = -215; d2.H.a.y = -140; d2.H.D.x = 0; d2.H.D.y = 0;
+    room.K = { Oa: 0, S: stadium };
+    for (let i = 0; i < 180; i++) {
+      tk++;
+      d1.H.a.x += 0.78; d1.H.D.x = 1.5;
+      d2.H.a.x += 0.78; d2.H.D.x = 1.5;
+      race.onTick(tk, room);
+    }
+    for (let i = 0; i < 90; i++) {
+      tk++;
+      d1.H.D.x = 0; d1.H.D.y = 0;
+      d2.H.D.x = 0; d2.H.D.y = 0;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI * 2 + 0.3) / 1200;
+    for (let i = 1; i <= 1220; i++) {
+      tk++;
+      const p1 = ovalPose(-Math.PI / 2 - 0.25 + om * i, om);
+      const p2 = ovalPose(-Math.PI / 2 - 0.30 + om * i, om);
+      d1.H.a.x = p1.x; d1.H.a.y = p1.y; d1.H.D.x = p1.vx; d1.H.D.y = p1.vy;
+      d2.H.a.x = p2.x; d2.H.a.y = p2.y; d2.H.D.x = p2.vx; d2.H.D.y = p2.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    assert.equal(race.result.sessions.length, 1);
+    const s = race.result.sessions[0];
+    assert.equal(s.type, 'race');
+    assert.ok(s.standings[0].totalTimeMs >= 19500 && s.standings[0].totalTimeMs <= 21000);
   });
 });
 

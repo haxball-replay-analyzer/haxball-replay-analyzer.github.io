@@ -764,7 +764,7 @@ function clusterFinishSegments(segments) {
     const dx = s.bx - s.ax;
     const dy = s.by - s.ay;
     const len = Math.hypot(dx, dy);
-    if (len < 45) continue;
+    if (len < 45 || len > 450) continue;
     const dir = normVec(dx, dy);
     if (!dir) continue;
     raw.push({
@@ -864,13 +864,14 @@ function catalogFinishLine(entry) {
     const y1 = Number(sl.y1);
     const y2 = Number(sl.y2);
     if (Math.abs(dirVec.x) >= Math.abs(dirVec.y)) {
-      const xm = (x1 + x2) / 2;
-      p0 = [xm, y1];
-      p1 = [xm, y2];
+      // Strefa mety (x1..x2): wybieramy krawędź wejściową zgodnie z kierunkiem jazdy.
+      const xe = dirVec.x >= 0 ? Math.min(x1, x2) : Math.max(x1, x2);
+      p0 = [xe, y1];
+      p1 = [xe, y2];
     } else {
-      const ym = (y1 + y2) / 2;
-      p0 = [x1, ym];
-      p1 = [x2, ym];
+      const ye = dirVec.y >= 0 ? Math.min(y1, y2) : Math.max(y1, y2);
+      p0 = [x1, ye];
+      p1 = [x2, ye];
     }
   } else {
     return null;
@@ -932,15 +933,15 @@ export function detectFinishLine(stadium, trackLine = null, options = {}) {
     let bestScore = -Infinity;
     let bestDir = driveDir;
 
-    // 2a: Candidate ahead of P1 along starting direction
-    if (p1 && driveDir && clusters.length > 0) {
+    const tryAheadOfStart = () => {
+      if (!p1 || !driveDir || clusters.length === 0) return;
       for (const c of clusters) {
         const vx = c.mx - p1.x;
         const vy = c.my - p1.y;
         const along = vx * driveDir.x + vy * driveDir.y;
         const across = Math.abs(vx * -driveDir.y + vy * driveDir.x);
         const perpAlignment = Math.abs(c.dir.x * driveDir.x + c.dir.y * driveDir.y);
-        if (along < 5 || along > 450 || perpAlignment > 0.35 || across > Math.max(180, c.len)) continue;
+        if (along < 5 || along > 450 || perpAlignment > 0.35 || across > Math.max(180, Math.min(c.len, 300))) continue;
         const clipped = clipLineToWalls({ x: c.mx, y: c.my }, c.dir, data.permanentWalls, c.len / 2);
         let score = 200 - along * 0.25 - across * 0.2;
         if (c.hasKickoff) score += 80;
@@ -953,10 +954,10 @@ export function detectFinishLine(stadium, trackLine = null, options = {}) {
           bestDir = driveDir;
         }
       }
-    }
+    };
 
-    // 2b: No cluster directly ahead of P1 (e.g. quali spawn away from finish) -> intersect TrackLine
-    if (!bestCluster && trackLine && clusters.length > 0) {
+    const tryTrackLineIntersect = () => {
+      if (!trackLine || clusters.length === 0) return;
       const n = trackLine.points.length;
       for (const c of clusters) {
         for (let i = 0; i < n; i++) {
@@ -981,6 +982,15 @@ export function detectFinishLine(stadium, trackLine = null, options = {}) {
           break;
         }
       }
+    };
+
+    // Bez regularnego gridu ruch z miejsca startu bywa zjazdem ze strefy rozgrzewki, więc najpierw sprawdzamy TrackLine.
+    if (!grid && trackLine) {
+      tryTrackLineIntersect();
+      if (!bestCluster) tryAheadOfStart();
+    } else {
+      tryAheadOfStart();
+      if (!bestCluster) tryTrackLineIntersect();
     }
 
     if (bestCluster && bestDir) {
