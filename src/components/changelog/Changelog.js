@@ -5,12 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
-    version: '3.3.9',
-    date: '02.12.2026',
+    version: '3.4.0',
+    date: '03.12.2026',
     changes: [
-      'Added Race Stats view for racing replays (auto-detected, with a Match / Racing switch to toggle back to Match stats)',
-      'Race & qualifying standings, solo driver summary, lap times with deltas, lap time & position progression charts, track preview with the detected start/finish line and driver heatmap',
-      'Click "Watch lap" or a Best Lap time to jump straight to the start of that lap and follow the driver with the camera'
+      'New home address: haxball-replay-analyzer.com. Old links (including ?replayId= and ?thehax=) still work and redirect automatically. Player settings (Classic/Modern style, chat) are saved separately for each address, so you may need to set them once again',
+      'New Racing mode: racing replays are detected automatically and open a Race Stats view, with a Match / Racing switch to go back to Match stats',
+      'Race and qualifying standings, solo driver summary, lap times with deltas, the fastest lap of the session marked FL, lap time and position charts, and a track preview with the detected start/finish line and driver heatmap',
+      'Click "Watch lap" or a best lap time to jump to the start of that lap and follow the driver with the camera'
     ]
   },
   {
