@@ -123,6 +123,29 @@ function activeTicksBetween(pauseIntervals, tA, tB) {
   return active > 0 ? active : 0;
 }
 
+function findGridSnapshotTick(drivers, startTick, greenTick) {
+  if (drivers.length < 2 || greenTick <= startTick) return startTick;
+  const minTk = Math.max(startTick, greenTick - 60);
+  const cursors = drivers.map((d) => {
+    const idx = lowerBound(d.traj.ticks, d.toIdx + 1, greenTick);
+    return idx <= d.toIdx ? idx : d.toIdx;
+  });
+  for (let tk = greenTick; tk >= minTk; tk--) {
+    let present = 0;
+    let still = 0;
+    for (let k = 0; k < drivers.length; k++) {
+      const d = drivers[k];
+      while (cursors[k] > d.fromIdx && d.traj.ticks[cursors[k]] > tk) cursors[k]--;
+      if (d.traj.ticks[cursors[k]] === tk) {
+        present++;
+        if (Math.hypot(d.traj.vx[cursors[k]], d.traj.vy[cursors[k]]) < 0.5) still++;
+      }
+    }
+    if (present >= 2 && still >= Math.ceil(present * 0.7)) return tk;
+  }
+  return Math.max(startTick, greenTick - 1);
+}
+
 function lookupKnownTrack(knownTracks, geometryHash) {
   if (!knownTracks || !geometryHash) return null;
   if (knownTracks instanceof Map) return knownTracks.get(geometryHash) || null;
@@ -661,6 +684,9 @@ export function createRaceStats(options = {}) {
 
     const checkpoints = finishLine.checkpoints || null;
     const trackLen = trackLine ? trackLine.length : 0;
+    const gridSnapshotTick = findGridSnapshotTick(drivers, startTick, greenTick);
+    const finishMidX = (finishLine.p0[0] + finishLine.p1[0]) / 2;
+    const finishMidY = (finishLine.p0[1] + finishLine.p1[1]) / 2;
     const laps = [];
     const driverStats = new Map(); // driverKey -> stats
     const lastValidEndExactByDriver = new Map(); // driverKey -> dokładny crossTick ostatniego ważnego okrążenia
@@ -853,11 +879,27 @@ export function createRaceStats(options = {}) {
         }
       }
 
+      let gIdx = lowerBound(d.traj.ticks, d.toIdx + 1, gridSnapshotTick);
+      if (gIdx > d.toIdx) gIdx = d.toIdx;
+      else if (gIdx > d.fromIdx && d.traj.ticks[gIdx] > gridSnapshotTick) gIdx--;
+      const gx = d.traj.x[gIdx];
+      const gy = d.traj.y[gIdx];
+      let gridProgress;
+      if (trackLine && trackLen > 0) {
+        const prg = trackLine.project(gx, gy, null, 200, 80, finishLine.direction[0], finishLine.direction[1]);
+        gridProgress = prg.s > trackLen * 0.5 ? prg.s - trackLen : prg.s;
+      } else {
+        gridProgress = (gx - finishMidX) * finishLine.direction[0] + (gy - finishMidY) * finishLine.direction[1];
+      }
+
       if (lastValidEndExact !== null) lastValidEndExactByDriver.set(d.driverKey, lastValidEndExact);
       driverStats.set(d.driverKey, {
         driverKey: d.driverKey,
         startProgress,
-        maxSessionProgress
+        maxSessionProgress,
+        gx,
+        gy,
+        gridProgress
       });
     }
 
@@ -914,12 +956,39 @@ export function createRaceStats(options = {}) {
       lap.posAtEnd = ahead + 1;
     }
 
-    // Wylicz gridPos dla sesji race (najbliżej mety = P1)
+    // Wylicz gridPos dla sesji race (kolejność pól regularGrid jeśli dostępna, inaczej odległość od mety przy starcie)
     const gridPosByDriver = new Map();
     if (sessionType === 'race') {
-      const order = [...driverStats.values()].sort((a, b) => {
-        const pa = a.startProgress != null ? a.startProgress : -Infinity;
-        const pb = b.startProgress != null ? b.startProgress : -Infinity;
+      const statsList = [...driverStats.values()];
+      const spawns = stadiumData
+        ? (stadiumData.redSpawns.length >= stadiumData.blueSpawns.length ? stadiumData.redSpawns : stadiumData.blueSpawns)
+        : [];
+      const spawnMatch = new Map();
+      if (regularGrid(spawns)) {
+        const pairs = [];
+        for (const st of statsList) {
+          for (let si = 0; si < spawns.length; si++) {
+            const dist = Math.hypot(st.gx - spawns[si].x, st.gy - spawns[si].y);
+            if (dist <= 25) pairs.push({ driverKey: st.driverKey, spawnIdx: si, dist });
+          }
+        }
+        pairs.sort((a, b) => a.dist - b.dist);
+        const usedSpawns = new Set();
+        for (const p of pairs) {
+          if (spawnMatch.has(p.driverKey) || usedSpawns.has(p.spawnIdx)) continue;
+          spawnMatch.set(p.driverKey, p.spawnIdx);
+          usedSpawns.add(p.spawnIdx);
+        }
+      }
+      const useSpawnOrder = spawnMatch.size >= Math.ceil(statsList.length * 0.6) && spawnMatch.size > 0;
+      const order = statsList.sort((a, b) => {
+        if (useSpawnOrder) {
+          const sa = spawnMatch.has(a.driverKey) ? spawnMatch.get(a.driverKey) : Infinity;
+          const sb = spawnMatch.has(b.driverKey) ? spawnMatch.get(b.driverKey) : Infinity;
+          if (sa !== sb) return sa - sb;
+        }
+        const pa = a.gridProgress != null ? a.gridProgress : -Infinity;
+        const pb = b.gridProgress != null ? b.gridProgress : -Infinity;
         return pb - pa;
       });
       order.forEach((d, idx) => gridPosByDriver.set(d.driverKey, idx + 1));
