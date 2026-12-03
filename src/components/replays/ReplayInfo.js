@@ -9,7 +9,8 @@ function ReplayInfo(props) {
 
   const dispatch = useDispatch();
   function watchReplay() {
-    const addURL = "?replayId=" + replays[i].ReplayId;
+    // TD-055: link z `PublicId` (UUID); liczba tylko na schemacie bez UUID (archiwum przed migracją).
+    const addURL = "?replayId=" + (replays[i].PublicId || replays[i].ReplayId);
     window.history.replaceState(null, null, addURL);
     checkParamsExp();
     $('#ReplaysList').animate({

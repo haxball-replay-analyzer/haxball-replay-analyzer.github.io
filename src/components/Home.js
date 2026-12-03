@@ -24,6 +24,7 @@ var replayData = [];
 var waitingForStats = true;
 var waitingForSocket = true;
 var replayIdToSend;
+var listedForUpload = true; // stan pola „Don't add this replay to the public list” przy wczytaniu pliku (B-13)
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
 
 // Pomiar w Google Analytics (B-43): czy po wczytaniu powtórki gość od razu otwiera „Game Stats”.
@@ -47,15 +48,32 @@ function configuredSocketUrl() {
 const SOCKET_URL = configuredSocketUrl();
 const RECONNECT_ATTEMPTS = 5;
 
-// Parametr powtórki w adresie strony (TD-013): `?replayId=<liczba>` to powtórka z serwera HBRA,
-// `?thehax=<UUID>` to plik z replay.thehax.pl. Do serwera HBRA idzie tylko poprawne id liczbowe.
+// Parametr powtórki w adresie strony (TD-013, TD-055): `?replayId=<UUID>` to powtórka z serwera HBRA
+// (`PublicId`), `?replayId=<liczba>` to powtórka z archiwum 2023 (serwer przyjmuje liczbę tylko do
+// id 33 746), `?thehax=<UUID>` to plik z replay.thehax.pl. Do serwera HBRA idzie tylko poprawny UUID albo liczba.
 const THEHAX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Dowolna wersja UUID: UUID archiwum z migracji serwera nie są v4 (TD-060).
+const SERVER_PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERVER_REPLAY_ID = /^[1-9][0-9]{0,14}$/;
+
+// Komunikaty dla `uploadRejected` (serwer odrzucił plik; statystyki się nie wysyłają).
+const UPLOAD_REJECTED_MESSAGES = {
+  notHbr2: 'This file is not a HaxBall replay (.hbr2). It was not uploaded to the server.',
+  tooLarge: 'This replay is too large (max 3 MB). It was not uploaded to the server.',
+  readOnly: 'The replay server is read-only right now. This replay was not uploaded.',
+  rateLimit: 'Upload limit reached. This replay was not uploaded. Try again in an hour.'
+};
+
+// Link do powtórki z serwera: `publicId` (UUID); liczba tylko, gdy serwer nie podał UUID.
+function replayLink(publicId, id) {
+  return '?replayId=' + (publicId || id);
+}
 
 function readReplayParam() {
   const params = new URLSearchParams(window.location.search);
   if (params.has('replayId')) {
     const id = params.get('replayId').trim();
+    if (SERVER_PUBLIC_ID.test(id)) return { kind: 'server', id: id.toLowerCase() };
     return SERVER_REPLAY_ID.test(id) ? { kind: 'server', id: Number(id) } : { kind: 'invalid' };
   }
   if (params.has('thehax')) {
@@ -114,6 +132,7 @@ function Home() {
   const [replayName, setReplayName] = useState(null);
   const [replayLastModified, setLastModified] = useState(null);
   const [analysisProgress, setAnalysisProgress] = useState(null); // 0..1, analiza w Web Workerze
+  const [unlisted, setUnlisted] = useState(false); // pole „Don't add this replay to the public list” (B-13)
   const filterPlayer = useSelector(state => state.replays.filters.player)
   const filterTeam = useSelector(state => state.replays.filters.team)
   const filterReplay = useSelector(state => state.replays.filters.replay)
@@ -133,8 +152,8 @@ function Home() {
     const x = JSON.parse(m.data);
     // console.log(x);
     if (x.header === 'insertedReplayId') {
-      const addURL = "?replayId=" + x.id;
-      window.history.pushState(null, null, addURL);
+      // Link tylko z `publicId` (TD-055); `id` (wewnętrzny numer) zostaje w setStats i zmianach autora.
+      window.history.pushState(null, null, replayLink(x.publicId, x.id));
       setReplayId(x.id);
       waitingForSocket = false;
       replayIdToSend = x.id;
@@ -162,7 +181,8 @@ function Home() {
         uint8View[i] = y[i]; // zapisywanie danych z tablicy do bufora ArrayBuffer
       }
       const newBuffer = uint8View.buffer; // konwersja widoku Uint8Array na ArrayBuffer
-      const listEntry = replays.replays?.find(r => r.ReplayId === activeServerReplayIdRef.current);
+      const requested = activeServerReplayIdRef.current;
+      const listEntry = replays.replays?.find(r => (typeof requested === 'string' ? r.PublicId === requested : r.ReplayId === requested));
       const serverMeta = {
         name: x.replayName || listEntry?.ReplayName || null,
         serverLastModified: x.lastModified || null,
@@ -183,10 +203,15 @@ function Home() {
 
       })
     } else if (x.header === 'alreadyUploaded') {
-      const addURL = "?replayId=" + x.replayId;
-      window.history.pushState(null, null, addURL);
-      setReplayId(x.id);
+      window.history.pushState(null, null, replayLink(x.publicId, x.replayId));
+      // Serwer usunął świeżą kopię; oryginał należy do innego połączenia, więc zmian autora nie zapisze.
+      setReplayId(null);
       openModal('This recording has already been uploaded. Redirected to this replay.', 'darkgoldenrod', 5)
+    } else if (x.header === 'uploadRejected') {
+      // Serwer nie zapisał pliku: statystyki nie idą (waitingForSocket zostaje true), adres bez zmian.
+      replayIdToSend = null;
+      setReplayId(null);
+      openModal(UPLOAD_REJECTED_MESSAGES[x.reason] || 'The replay was not uploaded to the server.', 'darkgoldenrod', 6)
     } else if (x.header === 'top10 stats') {
       for (let i = 0; i < x.replays.replays.length; i++) {
         if (x.replays.replays[i].ConnectedHalves) {
@@ -210,21 +235,24 @@ function Home() {
     }
   }
 
+  // „Connect 2 halves” na liście: druga połowa dopisana do pierwszej ze zamianą stron.
+  // TD-057: id drużyn z `matches[i]` (przy puli połączeń `TeamId` jednej powtórki nie są kolejne);
+  // łączymy tylko przy dokładnie 2 meczach, inaczej lista zostaje bez zmian.
   function connectHalves(replays, i) {
-    const firstMatchId = replays.matches[i][0].MatchId;
-    const firstTeamId = replays.teams[i][0].TeamId;
-    const teamIds = [firstTeamId, firstTeamId + 1, firstTeamId + 2, firstTeamId + 3]
-    for (let goal of replays.goals[i]) {
-      goal.MatchId = firstMatchId;
+    const matches = replays.matches?.[i];
+    if (!Array.isArray(matches) || matches.length !== 2) return;
+    const [first, second] = matches;
+    for (let goal of replays.goals?.[i] || []) {
+      goal.MatchId = first.MatchId;
     }
-    replays.matches[i][0].RedScore += replays.matches[i][1].BlueScore;
-    replays.matches[i][0].BlueScore += replays.matches[i][1].RedScore;
-    replays.matches[i].splice(1, 1);
+    first.RedScore += second.BlueScore;
+    first.BlueScore += second.RedScore;
+    matches.splice(1, 1);
     var tempPlayers = [];
-    for (let player of replays.players[i]) {
+    for (let player of replays.players?.[i] || []) {
       if (!tempPlayers.includes(player.Nick)) {
-        if (player.TeamId === teamIds[2]) player.TeamId = teamIds[1];
-        if (player.TeamId === teamIds[3]) player.TeamId = teamIds[0];
+        if (player.TeamId === second.RedTeamId) player.TeamId = first.BlueTeamId;
+        else if (player.TeamId === second.BlueTeamId) player.TeamId = first.RedTeamId;
       }
       tempPlayers.push(player.Nick)
     }
@@ -417,6 +445,9 @@ function Home() {
         lastModified: replayLastModified,
         IP: null // TD-008: usunięto ipapi.co; serwer zna IP z połączenia WebSocket
       }
+      // B-13, decyzja 25: powtórka poza listami publicznymi, dostęp tylko przez link z UUID.
+      // Bez pola serwer dodaje powtórkę do list (zgodność ze starą stroną).
+      if (!listedForUpload) toSend.listed = false;
       queryMessage = toSend;
       waitingForStats = false;
       if (!waitingForSocket) {
@@ -542,6 +573,10 @@ function Home() {
     dispatch(setConnectHalves(false))
     dispatch(setConnectedHalves(false))
     setReplayId(null);
+    replayIdToSend = null;
+    // Adres nie może wskazywać poprzedniej powtórki (np. gdy serwer odrzuci ten plik, `uploadRejected`).
+    if (window.location.search !== '') window.history.replaceState(null, null, window.location.pathname);
+    listedForUpload = !unlisted; // stan pola w chwili wczytania; późniejsza zmiana dotyczy następnego pliku
     waitingForSocket = true;
     waitingForStats = true;
 
@@ -581,8 +616,15 @@ function Home() {
               <span style={{ float: 'center' }}>Load replay</span>
             </label>
             <input id='replayfile' type='file' accept='.hbr2' data-hook='replayfile' onChange={handleChange} />
-            <br /><br />
+            {SOCKET_URL === null && <><br /><br /></>}
           </div>
+          {/* B-13: tylko gdy strona ma serwer; bez serwera nic nie jest wysyłane. */}
+          {SOCKET_URL !== null && (
+            <label className='unlisted-option'>
+              <input type='checkbox' checked={unlisted} onChange={e => setUnlisted(e.target.checked)} />
+              <span>Don't add this replay to the public list</span>
+            </label>
+          )}
           <Changelog />
         </div>
       </div>
