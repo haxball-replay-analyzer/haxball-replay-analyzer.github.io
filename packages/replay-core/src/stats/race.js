@@ -580,6 +580,12 @@ export function createRaceStats(options = {}) {
     }
     if (drivers.length === 0 || !anyMovedFar) return null;
 
+    let firstActiveTick = endTick;
+    for (let k = 0; k < drivers.length; k++) {
+      const tk0 = drivers[k].traj.ticks[drivers[k].fromIdx];
+      if (tk0 < firstActiveTick) firstActiveTick = tk0;
+    }
+
     // Znajdź greenTick (chwila ruszenia wszystkich aut na tor)
     let greenTick = startTick;
     if (drivers.length === 1) {
@@ -595,7 +601,7 @@ export function createRaceStats(options = {}) {
       let firstLaunch = null;
       let sawGridStop = false;
       let stillStreak = 0;
-      const formLimit = Math.min(endTick, startTick + 120 * TICKS_PER_SEC);
+      const formLimit = Math.min(endTick, firstActiveTick + 120 * TICKS_PER_SEC);
       for (let tk = startTick; tk <= endTick; tk++) {
         let present = 0;
         let moving = 0;
@@ -650,7 +656,7 @@ export function createRaceStats(options = {}) {
       let launchedShortly = 0;
       for (const d of drivers) {
         const t0 = d.traj.ticks[d.fromIdx];
-        if (t0 <= startTick + 30) {
+        if (activeTicksBetween(game.pauseIntervals, startTick, t0) <= 30) {
           earlyCars++;
           const sp0 = Math.hypot(d.traj.vx[d.fromIdx], d.traj.vy[d.fromIdx]);
           let wasStill = sp0 < 0.5;

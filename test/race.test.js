@@ -1076,6 +1076,49 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(s.standings.find((x) => x.driverKey === 'pole_inside').gridPos, 1);
     assert.equal(s.standings.find((x) => x.driverKey === 'p2_outside').gridPos, 2);
   });
+
+  it('pauza na początku nagrania przed startem nadal klasyfikuje sesję jako race z gridPos', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    const p1 = { V: 1, w: 'paused_p1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -155 }, D: { x: 0, y: 0 } } };
+    const p2 = { V: 2, w: 'paused_p2', Kd: 'de', ea: { $: 2 }, H: { a: { x: -90, y: -185 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [p1, p2]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 1, S: stadium };
+
+    let tk = 0;
+    // Początkowa pauza 200 ticków zanim pojawi się pierwsza aktywna klatka
+    for (let i = 0; i < 200; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    room.K.Oa = 0;
+    for (let i = 0; i < 30; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI * 2 + 0.3) / 1200;
+    for (let i = 1; i <= 1220; i++) {
+      tk++;
+      const a1 = ovalPose(-Math.PI / 2 - 0.20 + om * i, om);
+      const a2 = ovalPose(-Math.PI / 2 - 0.35 + om * i, om);
+      p1.H.a.x = a1.x; p1.H.a.y = a1.y; p1.H.D.x = a1.vx; p1.H.D.y = a1.vy;
+      p2.H.a.x = a2.x; p2.H.a.y = a2.y; p2.H.D.x = a2.vx; p2.H.D.y = a2.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.type, 'race');
+    const r1 = s.standings.find((x) => x.driverKey === 'paused_p1');
+    const r2 = s.standings.find((x) => x.driverKey === 'paused_p2');
+    assert.equal(r1.gridPos, 1);
+    assert.equal(r2.gridPos, 2);
+    assert.ok(r1.lapsCompleted >= 1);
+    assert.ok(r2.lapsCompleted >= 1);
+  });
 });
 
 const raceReplay = process.env.HBRA_RACE_REPLAY;

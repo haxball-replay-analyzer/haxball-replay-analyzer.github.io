@@ -384,6 +384,10 @@ table {
     background-color: rgba(6, 214, 160, 0.12);
   }
 
+  tbody tr.fastest-lap-row {
+    background-color: rgba(192, 132, 252, 0.14);
+  }
+
   tbody tr.invalid-lap-row {
     opacity: 0.68;
   }
@@ -391,6 +395,12 @@ table {
 
 .race-driver-cell {
   display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.race-best-cell {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
@@ -403,6 +413,10 @@ table {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+
+  &.overall-fastest {
+    color: #c084fc !important;
+  }
 
   &:hover {
     text-decoration: underline;
@@ -435,6 +449,11 @@ table {
   &.best {
     background-color: rgba(6, 214, 160, 0.22);
     color: #06d6a0;
+  }
+
+  &.fastest {
+    background-color: rgba(192, 132, 252, 0.22);
+    color: #d8b4fe;
   }
 
   &.info {

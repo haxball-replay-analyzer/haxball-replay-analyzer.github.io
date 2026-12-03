@@ -151,6 +151,20 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
   const isRace = session.type === 'race';
   const isSolo = session.type === 'solo';
 
+  let overallFastest = null;
+  if (!isSolo && standings.length >= 2) {
+    for (const s of standings) {
+      if (s.bestLapMs == null) continue;
+      if (
+        !overallFastest ||
+        s.bestLapMs < overallFastest.bestLapMs ||
+        (s.bestLapMs === overallFastest.bestLapMs && (s.bestLapTick ?? Infinity) < (overallFastest.bestLapTick ?? Infinity))
+      ) {
+        overallFastest = s;
+      }
+    }
+  }
+
   return (
     <div className="race-stats-root">
       <div className="title race-stats-header">
@@ -299,6 +313,7 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                     } else {
                       timeOrGap = s.pos === 1 ? '—' : formatGapMs(s.gapMs, 0);
                     }
+                    const isOverallFastest = Boolean(overallFastest && s.driverKey === overallFastest.driverKey);
                     return (
                       <tr
                         key={s.driverKey}
@@ -317,20 +332,23 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                         <td className="num">{s.lapsCompleted}</td>
                         <td className="num">{timeOrGap}</td>
                         <td className="num">
-                          {s.bestLapMs != null && s.bestLapTick != null ? (
-                            <button
-                              type="button"
-                              className="race-best-link"
-                              title="Watch best lap"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleWatchLap(s.bestLapTick, s.driverKey);
-                              }}
-                            >
-                              {formatLapMs(s.bestLapMs)}
-                              {s.cleanBestLap === false ? ' *' : ''}
-                            </button>
-                          ) : formatLapMs(s.bestLapMs)}
+                          <span className="race-best-cell">
+                            {s.bestLapMs != null && s.bestLapTick != null ? (
+                              <button
+                                type="button"
+                                className={'race-best-link' + (isOverallFastest ? ' overall-fastest' : '')}
+                                title="Watch best lap"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWatchLap(s.bestLapTick, s.driverKey);
+                                }}
+                              >
+                                {formatLapMs(s.bestLapMs)}
+                                {s.cleanBestLap === false ? ' *' : ''}
+                              </button>
+                            ) : formatLapMs(s.bestLapMs)}
+                            {isOverallFastest && <span className="race-tag fastest" title="Fastest lap of the session">FL</span>}
+                          </span>
                         </td>
                       </tr>
                     );
@@ -354,14 +372,25 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                     const bestMs = selectedStanding && selectedStanding.bestLapMs;
                     const delta = lap.valid && bestMs != null ? lap.timeMs - bestMs : null;
                     const isBest = lap.valid && bestMs != null && lap.timeMs === bestMs;
+                    const isSessionFastest = Boolean(
+                      overallFastest &&
+                      selectedDriver === overallFastest.driverKey &&
+                      lap.valid &&
+                      lap.timeMs === overallFastest.bestLapMs &&
+                      (overallFastest.bestLapTick == null || lap.startTick === overallFastest.bestLapTick)
+                    );
                     return (
-                      <tr key={lap.lapNumber} className={isBest ? 'best-lap-row' : (!lap.valid ? 'invalid-lap-row' : '')}>
+                      <tr
+                        key={lap.lapNumber}
+                        className={isSessionFastest ? 'fastest-lap-row' : (isBest ? 'best-lap-row' : (!lap.valid ? 'invalid-lap-row' : ''))}
+                      >
                         <td>#{lap.lapNumber}</td>
                         <td className="num">{formatLapMs(lap.timeMs)}</td>
                         <td className="num">{formatDeltaMs(delta)}</td>
                         <td>
                           <div className="race-tags">
-                            {isBest && <span className="race-tag best">Best</span>}
+                            {isSessionFastest && <span className="race-tag fastest" title="Fastest lap of the session">Fastest</span>}
+                            {!isSessionFastest && isBest && <span className="race-tag best">Best</span>}
                             {lap.standingStart && <span className="race-tag info">Standing</span>}
                             {lap.outLap && <span className="race-tag warn">Out-lap</span>}
                             {!lap.valid && <span className="race-tag invalid">Invalid</span>}
