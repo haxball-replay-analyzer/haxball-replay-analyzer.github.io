@@ -383,18 +383,19 @@ function Home() {
   }
 
   function setGameStatsExp(stats) {
-    dispatch(setStats(stats));
+    const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
+    dispatch(setStats(validStats));
     // Nazwy drużyn: powtórka z serwera HBRA ma swoje (komunikat `replaySent`), plik z dysku i z thehax.pl nie.
     if (replaySource !== 'server') {
-      for (let i = 0; i < stats.length; i++) {
+      for (let i = 0; i < validStats.length; i++) {
         dispatch(setRedTeamName({ mtc: i, name: 'RED' }))
         dispatch(setBlueTeamName({ mtc: i, name: 'BLUE' }))
       }
     }
     if (userDidUpload) {
       var message = [];
-      for (let i = 0; i < stats.length; i++) {
-        const match = stats[i];
+      for (let i = 0; i < validStats.length; i++) {
+        const match = validStats[i];
         dispatch(setRedTeamName({ mtc: i, name: 'RED' }))
         dispatch(setBlueTeamName({ mtc: i, name: 'BLUE' }))
         message.push({
@@ -405,7 +406,7 @@ function Home() {
           scoreRed: match.scoreRed,
           spaceMode: match.spaceMode,
           realSoccerMode: match.realSoccerMode,
-          stadiumName: match.stadium.name
+          stadiumName: match.stadium ? match.stadium.name : ''
         })
       }
       const toSend = {

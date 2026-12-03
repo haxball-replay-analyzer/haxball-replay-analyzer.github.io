@@ -995,6 +995,87 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(s.type, 'race');
     assert.ok(s.standings[0].totalTimeMs >= 19500 && s.standings[0].totalTimeMs <= 21000);
   });
+
+  it('gridPos bez regularGrid liczy pozycję z postoju tuż przed greenTick zamiast z paddoku', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    // W paddoku przy startTick: fromBack jest bliżej mety (-180), fromFront dalej (-240),
+    // ale przed właściwym startem zatrzymują się na gridzie odwrotnie (-60 vs -120).
+    const fromBack = { V: 1, w: 'from_back', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -180, y: -190 }, D: { x: 0, y: 0 } } };
+    const fromFront = { V: 2, w: 'from_front', Kd: 'de', ea: { $: 2 }, H: { a: { x: -240, y: -140 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [fromBack, fromFront]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    // Dojazd na grid przez 60 ticków: fromFront jedzie na P1 (-60), fromBack na P2 (-120)
+    for (let i = 0; i < 60; i++) {
+      tk++;
+      fromBack.H.a.x += 1.0; fromBack.H.D.x = 1.5;
+      fromFront.H.a.x += 3.0; fromFront.H.D.x = 3.0;
+      race.onTick(tk, room);
+    }
+    // Postój na gridzie 90 ticków
+    for (let i = 0; i < 90; i++) {
+      tk++;
+      fromBack.H.D.x = 0; fromBack.H.D.y = 0;
+      fromFront.H.D.x = 0; fromFront.H.D.y = 0;
+      race.onTick(tk, room);
+    }
+    // Właściwy start: 2 okrążenia
+    const om = (2 * Math.PI * 2 + 0.3) / 1200;
+    for (let i = 1; i <= 1220; i++) {
+      tk++;
+      const p1 = ovalPose(-Math.PI / 2 - 0.25 + om * i, om);
+      const p2 = ovalPose(-Math.PI / 2 - 0.45 + om * i, om);
+      fromFront.H.a.x = p1.x; fromFront.H.a.y = p1.y; fromFront.H.D.x = p1.vx; fromFront.H.D.y = p1.vy;
+      fromBack.H.a.x = p2.x; fromBack.H.a.y = p2.y; fromBack.H.D.x = p2.vx; fromBack.H.D.y = p2.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    const gFront = s.standings.find((x) => x.driverKey === 'from_front');
+    const gBack = s.standings.find((x) => x.driverKey === 'from_back');
+    assert.equal(gFront.gridPos, 1);
+    assert.equal(gBack.gridPos, 2);
+  });
+
+  it('gridPos na mapie z regularGrid zachowuje kolejność pól spawn mimo cofniętego P1 po wewnętrznej', async () => {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    // P1 (spawns[0]) cofnięty w x względem P2 (spawns[1]), jak na torze z pierwszym zakrętem po prawej:
+    stadium.blueSpawnPoints = [[-80, -140], [-60, -190], [-130, -140], [-110, -190]];
+    const p1 = { V: 1, w: 'pole_inside', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -80, y: -140 }, D: { x: 0, y: 0 } } };
+    const p2 = { V: 2, w: 'p2_outside', Kd: 'de', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [p1, p2]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 30; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    const om = (2 * Math.PI * 2 + 0.3) / 1200;
+    for (let i = 1; i <= 1220; i++) {
+      tk++;
+      const a1 = ovalPose(-Math.PI / 2 - 0.30 + om * i, om);
+      const a2 = ovalPose(-Math.PI / 2 - 0.25 + om * i, om);
+      p1.H.a.x = a1.x; p1.H.a.y = a1.y; p1.H.D.x = a1.vx; p1.H.D.y = a1.vy;
+      p2.H.a.x = a2.x; p2.H.a.y = a2.y; p2.H.D.x = a2.vx; p2.H.D.y = a2.vy;
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.standings.find((x) => x.driverKey === 'pole_inside').gridPos, 1);
+    assert.equal(s.standings.find((x) => x.driverKey === 'p2_outside').gridPos, 2);
+  });
 });
 
 const raceReplay = process.env.HBRA_RACE_REPLAY;

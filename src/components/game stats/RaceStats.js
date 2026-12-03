@@ -282,8 +282,6 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                     <th>Laps</th>
                     <th>{isRace ? 'Time / Gap' : 'Gap'}</th>
                     <th>Best Lap</th>
-                    <th>Avg Lap</th>
-                    <th>Consistency</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -334,8 +332,6 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                             </button>
                           ) : formatLapMs(s.bestLapMs)}
                         </td>
-                        <td className="num">{formatLapMs(s.avgLapMs)}</td>
-                        <td className="num">{s.consistencyMs != null ? '±' + formatLapMs(s.consistencyMs) : '—'}</td>
                       </tr>
                     );
                   })}
