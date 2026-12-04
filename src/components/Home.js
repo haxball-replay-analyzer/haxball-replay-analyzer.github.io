@@ -21,7 +21,8 @@ export let changeTeamNames = function () { }; // podmieniana w Home() przy każd
 export let loadMoreReplays = function () { }; // podmieniana w Home() przy każdym renderze
 
 var queryMessage = {};
-var replayData = [];
+const UPLOAD_PART_BYTES = 50_000; // część pliku w jednym komunikacie WebSocket (serwer: limit ramki 512 KB)
+var replayParts = []; // TD-018: części pliku z serwera (`replayPart`, bajty jako tablice z JSON) do `replaySent`
 var waitingForStats = true;
 var waitingForSocket = true;
 var replayIdToSend;
@@ -165,7 +166,7 @@ function Home() {
         sendMessage(JSON.stringify(queryMessage));
       }
     } else if (x.header === 'replayPart') {
-      replayData = replayData.concat(x.rec.data);
+      replayParts.push(x.rec.data);
     } else if (x.header === 'replaySent') {
       replaySource = 'server';
       if (x?.connectHalves) dispatch(setConnectHalves(true))
@@ -178,13 +179,15 @@ function Home() {
         } else dispatch(setBlueTeamName({ mtc: j, name: x.teamNames[i].TeamName }))
       }
 
-      const y = replayData;
-      const buffer = new ArrayBuffer(y.length);
-      const uint8View = new Uint8Array(buffer);
-      for (let i = 0; i < y.length; i++) {
-        uint8View[i] = y[i]; // zapisywanie danych z tablicy do bufora ArrayBuffer
+      // TD-018: części składane raz, każda jednym `set` (dawniej `concat` po każdej części i kopia bajt po bajcie)
+      const total = replayParts.reduce((n, part) => n + part.length, 0);
+      const uint8View = new Uint8Array(total);
+      let offset = 0;
+      for (const part of replayParts) {
+        uint8View.set(part, offset);
+        offset += part.length;
       }
-      const newBuffer = uint8View.buffer; // konwersja widoku Uint8Array na ArrayBuffer
+      const newBuffer = uint8View.buffer;
       const requested = activeServerReplayIdRef.current;
       const listEntry = replays.replays?.find(r => (typeof requested === 'string' ? r.PublicId === requested : r.ReplayId === requested));
       const serverMeta = {
@@ -193,7 +196,7 @@ function Home() {
         serverSentDate: x.sentDate || listEntry?.SentDate || null
       };
       dispatch(setUserUploaded(false));
-      replayData = [];
+      replayParts = [];
 
       $(function () {
 
@@ -347,7 +350,7 @@ function Home() {
         dispatch(setConnectHalves(false))
         const buffer = data; // dane są już w formacie ArrayBuffer
         dispatch(setUserUploaded(false));
-        replayData = [];
+        replayParts = [];
 
         $(function () {
           $('#downloading-screen').animate({
@@ -514,25 +517,10 @@ function Home() {
     if (SOCKET_URL === null) return;
     if (!isReplayFile(m)) return; // TD-067: serwer i tak odrzuci (notHbr2)
     setReplayName(n);
-    if (m.byteLength > 50_000) {
-      var replayParts = [];
-      var x = new Uint8Array(m);
-      x = Array.from(x)
-      do {
-        replayParts.push(x.splice(0, 50_000))
-      } while (x.length > 50_000)
-      replayParts.push(x);
-      for (let part of replayParts) {
-        const buffer = new ArrayBuffer(part.length);
-        const uint8View = new Uint8Array(buffer);
-        for (let i = 0; i < part.length; i++) {
-          uint8View[i] = part[i]; // zapisywanie danych z tablicy do bufora ArrayBuffer
-        }
-        const newBuffer = uint8View.buffer;
-        sendMessage(newBuffer)
-      }
-    } else {
-      sendMessage(m)
+    // TD-018: części po UPLOAD_PART_BYTES jako widoki tego samego bufora (bez Array.from i kopii bajt po bajcie)
+    const bytes = new Uint8Array(m);
+    for (let start = 0; start < bytes.length; start += UPLOAD_PART_BYTES) {
+      sendMessage(bytes.subarray(start, start + UPLOAD_PART_BYTES));
     }
     const toSend = {
       header: 'replaySent'
