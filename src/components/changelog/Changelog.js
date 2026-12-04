@@ -9,7 +9,8 @@ const changelog = [
     date: '04.12.2026',
     changes: [
       '"Watch lap" and best lap times now start the replay 2 seconds before the driver crosses the line, so you see the lap begin',
-      'Loading a file that is not a HaxBall replay now says so, instead of "The replay is too long to analyze"'
+      'Loading a file that is not a HaxBall replay now shows a clear message',
+      'Searching replays by nick, team or stadium is much faster'
     ]
   },
   {
