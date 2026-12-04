@@ -36,11 +36,13 @@ function trackEvent(name, params) {
 }
 
 // Adres serwera powtórek (TD-012, TD-021). VITE_HBRA_SOCKET_URL: adres ws:// albo wss://, albo `off` (bez serwera).
-// Domyślnie `off` także w buildzie (serwer jest wyłączony, decyzja 2); dawny adres produkcyjny:
-// wss://haxball-replay-analyzer.com:443/
+// Domyślnie: build (`npm run build`, `npm run deploy`) łączy się z serwerem produkcyjnym,
+// `npm start` nie łączy się z żadnym (połączona strona wysyła wczytane pliki na serwer).
+const PRODUCTION_SOCKET_URL = 'wss://api.haxball-replay-analyzer.com/ws';
+
 function configuredSocketUrl() {
   const fromEnv = (import.meta.env.VITE_HBRA_SOCKET_URL || '').trim();
-  const url = fromEnv !== '' ? fromEnv : 'off';
+  const url = fromEnv !== '' ? fromEnv : import.meta.env.PROD ? PRODUCTION_SOCKET_URL : 'off';
   return url === 'off' ? null : url;
 }
 

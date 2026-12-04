@@ -24,7 +24,7 @@
     "sass": "^1.58.3"
   },
   "scripts": {
-    "predeploy": "npm run build",
+    "predeploy": "npm test && npm run lint && npm run build",
     "deploy": "gh-pages -b gh-pages -d build",
     "start": "vite",
     "build": "vite build",
