@@ -14,6 +14,20 @@ function readReplayHeader(data) {
   }
 }
 
+// TD-067: plik powtórki zaczyna się od "HBR2" i ma pełny nagłówek (12 bajtów). Inny plik (np. tekst)
+// dawał wcześniej przypadkową długość z bajtów 8–11, czyli zwykle 'replay_too_long'.
+//   bytes: ArrayBuffer / Uint8Array
+function isReplayFile(bytes) {
+  var d = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return d.length >= 12 && 0x48 === d[0] && 0x42 === d[1] && 0x52 === d[2] && 0x32 === d[3]
+}
+
+function notAReplay() {
+  var e = new Error('Not a HaxBall replay: no HBR2 header');
+  e.code = 'not_a_replay';
+  return e
+}
+
 // Domyślne limity (TD-042, TD-043) z dużym zapasem dla strony: prawdziwe powtórki mają do ok.
 // 300 tys. ticków (1 h 22 min) i do ok. 5 MB po rozpakowaniu (stopień kompresji do 5,4).
 // Serwer API poda ostrzejsze (plan API: 500 tys. ticków, 50 MB). Infinity = bez limitu.
@@ -38,6 +52,7 @@ function discPos(d) {
 //   options.maxInflatedBytes: limit bajtów po rozpakowaniu, suma zdarzeń i stadionów (domyślnie
 //     128 MiB); przekroczony = Error z code 'replay_too_large' (TD-043)
 //   Błąd limitu ma pola code, limit i (przy 'replay_too_long') value.
+// Plik bez nagłówka HBR2 (np. tekst): Error z code 'not_a_replay' (TD-067), także w createReplay.
 // Rzuca błąd HaxBalla (q z Kb) przy nieobsługiwanej wersji pliku (poza SUPPORTED_REPLAY_VERSIONS: 1, 2, 3).
 export function createReplay(bytes, options) {
   options = options || {};
@@ -45,6 +60,7 @@ export function createReplay(bytes, options) {
     oldBudget = setInflateBudget(maxInflatedBytes);
   try {
     kc.fj();
+    if (!isReplayFile(bytes)) throw notAReplay();
     return new Jb(new Uint8Array(bytes), new fa)
   } catch (e) {
     e && 'replay_too_large' === e.code && (e.limit = maxInflatedBytes);
@@ -77,6 +93,7 @@ function analyze(bytes, options) {
     progressEvery = options.progressEvery || 6000;
   kc.fj();
   var data = new Uint8Array(bytes); // Jb czyta data.buffer od początku, więc kopia albo widok całego bufora
+  if (!isReplayFile(data)) throw notAReplay(); // przed limitem długości: nagłówek innego pliku to śmieci
   var header = readReplayHeader(data),
     maxTicks = null != options.maxTicks ? options.maxTicks : DEFAULT_LIMITS.maxTicks;
   if (simulate && header.totalFrames > maxTicks) {
@@ -176,4 +193,4 @@ function analyze(bytes, options) {
   return result
 }
 
-export { readReplayHeader, DEFAULT_LIMITS, SUPPORTED_REPLAY_VERSIONS };
+export { readReplayHeader, isReplayFile, DEFAULT_LIMITS, SUPPORTED_REPLAY_VERSIONS };
