@@ -826,6 +826,22 @@ table {
   }
 }
 
+// Decyzja 4: okno „Privacy” otwierane z górnego paska, nad każdym widokiem.
+.privacy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .dialog {
+    width: 40%;
+    max-height: 80%;
+  }
+}
+
 .header-logo {
   height: 12px;
   width: 12px;

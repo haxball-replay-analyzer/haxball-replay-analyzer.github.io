@@ -24,7 +24,6 @@ var replayData = [];
 var waitingForStats = true;
 var waitingForSocket = true;
 var replayIdToSend;
-var listedForUpload = true; // stan pola „Don't add this replay to the public list” przy wczytaniu pliku (B-13)
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
 
 // Pomiar w Google Analytics (B-43): czy po wczytaniu powtórki gość od razu otwiera „Game Stats”.
@@ -132,7 +131,6 @@ function Home() {
   const [replayName, setReplayName] = useState(null);
   const [replayLastModified, setLastModified] = useState(null);
   const [analysisProgress, setAnalysisProgress] = useState(null); // 0..1, analiza w Web Workerze
-  const [unlisted, setUnlisted] = useState(false); // pole „Don't add this replay to the public list” (B-13)
   const filterPlayer = useSelector(state => state.replays.filters.player)
   const filterTeam = useSelector(state => state.replays.filters.team)
   const filterReplay = useSelector(state => state.replays.filters.replay)
@@ -445,9 +443,6 @@ function Home() {
         lastModified: replayLastModified,
         IP: null // TD-008: usunięto ipapi.co; serwer zna IP z połączenia WebSocket
       }
-      // B-13, decyzja 25: powtórka poza listami publicznymi, dostęp tylko przez link z UUID.
-      // Bez pola serwer dodaje powtórkę do list (zgodność ze starą stroną).
-      if (!listedForUpload) toSend.listed = false;
       queryMessage = toSend;
       waitingForStats = false;
       if (!waitingForSocket) {
@@ -576,7 +571,6 @@ function Home() {
     replayIdToSend = null;
     // Adres nie może wskazywać poprzedniej powtórki (np. gdy serwer odrzuci ten plik, `uploadRejected`).
     if (window.location.search !== '') window.history.replaceState(null, null, window.location.pathname);
-    listedForUpload = !unlisted; // stan pola w chwili wczytania; późniejsza zmiana dotyczy następnego pliku
     waitingForSocket = true;
     waitingForStats = true;
 
@@ -610,31 +604,15 @@ function Home() {
         <div className='dialog'>
           <h1>Haxball Replay Analyzer v{version}</h1>
           <p>Contact: <br />Discord: falafel96, you can find me at <a href="https://haxracing.com/discord" target="_blank" rel="noreferrer">haxracing.com/discord</a><br />turbofalafel@gmail.com</p>
-          {mainMode === 'privacy' ? <PrivacyInfo onClose={() => dispatch(setMainMode('home'))} /> : <>
           <div className='file-btn'>
             <label htmlFor='replayfile'>
               <span style={{ float: 'left' }}>►</span>
               <span style={{ float: 'center' }}>Load replay</span>
             </label>
             <input id='replayfile' type='file' accept='.hbr2' data-hook='replayfile' onChange={handleChange} />
-            {SOCKET_URL === null && <><br /><br /></>}
+            <br /><br />
           </div>
-          {/* B-13: tylko gdy strona ma serwer; bez serwera nic nie jest wysyłane. */}
-          {SOCKET_URL !== null && (
-            <>
-              <label className='unlisted-option'>
-                <input type='checkbox' checked={unlisted} onChange={e => setUnlisted(e.target.checked)} />
-                <span>Don't add this replay to the public list</span>
-              </label>
-              {/* Decyzja 4: jedno zdanie, pełny tekst na podstronie „Privacy” (tryb `privacy` w mainMode). */}
-              <p className='unlisted-note'>
-                Replays are saved on our server; unlisted ones open only by link.{' '}
-                <button type='button' className='link-button' onClick={() => dispatch(setMainMode('privacy'))}>Privacy</button>
-              </p>
-            </>
-          )}
           <Changelog />
-          </>}
         </div>
       </div>
       <Downloading />
@@ -642,24 +620,6 @@ function Home() {
       {mainMode === 'stats' && <GameStats replayId={replayId} />}
       {mainMode === 'replays' && <ReplaysList />}
     </>
-  );
-}
-
-// Decyzja 4: podstrona „Privacy” w oknie strony głównej (tryb `privacy` w mainMode, bez nowego pliku).
-// Link do niej jest tylko na stronie z serwerem (zdanie pod polem B-13), więc tekst zakłada serwer.
-function PrivacyInfo({ onClose }) {
-  return (
-    <div className='privacy-info'>
-      <h2>Privacy</h2>
-      <h3>How uploads work</h3>
-      <p>Every replay you load (up to 3 MB) is saved on the HBRA server, so you can share it by link.</p>
-      <p>Public replays are listed in “Latest replays” and “Most viewed replays”. Anyone can watch them and see nicks, chat and stats.</p>
-      <p>With the box “Don't add this replay to the public list” ticked, the replay is unlisted: it is on no list and opens only from its link.</p>
-      <p>We don't store your IP address. To delete a replay, send its link on Discord or by e-mail (see Contact above).</p>
-      <h3>Analytics</h3>
-      <p>The site uses Google Analytics to count visits (pages, country, device). Google Analytics does not get your replay files, nicks or chat.</p>
-      <button type='button' onClick={onClose}>Back</button>
-    </div>
   );
 }
 

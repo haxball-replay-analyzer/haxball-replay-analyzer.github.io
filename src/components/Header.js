@@ -1,21 +1,53 @@
+import { useState } from "react";
 import { useSelector } from "react-redux";
 
 function Header() {
 
   const version = useSelector((state) => state.mainMode.version);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+
+  function openPrivacy(ev) {
+    ev.preventDefault();
+    setPrivacyOpen(true);
+  }
 
   return (
-    <div className="header">
-      <span className="title">Haxball Replay Analyzer v{version}</span>
-      <a href="http://blog.haxball.com" target="_blank" rel='noreferrer'>News</a>
-      <a href="https://www.haxball.com/play" className="active" target="_blank" rel='noreferrer'>Play</a>
-      <a href="https://www.haxball.com/community" target="_blank" rel='noreferrer'>Community</a>
-      <a href="https://haxracing.com" target="_blank" rel='noreferrer'>HaxRacing</a>
-      <a href="https://haxball-stadium-editor.github.io" target="_blank" rel='noreferrer'>Stadium Editor</a>
-      <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues" target="_blank" rel='noreferrer'>Report Bugs</a>
-      <a href="https://kpias760.github.io/haxball-replay-analyzer.github.io/" target="_blank" rel='noreferrer'>Old version</a>
-      <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme" target="_blank" rel='noreferrer'>Help</a>
-    </div >
+    <>
+      <div className="header">
+        <span className="title">Haxball Replay Analyzer v{version}</span>
+        <a href="http://blog.haxball.com" target="_blank" rel='noreferrer'>News</a>
+        <a href="https://www.haxball.com/play" className="active" target="_blank" rel='noreferrer'>Play</a>
+        <a href="https://www.haxball.com/community" target="_blank" rel='noreferrer'>Community</a>
+        <a href="https://haxracing.com" target="_blank" rel='noreferrer'>HaxRacing</a>
+        <a href="https://haxball-stadium-editor.github.io" target="_blank" rel='noreferrer'>Stadium Editor</a>
+        <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues" target="_blank" rel='noreferrer'>Report Bugs</a>
+        <a href="https://kpias760.github.io/haxball-replay-analyzer.github.io/" target="_blank" rel='noreferrer'>Old version</a>
+        <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme" target="_blank" rel='noreferrer'>Help</a>
+        <a href="#privacy" onClick={openPrivacy}>Privacy</a>
+      </div >
+      {privacyOpen && <PrivacyInfo onClose={() => setPrivacyOpen(false)} />}
+    </>
+  );
+}
+
+// Decyzja 4: podstrona „Privacy”, otwierana tylko z górnego paska. Okno nad każdym widokiem
+// (strona główna, listy, odtwarzacz), bez zmiany mainMode, więc wczytana powtórka zostaje.
+function PrivacyInfo({ onClose }) {
+  return (
+    <div className='privacy-overlay' onClick={onClose}>
+      <div className='dialog' onClick={ev => ev.stopPropagation()}>
+        <div className='privacy-info'>
+          <h2>Privacy</h2>
+          <h3>How uploads work</h3>
+          <p>Every replay you load (up to 3 MB) is saved on the HBRA server, so you can share it by link.</p>
+          <p>Public replays are listed in “Latest replays” and “Most viewed replays”. Anyone can watch them and see nicks, chat and stats.</p>
+          <p>We don't store your IP address. To delete a replay, send its link on Discord or by e-mail (see Contact on the home page).</p>
+          <h3>Analytics</h3>
+          <p>The site uses Google Analytics to count visits (pages, country, device). Google Analytics does not get your replay files, nicks or chat.</p>
+          <button type='button' onClick={onClose}>Back</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
