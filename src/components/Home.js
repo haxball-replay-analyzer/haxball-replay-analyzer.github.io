@@ -12,6 +12,7 @@ import ReplaysList from "./replays/ReplaysList";
 import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays } from "../slices/replaysSlice";
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
+import { isReplayFile } from "@hbra/replay-core";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let search4Replays = function () { }; // podmieniana w Home() przy każdym renderze
@@ -56,6 +57,9 @@ const THEHAX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 // Dowolna wersja UUID: UUID archiwum z migracji serwera nie są v4 (TD-060).
 const SERVER_PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERVER_REPLAY_ID = /^[1-9][0-9]{0,14}$/;
+
+// TD-067: plik bez nagłówka HBR2 (np. tekst) nie idzie do analizy ani na serwer.
+const NOT_A_REPLAY_MESSAGE = 'This file is not a HaxBall replay (.hbr2).';
 
 // Komunikaty dla `uploadRejected` (serwer odrzucił plik; statystyki się nie wysyłają).
 const UPLOAD_REJECTED_MESSAGES = {
@@ -508,6 +512,7 @@ function Home() {
 
   function uploadReplay(m, n, o) {
     if (SOCKET_URL === null) return;
+    if (!isReplayFile(m)) return; // TD-067: serwer i tak odrzuci (notHbr2)
     setReplayName(n);
     if (m.byteLength > 50_000) {
       var replayParts = [];
@@ -563,7 +568,16 @@ function Home() {
     handleFile(e);
   }
 
-  function handleChange(e) {
+  async function handleChange(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    // TD-067: najpierw nagłówek (12 bajtów). Inny plik: komunikat i zostajemy na liście.
+    const head = await file.slice(0, 12).arrayBuffer().catch(() => null);
+    if (head === null || !isReplayFile(head)) {
+      e.target.value = ''; // ten sam plik wybrany ponownie znów wywoła onChange
+      openModal(NOT_A_REPLAY_MESSAGE, 'darkgoldenrod', 6);
+      return;
+    }
 
     replaySource = 'file';
     dispatch(setUserUploaded(true));

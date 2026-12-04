@@ -3,7 +3,7 @@
 //   const r = analyzeReplay(bytes, { positionsEvery: 60 }); // nagłówek, znaczniki, mecze, gole, pozycje
 // Klasy klienta HaxBall (dla odtwarzacza w src/game2.js): '@hbra/replay-core/haxball'.
 // packAnalysis/unpackAnalysis: wynik analizy przez postMessage (Web Worker) bez kopiowania playerPos.
-export { analyzeReplay, createReplay, readReplayHeader, DEFAULT_LIMITS, SUPPORTED_REPLAY_VERSIONS } from './analyze.js';
+export { analyzeReplay, createReplay, readReplayHeader, isReplayFile, DEFAULT_LIMITS, SUPPORTED_REPLAY_VERSIONS } from './analyze.js';
 export { createFootballStats, parseTime, shotTarget, STATS_VERSION } from './stats/football.js';
 export { createRaceStats } from './stats/race.js';
 export {

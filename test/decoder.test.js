@@ -478,6 +478,22 @@ describe('limity analizy (TD-042, TD-043)', () => {
   let bytes;
   before(() => { bytes = fs.readFileSync(path.join(FIXTURES, `${name}.hbr2`)); });
 
+  it('TD-067: plik bez nagłówka HBR2 = not_a_replay (nie replay_too_long), też w createReplay', async () => {
+    const { analyzeReplay, createReplay, isReplayFile } = await loadCore();
+    const text = Buffer.from('To nie jest powtórka, tylko zwykły plik tekstowy z kilkoma zdaniami.\n');
+    assert.ok(text.readUInt32BE(8) > 2592000, 'przypadkowa „długość” z tekstu jest ponad limitem');
+    const short = Buffer.from('HBR2\0\0\0\x03'); // nagłówek ucięty przed liczbą ticków
+    for (const bad of [text, short, Buffer.alloc(0), Buffer.from('hbr2' + '\0'.repeat(20))]) {
+      assert.equal(isReplayFile(bad), false);
+      assert.throws(() => analyzeReplay(bad), (e) => e.code === 'not_a_replay');
+      assert.throws(() => analyzeReplay(bad, { simulate: false }), (e) => e.code === 'not_a_replay');
+      assert.throws(() => createReplay(bad), (e) => e.code === 'not_a_replay');
+    }
+    assert.equal(isReplayFile(bytes), true);
+    assert.equal(isReplayFile(new Uint8Array(bytes).buffer), true, 'ArrayBuffer');
+    assert.equal(isReplayFile(bytes.subarray(0, 12)), true, 'sam nagłówek (Home.js czyta 12 bajtów)');
+  });
+
   it('domyślne limity mają zapas: 12 h gry, 128 MiB po rozpakowaniu', async () => {
     const { DEFAULT_LIMITS } = await loadCore();
     assert.equal(DEFAULT_LIMITS.maxTicks, 2592000);

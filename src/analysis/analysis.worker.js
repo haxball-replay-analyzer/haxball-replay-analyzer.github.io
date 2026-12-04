@@ -5,7 +5,8 @@
 //           { type: 'result', result }                 wynik analyzeReplay() spakowany przez packAnalysis()
 //           { type: 'error', kind: 'version', version }  plik w nieobsługiwanej wersji (poza 1–3; błąd HaxBalla Kb)
 //           { type: 'error', kind: 'other', message, code, limit }  code i limit przy przekroczonym
-//                                                      limicie analizy ('replay_too_long', 'replay_too_large')
+//                                                      limicie analizy ('replay_too_long', 'replay_too_large');
+//                                                      code 'not_a_replay' dla pliku bez nagłówka HBR2 (TD-067)
 // Strona tworzy nowy Worker na każdą analizę i kończy go po wyniku (src/analysis/client.js).
 import { analyzeReplay, createRaceStats, packAnalysis } from '@hbra/replay-core';
 import { Kb, q } from '@hbra/replay-core/haxball';
