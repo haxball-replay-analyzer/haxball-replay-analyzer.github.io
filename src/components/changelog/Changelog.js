@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.4.2',
+    date: '04.12.2026',
+    changes: [
+      '"Watch lap" and best lap times now start the replay 2 seconds before the driver crosses the line, so you see the lap begin'
+    ]
+  },
+  {
     version: '3.4.1',
     date: '04.12.2026',
     changes: [

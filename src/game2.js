@@ -798,7 +798,8 @@ export function seekToTick(tick, options) {
   if (!activeReplayer || !activeReplayer.ya || !activeReplayer.je) return false;
   var rep = activeReplayer.ya;
   var ctrl = activeReplayer.je;
-  var targetTick = Math.max(0, Math.min(Math.round(Number(tick) || 0), rep.mf));
+  var leadTicks = options.leadMs > 0 ? Math.round(options.leadMs / rep.mh) : 0;
+  var targetTick = Math.max(0, Math.min(Math.round(Number(tick) || 0) - leadTicks, rep.mf));
   var targetMs = targetTick * rep.mh;
 
   if (options.followDriver != null) {

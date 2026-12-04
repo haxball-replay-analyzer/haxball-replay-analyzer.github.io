@@ -81,7 +81,8 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
 
   function handleWatchLap(tick, driverKey) {
     if (tick == null) return;
-    seekToTick(tick, { followDriver: driverKey, play: true });
+    // 2 s przed przekroczeniem linii: widać dojazd do mety i start okrążenia.
+    seekToTick(tick, { followDriver: driverKey, play: true, leadMs: 2000 });
     onClose();
   }
 
