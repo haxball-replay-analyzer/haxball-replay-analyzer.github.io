@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.4.1',
+    date: '04.12.2026',
+    changes: [
+      'Leaving a replay opened from a link now brings back the main page address, so refreshing the page no longer opens that replay again'
+    ]
+  },
+  {
     version: '3.4.0',
     date: '04.12.2026',
     changes: [

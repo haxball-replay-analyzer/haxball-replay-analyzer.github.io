@@ -229,6 +229,8 @@ function leaveReplayer() {
   followView.room = null;
   followView.toWorld = null;
   playSounds = false;
+  // powrót do listy: adres bez `?replayId=` / `?thehax=` poprzedniej powtórki
+  if (window.location.search !== '') window.history.replaceState(null, null, window.location.pathname);
 
   $('.roomlist-view').animate({
     left: 0,
