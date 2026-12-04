@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 const changelog = [
   {
     version: '3.4.0',
-    date: '03.12.2026',
+    date: '04.12.2026',
     changes: [
       'New home address: haxball-replay-analyzer.com. Old links (including ?replayId= and ?thehax=) still work and redirect automatically. Player settings (Classic/Modern style, chat) are saved separately for each address, so you may need to set them once again',
       'New Racing mode: racing replays are detected automatically and open a Race Stats view, with a Match / Racing switch to go back to Match stats',
