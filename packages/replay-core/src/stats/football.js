@@ -10,7 +10,9 @@ import { addRoomListener, p, removeRoomListener } from '../haxball.js';
 //   1: wersja strony 3.3.2: akcja od startu meczu i od wznowienia po golu (TD-044), gol bez kopiącego
 //      (TD-046), gracz to wejście do pokoju, nie nick (TD-047)
 //   2: celny strzał z lotu piłki z tłumieniem i grawitacją piłki, na każdą bramkę rywala (TD-048)
-var STATS_VERSION = 2;
+//   3: match[].player: goals, assists i kicks osobno dla każdego meczu (dawniej wspólne obiekty
+//      z licznikami ostatniego meczu); kicks liczy kopnięcia gracza (dawniej zawsze 0) (TD-028)
+var STATS_VERSION = 3;
 
 // Ile ticków lotu piłki sprawdza celny strzał: 20 s gry. Piłka bez grawitacji kończy wcześniej,
 // gdy jej prędkość spadnie poniżej SHOT_MIN_SPEED (dalej przy tłumieniu 0,99 przeleci < 1 px).
@@ -87,6 +89,31 @@ function createFootballStats() {
   var kicker, lastKicker, match = [{ stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, player: [], goals: [] }], players = [], playerList = [], updatePlayers = true;
   var toucher = { name: "", team: "0" }, lastToucher = "";
   var redGoalCord = [], blueGoalCord = [], checkTeams = true;
+  // TD-028: gracze powtórki (id, nick, kraj) w kolejności playerList; każdy mecz ma w `player` własne
+  // obiekty z licznikami goals, assists, kicks tego meczu, pod tym samym indeksem co w playerList.
+  var playerInfo = [];
+
+  function addPlayer(pl) {
+    var nick = label(pl);
+    if (playerList.includes(nick)) return;
+    playerList.push(nick);
+    playerInfo.push({ id: pl.V, nick: nick, nation: pl.Kd });
+  }
+
+  // Uzupełnia `player` meczu o graczy, którzy weszli później (liczniki od zera).
+  function syncPlayers(m) {
+    while (m.player.length < playerInfo.length) {
+      var info = playerInfo[m.player.length];
+      m.player.push({ id: info.id, nick: info.nick, nation: info.nation, goals: 0, assists: 0, kicks: 0 });
+    }
+    return m.player
+  }
+
+  // Liczniki gracza (po nicku z label) w trwającym meczu; null dla nieznanego nicku.
+  function matchPlayer(nick) {
+    var i = playerList.indexOf(nick);
+    return i < 0 ? null : syncPlayers(match[match.length - 1])[i]
+  }
   var goalParsed = 0, playerPos = [], ballRadius = 10;
   var room = null;
   var labels = {};
@@ -130,20 +157,8 @@ function createFootballStats() {
       let li = game.Ma.I;
       // console.log("chyba lista graczy", li);
       players = players.concat(li);
-      for (var i = 0; i < li.length; i++) {
-        if (!playerList.includes(label(li[i]))) {
-          playerList.push(label(li[i]));
-          // console.log('dodałem', li[i].w);
-          match[match.length - 1].player.push({
-            id: li[i].V,
-            nick: label(li[i]),
-            nation: li[i].Kd,
-            goals: 0,
-            assists: 0,
-            kicks: 0
-          });
-        }
-      }
+      for (var i = 0; i < li.length; i++) addPlayer(li[i]);
+      syncPlayers(match[match.length - 1]);
       updatePlayers = false;
     }
   }
@@ -167,6 +182,8 @@ function createFootballStats() {
     }
     if (d.ea.w == "Red") match[match.length - 1].kicksRed++;
     else match[match.length - 1].kicksBlue++;
+    var kickerStats = matchPlayer(label(d)); // TD-028: kopnięcia gracza w tym meczu (dawniej zawsze 0)
+    kickerStats && kickerStats.kicks++;
     //console.log("sprawdzenie czasu po kopnięciu",this.Hc)
     //console.log("UWAGA",match,playerList)
     match[match.length - 1].kicks.push({
@@ -435,17 +452,8 @@ function createFootballStats() {
   var roomHandlers = {
     tl: function (b) {
       players.push(b);
-      if (!playerList.includes(label(b))) {
-        playerList.push(label(b));
-        match[match.length - 1].player.push({
-          id: b.V,
-          nick: label(b),
-          nation: b.Kd,
-          goals: 0,
-          assists: 0,
-          kicks: 0
-        });
-      }
+      addPlayer(b);
+      syncPlayers(match[match.length - 1]);
     },
     Ni: function (a) {
       if (a.w == "Red") match[match.length - 1].scoreRed++;//aktualny wynik red lub blue = a.$
@@ -461,12 +469,12 @@ function createFootballStats() {
             scorer: toucher.name,
             currentScore: [match[match.length - 1].scoreRed, match[match.length - 1].scoreBlue]
           });
-          match[match.length - 1].player[playerList.indexOf(toucher.name)].goals++;
+          matchPlayer(toucher.name).goals++;
           if (lastToucher.name != undefined && a.w == lastToucher.team) {
             match[match.length - 1].goals[match[match.length - 1].goals.length - 1].assist = {
               player: lastToucher.name
             };
-            match[match.length - 1].player[playerList.indexOf(lastToucher.name)].assists++;
+            matchPlayer(lastToucher.name).assists++;
           } else {
             match[match.length - 1].goals[match[match.length - 1].goals.length - 1].assist = false;
           }
@@ -484,13 +492,13 @@ function createFootballStats() {
               y: this.K.Ma.K.ta.F[0].a.y
             }
           });
-          match[match.length - 1].player[playerList.indexOf(kicker.name)].goals++;
+          matchPlayer(kicker.name).goals++;
           if (lastKicker != undefined && a.w == lastKicker.team) {
             match[match.length - 1].goals[match[match.length - 1].goals.length - 1].assist = {
               player: lastKicker.name,
               shot: match[match.length - 1].kicks[match[match.length - 1].kicks.length - 2]
             }
-            match[match.length - 1].player[playerList.indexOf(lastKicker.name)].assists++;
+            matchPlayer(lastKicker.name).assists++;
           } else {
             match[match.length - 1].goals[match[match.length - 1].goals.length - 1].assist = false;
           }
@@ -515,13 +523,9 @@ function createFootballStats() {
     Ki: function (a) {
       resetPlay(); // start meczu: nowa akcja (TD-044)
       if (match[match.length - 1].stopped) {
-        match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, goals: [], player: match[match.length - 1].player });
+        match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, goals: [], player: [] });
+        syncPlayers(match[match.length - 1]); // TD-028: własne obiekty graczy z licznikami od zera
         playerPos.push([]);
-        for (var i = 0; i < match[match.length - 1].player.length; i++) {
-          match[match.length - 1].player[i].goals = 0;
-          match[match.length - 1].player[i].assists = 0;
-          match[match.length - 1].player[i].kicks = 0;
-        }
       }
     },
     vf: function (a) {
@@ -552,7 +556,11 @@ function createFootballStats() {
       removeRoomListener(room, roomHandlers);
       room = null
     },
-    get match() { return match },
+    // TD-028: każdy mecz z pełną listą graczy powtórki (kto wszedł później, ma w tym meczu zera)
+    get match() {
+      for (var i = 0; i < match.length; i++) syncPlayers(match[i]);
+      return match
+    },
     get playerList() { return playerList },
     get playerPos() { return playerPos },
     get players() { return players }

@@ -1,5 +1,5 @@
 {
- "statsVersion": 2,
+ "statsVersion": 3,
  "header": {
   "magic": "0x48425232 (HBR2)",
   "version": 3,
@@ -147,7 +147,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 32
     },
     {
      "id": 0,
@@ -163,7 +163,7 @@
      "nation": "pl",
      "goals": 1,
      "assists": 0,
-     "kicks": 0
+     "kicks": 60
     },
     {
      "id": 3,
@@ -171,7 +171,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 65
     },
     {
      "id": 2,
@@ -203,7 +203,7 @@
      "nation": "pl",
      "goals": 2,
      "assists": 0,
-     "kicks": 0
+     "kicks": 117
     },
     {
      "id": 7,
@@ -211,7 +211,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 45
     },
     {
      "id": 8,
@@ -219,7 +219,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 1,
-     "kicks": 0
+     "kicks": 34
     }
    ],
    "started": true,

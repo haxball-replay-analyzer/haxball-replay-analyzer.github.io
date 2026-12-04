@@ -86,6 +86,16 @@ function invariantErrors(r) {
     if (m.goals.length !== m.scoreRed + m.scoreBlue) errors.push(`${at}: goli ${m.goals.length}, wynik ${m.scoreRed}:${m.scoreBlue}`);
     if (m.goals.filter((g) => g.for === 'Red').length !== m.scoreRed) errors.push(`${at}: gole Red nie zgadzają się z wynikiem`);
     for (const p of m.player) if (!names.has(p.nick)) errors.push(`${at}: gracz ${p.nick} spoza playerList`);
+    // TD-028: player[] meczu ma liczniki tego meczu, zgodne z jego listami goli i kopnięć
+    if (m.player.map((p) => p.nick).join('\n') !== r.playerList.join('\n')) errors.push(`${at}: player[] nie w kolejności playerList`);
+    for (const p of m.player) {
+      const goals = m.goals.filter((g) => g.scorer === p.nick).length;
+      const assists = m.goals.filter((g) => g.assist && g.assist.player === p.nick).length;
+      const kicks = m.kicks.filter((k) => k.player === p.nick).length;
+      if (p.goals !== goals || p.assists !== assists || p.kicks !== kicks) {
+        errors.push(`${at}: ${p.nick}: liczniki ${p.goals}/${p.assists}/${p.kicks}, z list ${goals}/${assists}/${kicks}`);
+      }
+    }
     m.goals.forEach((g, j) => {
       if (g.scorer === null || g.scorer.endsWith(' (own goal)')) return;
       if (!team[g.for].includes(g.scorer)) errors.push(`${at}, gol ${j + 1}: strzelec spoza drużyny ${g.for}`);

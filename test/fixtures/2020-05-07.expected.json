@@ -1,5 +1,5 @@
 {
- "statsVersion": 2,
+ "statsVersion": 3,
  "header": {
   "magic": "0x48425232 (HBR2)",
   "version": 3,
@@ -223,8 +223,8 @@
      "nick": "Gregor™🍺💘",
      "nation": "pl",
      "goals": 0,
-     "assists": 0,
-     "kicks": 0
+     "assists": 1,
+     "kicks": 58
     },
     {
      "id": 0,
@@ -272,15 +272,15 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 17
     },
     {
      "id": 592,
      "nick": "sarah walker",
      "nation": "pl",
      "goals": 0,
-     "assists": 1,
-     "kicks": 0
+     "assists": 0,
+     "kicks": 82
     },
     {
      "id": 598,
@@ -288,39 +288,39 @@
      "nation": "pl",
      "goals": 1,
      "assists": 0,
-     "kicks": 0
+     "kicks": 55
     },
     {
      "id": 585,
      "nick": "Marco Asensio",
      "nation": "pl",
      "goals": 0,
-     "assists": 0,
-     "kicks": 0
+     "assists": 1,
+     "kicks": 91
     },
     {
      "id": 594,
      "nick": "insane",
      "nation": "pl",
      "goals": 0,
-     "assists": 0,
-     "kicks": 0
+     "assists": 1,
+     "kicks": 71
     },
     {
      "id": 597,
      "nick": "Lewus",
      "nation": "pl",
      "goals": 0,
-     "assists": 0,
-     "kicks": 0
+     "assists": 1,
+     "kicks": 31
     },
     {
      "id": 596,
      "nick": "Alvaro",
      "nation": "pl",
-     "goals": 0,
+     "goals": 3,
      "assists": 0,
-     "kicks": 0
+     "kicks": 43
     },
     {
      "id": 603,
@@ -4967,7 +4967,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 42
     },
     {
      "id": 0,
@@ -4983,7 +4983,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 49
     },
     {
      "id": 591,
@@ -4991,7 +4991,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 34
     },
     {
      "id": 590,
@@ -4999,7 +4999,7 @@
      "nation": "ie",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 52
     },
     {
      "id": 595,
@@ -5015,7 +5015,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 6
     },
     {
      "id": 592,
@@ -5023,7 +5023,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 1,
-     "kicks": 0
+     "kicks": 97
     },
     {
      "id": 598,
@@ -5031,7 +5031,7 @@
      "nation": "pl",
      "goals": 1,
      "assists": 0,
-     "kicks": 0
+     "kicks": 9
     },
     {
      "id": 585,
@@ -5047,7 +5047,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 48
     },
     {
      "id": 597,
@@ -5055,7 +5055,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 27
     },
     {
      "id": 596,
@@ -5063,7 +5063,7 @@
      "nation": "pl",
      "goals": 0,
      "assists": 0,
-     "kicks": 0
+     "kicks": 50
     },
     {
      "id": 603,
