@@ -1211,6 +1211,124 @@ table {
     justify-content: center;
     color: #d5dde1;
   }
+
+  // Tor wyścigu (makieta 09): asfalt, krawężniki w szachownicę u góry i u dołu, bez linii boiska.
+  &--race {
+    padding: 26px 36px;
+    background: #2e353b;
+  }
+}
+
+.raceStripe {
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #c13535 0 18px, #f2f2f2 18px 36px);
+
+  &--top {
+    top: 0;
+  }
+
+  &--bottom {
+    bottom: 0;
+  }
+}
+
+.teamTag--race {
+  background: #111619;
+  color: #4cc9f0;
+}
+
+.teamTag--fastest {
+  background: #111619;
+  color: #d8b4fe;
+}
+
+.racePodium {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    min-height: 24px;
+    font-size: 14px;
+  }
+
+  .nickButton {
+    font-size: 14px;
+  }
+}
+
+.racePos {
+  flex: none;
+  width: 14px;
+  font-weight: 800;
+
+  &--1 {
+    color: #ffdb72;
+  }
+
+  &--2 {
+    color: #dfe6ea;
+  }
+
+  &--3 {
+    color: #e0a36a;
+  }
+}
+
+.raceTime {
+  flex: none;
+  font-weight: 400;
+  color: #d5dde1;
+  font-variant-numeric: tabular-nums;
+}
+
+.raceSide {
+  gap: 4px;
+  text-align: right;
+
+  .nickButton {
+    max-width: 100%;
+    font-size: 14px;
+  }
+}
+
+.raceFastest {
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.raceNote,
+.raceMore {
+  font-size: 12px;
+  font-weight: 400;
+  color: #d5dde1;
+}
+
+.pitchScore--race {
+  flex-direction: column;
+  gap: 0;
+  color: #4cc9f0;
+
+  .raceLaps {
+    font-size: 28px;
+    line-height: 30px;
+  }
+
+  .raceLapsLabel {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #d5dde1;
+  }
 }
 
 .pitchLine {
@@ -1422,7 +1540,8 @@ table {
   }
 
   .pitch,
-  .pitch--futsal {
+  .pitch--futsal,
+  .pitch--race {
     grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
     gap: 6px;
     padding: 18px 16px;
@@ -1432,6 +1551,39 @@ table {
     width: 56px;
     height: 56px;
     font-size: 18px;
+  }
+
+  .pitchScore--race .raceLaps {
+    font-size: 18px;
+    line-height: 20px;
+  }
+
+  .pitchScore--race .raceLapsLabel {
+    font-size: 9px;
+  }
+
+  .racePodium li,
+  .racePodium .nickButton,
+  .raceSide .nickButton {
+    font-size: 13px;
+  }
+
+  // Czas pod nickiem: na wąskiej karcie nick zostaje czytelny.
+  .racePodium li {
+    flex-wrap: wrap;
+    gap: 0 5px;
+    min-height: 0;
+  }
+
+  .raceTime {
+    flex-basis: 100%;
+    padding-left: 19px;
+    font-size: 11px;
+  }
+
+  .raceFastest {
+    font-size: 17px;
+    line-height: 20px;
   }
 
   .pitchTeam li {

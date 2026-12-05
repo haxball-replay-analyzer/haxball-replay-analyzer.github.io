@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import MatchInfo, { familyLabel } from "./MatchInfo";
+import MatchInfo, { familyLabel, RaceInfo } from "./MatchInfo";
 import { checkParamsExp, search4Replays } from "../Home";
 import $ from 'jquery'
 import { setMainMode } from "../../slices/mainModeSlice";
@@ -55,17 +55,26 @@ function ReplayInfo(props) {
   const onNick = (nick) => showOnlyThis({ players: [{ text: nick, exact: true }] });
   const onMap = (stadium) => showOnlyThis({ stadium });
 
-  const n = matches.length;
+  // Wyścig (B-15, decyzja 30): karta toru, gdy serwer ma podsumowanie wyścigu (`RaceSummary`, migracja 006)
+  // albo rodzina stadionu to `race`. Przełącznik chodzi wtedy po sesjach wyścigu, nie po meczach.
+  const sessions = Array.isArray(replay.RaceSummary?.sessions) ? replay.RaceSummary.sessions : [];
+  const isRace = sessions.length > 0 || matches.some(m => m.StadiumFamily === 'race');
+  const n = isRace ? sessions.length : matches.length;
   const cur = Math.min(current, Math.max(n - 1, 0));
-  const match = matches[cur];
+  const match = isRace ? matches.find(m => m.StadiumFamily === 'race') || matches[0] : matches[cur];
+  const mode = isRace ? 'Racing' : match && familyLabel(match.StadiumFamily);
+  const unit = isRace ? 'session' : 'match';
   const sent = replay.SentDate ? new Date(replay.SentDate) : null;
   const views = replay.ViewsCount + (replay.ViewsCount === 1 ? ' view' : ' views');
 
+  let pitch;
+  if (isRace) pitch = <RaceInfo session={sessions[cur] || null} match={match} replayIndex={i} onNick={onNick} />;
+  else if (match) pitch = <MatchInfo match={match} replayIndex={i} onNick={onNick} />;
+  else pitch = <div className="pitch pitch--grass pitch--empty"><span>No match data</span></div>;
+
   return (
     <article className="replayCard">
-      {match
-        ? <MatchInfo match={match} replayIndex={i} onNick={onNick} />
-        : <div className="pitch pitch--grass pitch--empty"><span>No match data</span></div>}
+      {pitch}
       <div className="replayCardFoot">
         <div className="replayCardText">
           <span className="replayCardName">{replay.ReplayName}</span>
@@ -76,18 +85,18 @@ function ReplayInfo(props) {
                 {match.StadiumName}
               </button>
             )}
-            {match && familyLabel(match.StadiumFamily) && <span className="modeLabel">{familyLabel(match.StadiumFamily)}</span>}
+            {mode && <span className="modeLabel">{mode}</span>}
             {sent && <span title={formatDate(sent)}>{timeAgo(sent)}</span>}
             <span>{views}</span>
           </span>
         </div>
         {n > 1 && (
           <div className="matchPager">
-            <button className="ghostButton iconButton" onClick={() => setCurrent((cur - 1 + n) % n)} aria-label="Previous match">
+            <button className="ghostButton iconButton" onClick={() => setCurrent((cur - 1 + n) % n)} aria-label={'Previous ' + unit}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
             </button>
-            <span aria-live="polite">Match {cur + 1} of {n}</span>
-            <button className="ghostButton iconButton" onClick={() => setCurrent((cur + 1) % n)} aria-label="Next match">
+            <span aria-live="polite">{isRace ? 'Session' : 'Match'} {cur + 1} of {n}</span>
+            <button className="ghostButton iconButton" onClick={() => setCurrent((cur + 1) % n)} aria-label={'Next ' + unit}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
             </button>
           </div>

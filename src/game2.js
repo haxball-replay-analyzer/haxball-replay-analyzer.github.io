@@ -31,7 +31,7 @@ import {
 // które tamte nadpisywały (import cykliczny, TD-005).
 var replayerHooks = {
   onClearStats: function () { },
-  onStats: function (match) { },
+  onStats: function (matches, race) { }, // race: wynik kolektora wyścigu (podsumowanie idzie w setStats)
   onRaceStats: function (race) { },
   onPlayerList: function (playerList) { },
   onPlayerPos: function (playerPos) { },
@@ -5030,7 +5030,7 @@ u.analysisDone = function (a, result) {
     replayerHooks.onProgress(1);
     replayerHooks.onPlayerList(result.playerList);
     replayerHooks.onPlayerPos(result.playerPos);
-    replayerHooks.onStats(result.matches);
+    replayerHooks.onStats(result.matches, result.race || null);
     replayerHooks.onRaceStats(result.race || null);
   } catch (e) {
     u.replayError(e);

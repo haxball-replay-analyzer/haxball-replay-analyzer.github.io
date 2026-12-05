@@ -12,7 +12,7 @@ import ReplaysList from "./replays/ReplaysList";
 import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage } from "../slices/replaysSlice";
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
-import { isReplayFile } from "@hbra/replay-core";
+import { isReplayFile, summarizeRace } from "@hbra/replay-core";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let search4Replays = function () { }; // podmieniana w Home() przy każdym renderze
@@ -414,7 +414,7 @@ function Home() {
     return (match.player || []).find(p => p.nick === nick)?.nation || null;
   }
 
-  function setGameStatsExp(stats) {
+  function setGameStatsExp(stats, race) {
     const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
     dispatch(setStats(validStats));
     // Nazwy drużyn: powtórka z serwera HBRA ma swoje (komunikat `replaySent`), plik z dysku i z thehax.pl nie.
@@ -448,6 +448,7 @@ function Home() {
       const toSend = {
         header: 'setStats',
         stats: message,
+        raceSummary: summarizeRace(race), // B-15: podium i najszybsze okrążenie na karcie listy (null: nie wyścig)
         replayId: replayIdToSend,
         replayName: replayName,
         lastModified: replayLastModified,

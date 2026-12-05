@@ -373,6 +373,16 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.ok(Math.abs(st.avgLapMs - 10000) <= 30);
     assert.ok(st.consistencyMs > 700 && st.consistencyMs < 900);
     assert.equal(st.cleanBestLap, true);
+
+    // Karta listy powtórek (B-15): solo, 3 okrążenia, najlepsze jako czas i najszybsze okrążenie.
+    const { summarizeRace } = await loadCore();
+    const sum = summarizeRace(r);
+    assert.equal(sum.v, 1);
+    assert.equal(sum.sessions.length, 1);
+    const [one] = sum.sessions;
+    assert.deepEqual([one.type, one.laps, one.drivers], ['solo', 3, 1]);
+    assert.deepEqual(one.podium, [{ nick: 'solo_driver', country: 'pl', laps: 3, timeMs: st.bestLapMs, gapMs: 0 }]);
+    assert.deepEqual(one.fastest, { nick: 'solo_driver', ms: st.bestLapMs });
   });
 
   it('tryb race (2 auta ze startu z gridu), klasyfikacja i podział 1 gry przez ob', async () => {
@@ -447,6 +457,37 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.ok(r.sessions[0].standings[1].gapMs > 0);
     assert.equal(r.sessions[0].laps[0].standingStart, true);
     assert.equal(r.sessions[1].standings[0].driverKey, 'slow');
+
+    // Karta listy powtórek (B-15): dwie sesje race, podium z czasem całkowitym i stratą.
+    const { summarizeRace } = await loadCore();
+    const sum = summarizeRace(r);
+    assert.equal(sum.sessions.length, 2);
+    const [s1, s2] = sum.sessions;
+    const [fast, slow] = r.sessions[0].standings;
+    assert.deepEqual([s1.type, s1.laps, s1.drivers], ['race', fast.lapsCompleted, 2]);
+    assert.deepEqual(s1.podium.map((p) => [p.nick, p.country, p.timeMs, p.gapMs]),
+      [['fast', 'pl', fast.totalTimeMs, fast.gapMs], ['slow', 'de', slow.totalTimeMs, slow.gapMs]]);
+    assert.ok(s1.podium[1].gapMs > 0);
+    const best = Math.min(fast.bestLapMs, slow.bestLapMs);
+    assert.deepEqual(s1.fastest, { nick: fast.bestLapMs === best ? 'fast' : 'slow', ms: best });
+    assert.equal(s2.podium[0].nick, 'slow');
+  });
+
+  it('summarizeRace: null bez wyścigu i bez okrążeń; najwyżej 10 sesji i 3 miejsca', async () => {
+    const { summarizeRace, RACE_SUMMARY_MAX_SESSIONS } = await loadCore();
+    for (const none of [null, undefined, {}, { detection: { mode: 'football' }, sessions: [] }, { detection: { mode: 'racing' }, sessions: [] }]) {
+      assert.equal(summarizeRace(none), null);
+    }
+    const driver = (nick, laps, best) => ({ driverKey: nick, nation: null, lapsCompleted: laps, totalTimeMs: laps ? laps * best : null, bestLapMs: laps ? best : null, gapMs: null });
+    const noLaps = { type: 'quali', standings: [driver('a', 0), driver('b', 0)] };
+    assert.equal(summarizeRace({ detection: { mode: 'racing' }, sessions: [noLaps] }), null, 'sesja bez okrążeń nie trafia na kartę');
+    const quali = { type: 'quali', standings: ['a', 'b', 'c', 'd', 'e'].map((n, i) => driver(n, 2, 40000 + i * 100)).concat([driver('f', 0)]) };
+    const sum = summarizeRace({ detection: { mode: 'racing' }, sessions: [noLaps, ...new Array(12).fill(quali)] });
+    assert.equal(sum.sessions.length, RACE_SUMMARY_MAX_SESSIONS);
+    const [q] = sum.sessions;
+    assert.equal(q.drivers, 6);
+    assert.deepEqual(q.podium.map((p) => [p.nick, p.timeMs]), [['a', 40000], ['b', 40100], ['c', 40200]], 'quali: najlepsze okrążenie');
+    assert.deepEqual(q.fastest, { nick: 'a', ms: 40000 });
   });
 
   it('tryb quali (2 auta wjeżdżające niezależnie bez wspólnego startu)', async () => {

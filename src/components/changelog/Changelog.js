@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.5.1',
+    date: '05.12.2026',
+    changes: [
+      'Racing replays in the list now have their own card: a race track with the podium and times, the number of laps, the fastest lap and how many drivers took part. Replays with several races have arrows to switch between them'
+    ]
+  },
+  {
     version: '3.5.0',
     date: '05.12.2026',
     changes: [
