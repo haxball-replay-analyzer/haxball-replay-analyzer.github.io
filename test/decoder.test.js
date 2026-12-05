@@ -1,6 +1,7 @@
 // Testy charakteryzujące dekoder .hbr2 (@hbra/replay-core, packages/replay-core, import wprost:
 // bez vm, bez DOM i bez wycinania linii). Utrwalają to, co dekoder liczy na dwóch publicznych
-// próbkach; niczego nie oceniają.
+// próbkach; niczego nie oceniają. Poprawność statystyk sprawdzają syntetyczne powtórki
+// (test/fixtures/synthetic/, blok „syntetyczne powtórki”) i niezmienniki (invariantErrors).
 //
 //   npm test                              porównanie z test/fixtures/<próbka>.expected.json
 //   HBRA_UPDATE_FIXTURES=1 npm test       zapis nowych plików oczekiwanych z obecnego kodu
@@ -401,6 +402,212 @@ describe('statystyki na atrapie pokoju', () => {
 
 // Celny strzał (TD-048): lot swobodny piłki z jej tłumieniem i grawitacją, na każdą bramkę rywala.
 // Obie próbki mają tłumienie 0,99 i bramki po bokach, więc te przypadki są tylko tutaj.
+// Syntetyczne powtórki (TD-049, B-19, decyzja 38): test/fixtures/synthetic/*.hbr2 ze skryptu
+// scripts/make-synthetic-replays.js (testy go nie uruchamiają). Wartości oczekiwane są wyprowadzone
+// z chwil w scenariuszu i z definicji statystyk (wersja STATS_VERSION w football.js), nie z wyniku dekodera.
+// Rachunek ticków (tick = jedno wywołanie kroku gry):
+//   - akcja w chwili t działa przed tickiem t + 1, więc klawisz kopnięcia w chwili t to kopnięcie w ticku t + 1;
+//   - mecz jest w toku od ticku po tym, w którym piłka pierwszy raz się ruszyła; tick gola jest jeszcze w toku;
+//     potem 150 ticków przerwy i wznowienie (rozpoczyna drużyna, która straciła gola);
+//   - posiadanie: każdy tick meczu w toku od kopnięcia (dotknięcia) do końca akcji; gameTicks = ticki w toku − 1;
+//   - lot piłki: pozycja += prędkość, potem prędkość × tłumienie; kopnięcie daje prędkość 5 (kickStrength 5,
+//     invMass piłki 1). Z tłumieniem 0,99: z x = 0 do linii x = 370 w 135. ticku ruchu, z x = 250 w 28.,
+//     z x = 450 do x = 550 w 23. Pierwszy tick ruchu to tick kopnięcia.
+describe('syntetyczne powtórki (B-19)', () => {
+  const SYNTHETIC = path.join(FIXTURES, 'synthetic');
+  const NAMES = ['classic', 'space', 'real-soccer-damping', 'same-nick', 'two-matches', 'mid-match'];
+  const cache = {};
+  const bytesOf = (name) => fs.readFileSync(path.join(SYNTHETIC, name + '.hbr2'));
+  const load = async (name) => (cache[name] ??= (await loadCore()).analyzeReplay(bytesOf(name)));
+  // gol w skrócie: strzelec, asystent (albo false), drużyna gola, wynik po golu
+  const goalsOf = (m) => m.goals.map((g) => [g.scorer, g.assist ? g.assist.player : false, g.for, g.currentScore.join(':')]);
+  // liczniki graczy meczu: [nick, gole, asysty, kopnięcia]
+  const countersOf = (m) => m.player.map((p) => [p.nick, p.goals, p.assists, p.kicks]);
+  const teamStats = (m) => pick(m, ['scoreRed', 'scoreBlue', 'kicksRed', 'kicksBlue', 'shotsRed', 'shotsBlue', 'passesRed', 'passesBlue', 'possRed', 'possBlue', 'gameTicks']);
+
+  for (const name of NAMES) {
+    it(`${name}: plik w wersji 3, kilka KB, niezmienniki statystyk`, async () => {
+      const r = await load(name);
+      assert.equal(r.header.version, 3);
+      assert.ok(r.header.bytes < 4096, `${r.header.bytes} B`);
+      assert.deepEqual(invariantErrors(r), []);
+    });
+  }
+
+  it('classic: podanie i gol z asystą, gol samobójczy, rywal zrywa łańcuch podań', async () => {
+    const r = await load('classic');
+    assert.equal(r.matches.length, 1);
+    const m = r.matches[0];
+    assert.equal(m.stadium.name, 'Synthetic Classic');
+    assert.equal(m.stadium.ballPhysics.damping, 0.99);
+    assert.equal(m.spaceMode, false);
+    assert.equal(m.realSoccerMode, false);
+    assert.deepEqual(r.playerList, ['Red1', 'Red2', 'Blue1']);
+    assert.deepEqual([m.redTeam, m.blueTeam], [['Red1', 'Red2'], ['Blue1']]);
+    // akcja 1: Red1 (tick 12), Red2 (32) → gol; akcja 2: Blue1 (222) we własną bramkę;
+    // akcja 3: Blue1 (522), Red1 (532), Blue1 (542), Red2 (552), każde kopnięcie w górę
+    assert.deepEqual(m.kicks, [
+      { player: 'Red1', x: 0, y: 0 }, { player: 'Red2', x: 250, y: 0 },
+      { player: 'Blue1', x: 0, y: 0 },
+      { player: 'Blue1', x: 0, y: 0 }, { player: 'Red1', x: 0, y: -60 }, { player: 'Blue1', x: 100, y: 60 }, { player: 'Red2', x: -100, y: 60 },
+    ]);
+    assert.deepEqual(goalsOf(m), [['Red2', 'Red1', 'Red', '1:0'], ['Blue1 (own goal)', false, 'Red', '2:0']]);
+    assert.deepEqual(m.goals[0].shot, m.kicks[1]); // kopnięcie strzelca
+    assert.deepEqual(m.goals[0].assist.shot, m.kicks[0]); // kopnięcie asystenta
+    // jedno podanie: Red1 → Red2 w akcji 1; w akcji 3 każde kopnięcie po kopnięciu rywala
+    assert.deepEqual(m.passes, [{ player: 'Red1', shot: { x: 250, y: 0, vx: 5, vy: 0 }, lastShot: m.kicks[0] }]);
+    // celny tylko strzał Red2 (lot wzdłuż y = 0 do bramki Blue); kopnięcia w górę nie przecinają linii bramek,
+    // gol samobójczy leci we własną bramkę, a liczą się tylko bramki rywala
+    assert.deepEqual(m.shots, [{ player: 'Red2', from: { x: 250, y: 0 }, to: { x: 370, y: 0 } }]);
+    // ticki w toku: akcja 1 13..59 (gol: kopnięcie 32 + 28 − 1), akcja 2 223..356 (222 + 135 − 1),
+    // akcja 3 523..560 (stop w chwili 560): 47 + 134 + 38 = 219
+    // posiadanie Red: 13..59 (47) + 532..541 (10) + 552..560 (9) = 66
+    // posiadanie Blue: 223..356 (134) + 523..531 (9) + 542..551 (10) = 153
+    assert.deepEqual(teamStats(m), {
+      scoreRed: 2, scoreBlue: 0, kicksRed: 4, kicksBlue: 3, shotsRed: 1, shotsBlue: 0,
+      passesRed: 1, passesBlue: 0, possRed: 66, possBlue: 153, gameTicks: 218,
+    });
+    assert.deepEqual(countersOf(m), [['Red1', 0, 1, 2], ['Red2', 1, 0, 2], ['Blue1', 0, 0, 3]]);
+    assert.deepEqual(r.markers.map((k) => k.kind), [2, 2]); // dwa gole w bramce Blue
+    assert.deepEqual(r.goalTimes.map((g) => g.replayTick), [59, 356]);
+  });
+
+  it('classic: zdarzenia w pliku policzone wszystkie (3 wejścia graczy)', { todo: 'TD-070: analyzeReplay pomija w events i eventsByClass pierwsze zdarzenie' }, async () => {
+    const r = await load('classic');
+    assert.equal(r.eventsByClass.oa, 3);
+  });
+
+  it('space: tryb „space”, dotknięcia, gol z asystą i gol samobójczy', async () => {
+    const r = await load('space');
+    const m = r.matches[0];
+    assert.equal(m.stadium.name, 'Synthetic Space');
+    assert.equal(m.stadium.playerPhysics.bCoef, 2); // bCoef gracza > 1 = tryb „space”
+    assert.equal(m.spaceMode, true);
+    assert.equal(m.realSoccerMode, false);
+    // dotknięcia: A1 (tick 21), A2 (31), B1 (231); środek gracza 25 px od środka piłki (15 + 10)
+    assert.deepEqual(m.touches, ['A1', 'A2', 'B1']);
+    assert.deepEqual(m.kicks, []);
+    assert.deepEqual(m.shots, []);
+    // asysta jako { player } (TD-050); w trybie „space” gol nie ma kopnięcia ani pozycji piłki
+    assert.deepEqual(goalsOf(m), [['A2', 'A1', 'Red', '1:0'], ['B1 (own goal)', false, 'Red', '2:0']]);
+    assert.deepEqual(m.goals[0].assist, { player: 'A1' });
+    assert.equal(m.goals[0].shot, undefined);
+    assert.equal(m.goals[0].ballCoord, undefined);
+    // ticki w toku: akcja 1 12..58 (piłka rusza w ticku 11; gol: prędkość 3 od ticku 32, z x = 300 do 370
+    // w 27. ticku ruchu), akcja 2 222..246 (prędkość 3 od ticku 232, z x = 330 w 15. ticku): 47 + 25 = 72
+    // posiadanie: Red od dotknięcia A1 21..58 (38), Blue od dotknięcia B1 231..246 (16)
+    assert.deepEqual(pick(m, ['scoreRed', 'scoreBlue', 'possRed', 'possBlue', 'gameTicks']), { scoreRed: 2, scoreBlue: 0, possRed: 38, possBlue: 16, gameTicks: 71 });
+    assert.deepEqual(countersOf(m), [['A1', 0, 1, 0], ['A2', 1, 0, 0], ['B1', 0, 0, 0]]);
+    assert.deepEqual(m.bumps, []); // gracze nigdy bliżej niż 30 px od siebie
+  });
+
+  it('space: dotknięcie A2 po dotknięciu A1 to podanie A1', { todo: 'TD-069: w trybie „space” podanie liczy tylko kopnięcie, nie dotknięcie' }, async () => {
+    const m = (await load('space')).matches[0];
+    assert.deepEqual(pick(m, ['passesRed', 'passesBlue']), { passesRed: 1, passesBlue: 0 });
+    assert.deepEqual(m.passes, ['A1']);
+  });
+
+  it('real-soccer-damping: nazwa „real soccer”, tłumienie 0,97 i grawitacja piłki w celnym strzale (TD-048)', async () => {
+    const r = await load('real-soccer-damping');
+    const m = r.matches[0];
+    assert.equal(m.stadium.name, 'Synthetic Real Soccer');
+    assert.equal(m.realSoccerMode, true);
+    assert.equal(m.spaceMode, false);
+    assert.equal(m.stadium.ballPhysics.damping, 0.97);
+    // kopnięcie 1 z x = 0: zasięg 5 / 0,03 ≈ 167 px < 370, niecelne (przy tłumieniu 0,99 byłoby celne);
+    // kopnięcie 2 z x = 250: linia x = 370 w 42. ticku ruchu, celne, gol w ticku 102 + 42 − 1 = 143;
+    // kopnięcie 3 z x = 250 z grawitacją 0,2 w dół: przy x = 370 piłka jest na y ≈ 116, poza słupkiem (64)
+    assert.deepEqual(m.kicks, [{ player: 'A', x: 0, y: 0 }, { player: 'A', x: 250, y: 0 }, { player: 'A', x: 250, y: 0 }]);
+    assert.deepEqual(m.shots, [{ player: 'A', from: { x: 250, y: 0 }, to: { x: 370, y: 0 } }]);
+    assert.deepEqual(goalsOf(m), [['A', false, 'Red', '1:0']]); // ten sam gracz dwa razy: bez asysty i podania
+    // ticki w toku: akcja 1 13..143 (131); w akcji 2 grawitacja rusza piłkę w ticku 301, więc mecz jest
+    // w toku od ticku 302, a kopnięcie w ticku 302 już się liczy: 302..360 (59). Razem 190, wszystko Red
+    assert.deepEqual(teamStats(m), {
+      scoreRed: 1, scoreBlue: 0, kicksRed: 3, kicksBlue: 0, shotsRed: 1, shotsBlue: 0,
+      passesRed: 0, passesBlue: 0, possRed: 190, possBlue: 0, gameTicks: 189,
+    });
+    assert.deepEqual(countersOf(m), [['A', 1, 0, 3], ['B', 0, 0, 0]]);
+  });
+
+  it('same-nick: dwóch „Twin” naraz to dwa wpisy, ponowne wejście łączy się z pierwszym (TD-047)', async () => {
+    const r = await load('same-nick');
+    const m = r.matches[0];
+    assert.deepEqual(r.playerList, ['Twin', 'Twin (2)']);
+    // id 1 i id 3 to ta sama nazwa „Twin”: id 3 wszedł, gdy w pokoju był tylko „Twin (2)”
+    assert.deepEqual([...new Set(r.playerEntries.map((e) => e.id))], [1, 2, 3]);
+    assert.ok(r.playerEntries.every((e) => e.name === 'Twin'));
+    assert.deepEqual([m.redTeam, m.blueTeam], [['Twin'], ['Twin (2)']]);
+    // gole z rozpoczęcia (x = 0, 135. tick ruchu): id 1 w ticku 146, id 2 w 456, id 3 w 756
+    assert.deepEqual(goalsOf(m), [['Twin', false, 'Red', '1:0'], ['Twin (2)', false, 'Blue', '1:1'], ['Twin', false, 'Red', '2:1']]);
+    assert.deepEqual(r.goalTimes.map((g) => g.replayTick), [146, 456, 756]);
+    // każda akcja: 134 ticki w toku po kopnięciu z rozpoczęcia; Red dwie akcje, Blue jedna
+    assert.deepEqual(teamStats(m), {
+      scoreRed: 2, scoreBlue: 1, kicksRed: 2, kicksBlue: 1, shotsRed: 2, shotsBlue: 1,
+      passesRed: 0, passesBlue: 0, possRed: 268, possBlue: 134, gameTicks: 401,
+    });
+    assert.deepEqual(countersOf(m), [['Twin', 2, 0, 2], ['Twin (2)', 1, 0, 1]]);
+    assert.deepEqual(m.player.map((p) => p.id), [1, 2]); // wpis „Twin” ma id pierwszego wejścia
+    // zmiana drużyny id 3 w trakcie meczu: po 268 tickach w toku (gameTicks 267 = 0:04)
+    assert.deepEqual(m.changes, [['Twin', 'Red', '0:04']]);
+  });
+
+  it('two-matches: zmiana stadionu i drużyn, nowy gracz, pierwsze kopnięcie meczu nie jest podaniem (TD-028, TD-044)', async () => {
+    const r = await load('two-matches');
+    assert.equal(r.matches.length, 2);
+    const [m1, m2] = r.matches;
+    assert.deepEqual(r.playerList, ['P', 'Q', 'R']);
+    // mecz 1: P z rozpoczęcia (tick 12), gol w ticku 146; R jeszcze nie ma, więc ma zera
+    assert.equal(m1.stadium.name, 'Synthetic Classic');
+    assert.deepEqual([m1.redTeam, m1.blueTeam], [['P'], ['Q']]);
+    assert.deepEqual(goalsOf(m1), [['P', false, 'Red', '1:0']]);
+    assert.deepEqual(teamStats(m1), {
+      scoreRed: 1, scoreBlue: 0, kicksRed: 1, kicksBlue: 0, shotsRed: 1, shotsBlue: 0,
+      passesRed: 0, passesBlue: 0, possRed: 134, possBlue: 0, gameTicks: 133,
+    });
+    assert.deepEqual(countersOf(m1), [['P', 1, 0, 1], ['Q', 0, 0, 0], ['R', 0, 0, 0]]);
+    // mecz 2: stadion z bramkami na x = ±550; Q (teraz Red) podaje w górę (tick 322), R strzela z x = 450
+    // (tick 332, linia x = 550 w 23. ticku ruchu: gol w ticku 354); P (teraz Blue) bez kopnięć
+    assert.equal(m2.stadium.name, 'Synthetic Big');
+    assert.deepEqual(m2.stadium.goals.map((g) => g.p0[0]).sort((a, b) => a - b), [-550, 550]);
+    assert.deepEqual([m2.redTeam, m2.blueTeam], [['Q', 'R'], ['P']]);
+    assert.deepEqual(goalsOf(m2), [['R', 'Q', 'Red', '1:0']]);
+    assert.deepEqual(m2.passes, [{ player: 'Q', shot: { x: 450, y: 0, vx: 5, vy: 0 }, lastShot: { player: 'Q', x: 0, y: 0 } }]);
+    assert.deepEqual(m2.shots, [{ player: 'R', from: { x: 450, y: 0 }, to: { x: 550, y: 0 } }]);
+    // ticki w toku 323..354 (32), wszystkie Red
+    assert.deepEqual(teamStats(m2), {
+      scoreRed: 1, scoreBlue: 0, kicksRed: 2, kicksBlue: 0, shotsRed: 1, shotsBlue: 0,
+      passesRed: 1, passesBlue: 0, possRed: 32, possBlue: 0, gameTicks: 31,
+    });
+    assert.deepEqual(countersOf(m2), [['P', 0, 0, 0], ['Q', 0, 1, 1], ['R', 1, 0, 1]]);
+    assert.deepEqual(r.goalTimes.map((g) => [g.match, g.replayTick]), [[0, 146], [1, 354]]);
+  });
+
+  it('mid-match: nagranie od środka meczu, gole bez kopnięcia mają nieznanego strzelca (TD-046)', async () => {
+    const { createReplay } = await loadCore();
+    // stan na starcie nagrania: mecz w toku, 1:0 dla Red w grze (Pb = gole Red, Kb = gole Blue)
+    const game = createReplay(bytesOf('mid-match')).T.K;
+    assert.deepEqual([game.Pb, game.Kb], [1, 0]);
+    const r = await load('mid-match');
+    assert.equal(r.matches.length, 1);
+    const m = r.matches[0];
+    // gol 1: piłka kopnięta przed nagraniem, gol samobójczy B w ticku 126 nagrania; gol 2: B wpycha piłkę
+    // ciałem do bramki Red; gol 3: A z rozpoczęcia (tick 602, gol w ticku 736). Strzelec gola 1 i 2 nieznany
+    assert.deepEqual(goalsOf(m), [[null, false, 'Red', '1:0'], [null, false, 'Blue', '1:1'], ['A', false, 'Red', '2:1']]);
+    assert.ok(m.goals[0].ballCoord && m.goals[1].ballCoord);
+    assert.equal(r.goalTimes[0].replayTick, 126);
+    assert.equal(r.goalTimes[2].replayTick, 736);
+    // wynik liczy gole z nagrania, bez gola sprzed nagrania (decyzja 41)
+    assert.deepEqual(pick(m, ['scoreRed', 'scoreBlue']), { scoreRed: 2, scoreBlue: 1 });
+    assert.deepEqual(m.kicks, [{ player: 'A', x: 0, y: 0 }]);
+    // posiadanie tylko po kopnięciu A: ticki 603..736 (134); przed nim nikt w akcji nie kopnął
+    assert.deepEqual(pick(m, ['possRed', 'possBlue', 'passesRed', 'passesBlue', 'shotsRed', 'shotsBlue']), {
+      possRed: 134, possBlue: 0, passesRed: 0, passesBlue: 0, shotsRed: 1, shotsBlue: 0,
+    });
+    assert.deepEqual([m.redTeam, m.blueTeam], [['A'], ['B']]);
+    assert.deepEqual(countersOf(m), [['A', 1, 0, 1], ['B', 0, 0, 0]]);
+  });
+});
+
 describe('celny strzał (shotTarget)', () => {
   const free = { damping: 0.99, gx: 0, gy: 0 };
   const right = { x0: 450, y0: -80, x1: 450, y1: 80, team: 'Blue' }; // bramka Blue po prawej

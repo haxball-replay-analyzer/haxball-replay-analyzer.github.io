@@ -30,6 +30,7 @@
     "build": "vite build",
     "test": "node --test \"test/**/*.test.js\"",
     "lint": "eslint . --max-warnings 0",
+    "synthetic": "node scripts/make-synthetic-replays.js",
     "preview": "vite preview"
   },
   "devDependencies": {
