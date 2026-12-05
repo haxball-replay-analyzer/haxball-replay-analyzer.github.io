@@ -5,6 +5,16 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.5.0',
+    date: '05.12.2026',
+    changes: [
+      'New replay list: every replay is a small pitch with both teams, the score and who scored; futsal and hockey maps show an indoor court. Each card also shows the map, the game mode and how long ago the replay was added',
+      'Search for several players at once: the list shows replays where all of them played. Click a nick to see that player\'s replays, or click the map name to see other replays on that map',
+      'New Mode filter: Football, Futsal, Real Soccer, Hockey, SpaceBounce, Race and Other, one or several at once. Older replays from 2023 can be found by mode only with SpaceBounce and Real Soccer',
+      'Switching between Latest and Most viewed keeps your filters, and scrolling down now loads more replays in every browser'
+    ]
+  },
+  {
     version: '3.4.2',
     date: '04.12.2026',
     changes: [
