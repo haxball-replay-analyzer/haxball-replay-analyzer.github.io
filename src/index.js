@@ -19,4 +19,5 @@ export {
   sha256Hex,
   smoothClosed
 } from './stats/raceGeometry.js';
+export { STADIUM_SUMMARY_VERSION, stadiumSummary } from './stadiumFamily.js';
 export { packAnalysis, unpackAnalysis, packPlayerPos, unpackPlayerPos } from './transfer.js';

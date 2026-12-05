@@ -3,6 +3,7 @@
 /* eslint-disable no-redeclare, no-unused-vars */
 
 import { addRoomListener, p, removeRoomListener } from '../haxball.js';
+import { stadiumSummary } from '../stadiumFamily.js';
 
 // Wersja definicji statystyk (TD-049). Podnieś o 1 przy każdej zmianie, która zmienia liczby dla tej
 // samej powtórki (podanie, asysta, posiadanie, strzał, gol, klucz gracza). Wynik analizy niesie ją
@@ -370,6 +371,13 @@ function createFootballStats() {
           }
         }
         // console.log('out', segments[i])
+      }
+      // B-52, decyzja 39: odczyt stadionu dla serwera, który liczy z niego rodzinę (szablon karty na liście
+      // powtórek, decyzja 30); null, gdy odczyt zawiedzie
+      try {
+        match[match.length - 1].stadiumSummary = stadiumSummary(st);
+      } catch (e) {
+        match[match.length - 1].stadiumSummary = null;
       }
       // mapa bez dwóch bramek (np. wyścig): statystyki pomijają ten jeden tick jak dawniej, ale
       // silnik liczy go dalej (wynik onPlayingTick nie przerywa ticku, TD-053)
