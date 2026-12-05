@@ -12,7 +12,7 @@ import '/node_modules/react-datepicker/dist/react-datepicker.css';
 // powtórki, w których są wszyscy ci gracze. Inne tryby: jeden tekst jak dawniej.
 const SEARCH_IN_LABELS = { player: 'Player', goal: 'Goal scorer', team: 'Team name', replay: 'Replay name', stadium: 'Stadium' };
 
-// Ikona trybu „Race”: flaga w szachownicę (drzewce + 4 × 3 pola).
+// Ikona trybu „Racing”: flaga w szachownicę (drzewce + 4 × 3 pola).
 const FLAG_SQUARES = [];
 for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) FLAG_SQUARES.push([4 + c * 2.5, 1.5 + r * 2.5]);
 function CheckeredFlag() {

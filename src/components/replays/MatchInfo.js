@@ -11,7 +11,7 @@ export function pitchTemplate(family) {
 // Nazwa trybu na karcie; `other` i brak rodziny bez nazwy.
 const FAMILY_LABEL = {
   big: 'Big', power_big: 'Power Big', huge: 'Huge', classic: 'Classic', small: 'Small', rounded: 'Rounded',
-  rs: 'Real Soccer', futsal_eu: 'Futsal (EU)', futsal_latam: 'Futsal (LatAm)', hockey: 'Hockey', space: 'SpaceBounce', race: 'Race'
+  rs: 'Real Soccer', futsal_eu: 'Futsal (EU)', futsal_latam: 'Futsal (LatAm)', hockey: 'Hockey', space: 'SpaceBounce', race: 'Racing'
 };
 export function familyLabel(family) {
   return FAMILY_LABEL[family] || null;

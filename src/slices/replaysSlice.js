@@ -13,7 +13,7 @@ export const MODES = [
   ['rs', 'Real Soccer'],
   ['hockey', 'Hockey'],
   ['space', 'SpaceBounce'],
-  ['race', 'Race'],
+  ['race', 'Racing'],
   ['other', 'Other'],
 ];
 
