@@ -1,164 +1,170 @@
 import { useState } from "react";
 import { search4Replays } from "../Home";
-import $ from 'jquery';
 import { useSelector, useDispatch } from "react-redux";
-import { setPlayer4Search, setFilterPlayer, setFilterTeam, setFilterReplay, setFilterGoal, setFilterStadium, setFilterSpaceMode, setFilterRealSoccer, setSearchText, setPeriodState, setStartDate, setEndDate } from "../../slices/replaysSlice";
+import {
+  setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes,
+  setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES
+} from "../../slices/replaysSlice";
 import ReactDatePicker from "react-datepicker";
 import '/node_modules/react-datepicker/dist/react-datepicker.css';
 
-function ReplaysFilters(props) {
+// B-15 / B-46: pasek filtrów. W trybie „Player” Enter dodaje nick jako etykietę; kilka etykiet =
+// powtórki, w których są wszyscy ci gracze. Inne tryby: jeden tekst jak dawniej.
+const SEARCH_IN_LABELS = { player: 'Player', goal: 'Goal scorer', team: 'Team name', replay: 'Replay name', stadium: 'Stadium' };
 
-  const filterPlayer = useSelector(state => state.replays.filters.player)
-  const filterTeam = useSelector(state => state.replays.filters.team)
-  const filterReplay = useSelector(state => state.replays.filters.replay)
-  const filterGoal = useSelector(state => state.replays.filters.goal)
-  const filterStadium = useSelector(state => state.replays.filters.stadium)
-  const filterSpaceMode = useSelector(state => state.replays.filters.spaceMode)
-  const filterRealSoccer = useSelector(state => state.replays.filters.realSoccer)
-  const searchText = useSelector(state => state.replays.filters.searchText)
-  const periodState = useSelector(state => state.replays.filters.period)
+// Ikona trybu „Race”: flaga w szachownicę (drzewce + 4 × 3 pola).
+const FLAG_SQUARES = [];
+for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) FLAG_SQUARES.push([4 + c * 2.5, 1.5 + r * 2.5]);
+function CheckeredFlag() {
+  return (
+    <svg className="modeFlag" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 1v14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"></path>
+      <rect x="4" y="1.5" width="10" height="7.5" fill="#fff" stroke="#111" strokeWidth="0.6"></rect>
+      {FLAG_SQUARES.map(([x, y]) => <rect key={x + '-' + y} x={x} y={y} width="2.5" height="2.5" fill="#111"></rect>)}
+    </svg>
+  );
+}
+
+function toServerDate(date) {
+  return date === null ? null : date.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function shortDate(date) {
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function ReplaysFilters() {
+
+  const filters = useSelector(state => state.replays.filters)
   const replaysType = useSelector(state => state.replays.type);
-  const startDate = useSelector(state => state.replays.filters.startDate);
-  const endDate = useSelector(state => state.replays.filters.endDate);
   const [startDateState, setStartDateState] = useState(null)
   const [endDateState, setEndDateState] = useState(null)
+  const [datesOpen, setDatesOpen] = useState(false)
   const dispatch = useDispatch();
 
-  function toggleFilter(ev) {
-    if (ev.target.id === 'filterPlayer') dispatch(setFilterPlayer(!filterPlayer))
-    else if (ev.target.id === 'filterTeam') dispatch(setFilterTeam(!filterTeam))
-    else if (ev.target.id === 'filterReplay') dispatch(setFilterReplay(!filterReplay))
-    else if (ev.target.id === 'filterGoal') dispatch(setFilterGoal(!filterGoal))
-    else if (ev.target.id === 'filterStadium') dispatch(setFilterStadium(!filterStadium))
-    else if (ev.target.id === 'filterSpaceMode') dispatch(setFilterSpaceMode(!filterSpaceMode))
-    else if (ev.target.id === 'filterRealSoccer') dispatch(setFilterRealSoccer(!filterRealSoccer))
+  const playerMode = filters.searchIn === 'player';
+  const playersFull = filters.players.length >= MAX_PLAYERS;
+
+  // Filtry po zmianie (etykiety, przełączniki) od razu do serwera; tekst czeka na Enter / Search.
+  function send(next) {
+    search4Replays(listMessage(next, replaysType))
+  }
+
+  function pendingPlayer() {
+    const text = filters.searchText.trim();
+    if (!playerMode || text === '' || playersFull) return null;
+    if (filters.players.some((p) => p.text.toLowerCase() === text.toLowerCase())) return null;
+    return { text: text.slice(0, 30), exact: false };
+  }
+
+  function searchReplay() {
+    const p = pendingPlayer();
+    let next = filters;
+    if (p) {
+      dispatch(addPlayer(p));
+      next = { ...filters, players: [...filters.players, p], searchText: '' };
+    }
+    if (playerMode) dispatch(setSearchText(''));
+    send(next)
+  }
+
+  function dropPlayer(index) {
+    dispatch(removePlayer(index));
+    send({ ...filters, players: filters.players.filter((_, i) => i !== index) })
+  }
+
+  function dropStadium() {
+    dispatch(setStadium(null));
+    send({ ...filters, stadium: null })
+  }
+
+  // Tryby gry (B-15, rodziny stadionu z decyzji 30): kilka naraz; „All” czyści wybór.
+  function toggleMode(key) {
+    const modes = key === null ? [] : (filters.modes.includes(key) ? filters.modes.filter((m) => m !== key) : [...filters.modes, key]);
+    dispatch(setModes(modes));
+    send({ ...filters, modes })
   }
 
   function setStartDateAgr(date) {
     setStartDateState(date);
-    if (date === null) dispatch(setStartDate(null))
-    else dispatch(setStartDate(date.toISOString().slice(0, 19).replace('T', ' ')))
+    dispatch(setStartDate(toServerDate(date)))
   }
   function setEndDateAgr(date) {
     setEndDateState(date);
-    if (date === null) dispatch(setEndDate(null))
-    else dispatch(setEndDate(date.toISOString().slice(0, 19).replace('T', ' ')))
+    dispatch(setEndDate(toServerDate(date)))
   }
 
-  function searchInput(ev) {
-    dispatch(setSearchText(ev.target.value));
-  }
-
-  function searchReplay(ev, period = null) {
-    const toSend = {
-      header: 'top10 filtered',
-      replaysType: replaysType,
-      searchText: searchText,
-      filterPlayer: filterPlayer,
-      filterGoal: filterGoal,
-      filterRealSoccer: filterRealSoccer,
-      filterReplay: filterReplay,
-      filterSpaceMode: filterSpaceMode,
-      filterStadium: filterStadium,
-      filterTeam: filterTeam,
-      period: (period || periodState),
-      startDate: startDate,
-      endDate: endDate
-    }
-    if (filterPlayer || filterGoal) dispatch(setPlayer4Search(searchText))
-    else dispatch(setPlayer4Search(null))
-    search4Replays(toSend)
-  }
-
-  function filterPeriod(ev) {
-    $('#filterByWeek').removeClass('active')
-    $('#filterByMonth').removeClass('active')
-    $('#filterByAlltime').removeClass('active')
-    $('#' + ev.target.id).addClass('active')
-    searchReplay(null, ev.target.textContent.toLowerCase());
-    dispatch(setPeriodState(ev.target.textContent.toLowerCase()))
-  }
+  const dateLabel = startDateState || endDateState
+    ? (startDateState ? shortDate(startDateState) : '…') + ' – ' + (endDateState ? shortDate(endDateState) : '…')
+    : 'Any date';
 
   return (
-    <div className="replaysFilters"
-      style={{
-        height: props.isScrollingUp ? '17.5%' : '0px',
-        transition: 'height 0.5s',
-        width: '100%',
-        display: "flex",
-        flexDirection: "row",
-        overflow: 'hidden'
-      }}>
-      <div
-        style={{
-          flex: 2,
-          display: "flex",
-          flexDirection: 'column',
-          justifyContent: "center",
-          alignItems: "center",
-          height: props.isScrollingUp ? '100%' : '0px',
-          transition: 'height 0.5s',
-          overflow: 'hidden'
-        }}>
-        <div style={{ flex: 1, display: "flex", justifyContent: "center", alignItems: "center", fontSize: '150%', fontWeight: 'bold' }}>Filters</div>
-        {replaysType === 'mostViewed' && <div className="replaysFiltersButtons" style={{ flex: 1 }}>
-          <button id="filterByWeek" className="active" onClick={filterPeriod}>Week</button>
-          <button id="filterByMonth" onClick={filterPeriod}>Month</button>
-          <button id="filterByAlltime" onClick={filterPeriod}>All-time</button>
-        </div>}
-      </div>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "10px", paddingRight: '20px', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ flex: 1, textAlign: 'end', padding: '3px' }}>From:</div>
-          <div style={{ flex: 2 }}>
-            <ReactDatePicker selected={startDateState} onChange={(date) => setStartDateAgr(date)} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} />
-          </div>
+    <div className="replaysFilters">
+      <div className="filtersRow">
+        <div className="searchBox">
+          <select aria-label="Search in" value={filters.searchIn} onChange={(ev) => dispatch(setSearchIn(ev.target.value))}>
+            {Object.entries(SEARCH_IN_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <input
+            type="search"
+            aria-label="Search replays"
+            placeholder={playerMode ? (playersFull ? 'Up to ' + MAX_PLAYERS + ' players' : 'Add a player nick') : 'Search replays'}
+            value={filters.searchText}
+            disabled={playerMode && playersFull}
+            onChange={(ev) => dispatch(setSearchText(ev.target.value))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') searchReplay();
+            }}
+          />
         </div>
-        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ flex: 1, textAlign: 'end', padding: '3px' }}>To:</div>
-          <div style={{ flex: 2 }}>
-            <ReactDatePicker selected={endDateState} onChange={(date) => setEndDateAgr(date)} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} />
-          </div>
+        <div className="datesBox">
+          <button className="ghostButton" aria-expanded={datesOpen} onClick={() => setDatesOpen(!datesOpen)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
+            {dateLabel}
+          </button>
+          {datesOpen && (
+            <div className="datesPopover">
+              <label>From
+                <ReactDatePicker selected={startDateState} onChange={setStartDateAgr} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} isClearable />
+              </label>
+              <label>To
+                <ReactDatePicker selected={endDateState} onChange={setEndDateAgr} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} isClearable />
+              </label>
+            </div>
+          )}
         </div>
+        <button className="primaryButton searchReplay" onClick={searchReplay}>Search</button>
       </div>
-      <div
-        style={{
-          flex: 2,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          height: props.isScrollingUp ? '100%' : '0px',
-          transition: 'height 0.5s',
-          overflow: 'hidden',
-          paddingLeft: '30px'
-        }}>
-        <input
-          type="text"
-          style={{ backgroundColor: 'lightgrey', borderRadius: 4, padding: "3px", margin: '5px', width: '60%' }}
-          placeholder="Search..."
-          value={searchText}
-          onChange={searchInput}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              searchReplay();
-            }
-          }}
-        />
-        <div>
-          <label style={{ margin: '5px' }}><input type="checkbox" id='filterReplay' checked={filterReplay} onChange={toggleFilter} />Replay Name</label>
-          <label style={{ margin: '5px' }}><input type="checkbox" id='filterTeam' checked={filterTeam} onChange={toggleFilter} />Team Name</label>
-        </div>
+      <div className="modesRow" role="group" aria-labelledby="modesLabel">
+        <span id="modesLabel" className="modesLabel">Mode</span>
+        <button className="modeButton" aria-pressed={filters.modes.length === 0} onClick={() => toggleMode(null)}>All</button>
+        {MODES.map(([key, label]) => (
+          <button key={key} className="modeButton" aria-pressed={filters.modes.includes(key)} onClick={() => toggleMode(key)}>
+            {key === 'race' ? <CheckeredFlag /> : <span className={'modeSwatch modeSwatch--' + key} aria-hidden="true"></span>}{label}
+          </button>
+        ))}
       </div>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", paddingRight: '20px' }}>
-        <label style={{ margin: '5px' }}><input type="checkbox" id='filterPlayer' checked={filterPlayer} onChange={toggleFilter} />Player</label>
-        <label style={{ margin: '5px' }}><input type="checkbox" id='filterGoal' checked={filterGoal} onChange={toggleFilter} />Goal Scorer</label>
-        <label style={{ margin: '5px' }}><input type="checkbox" id='filterStadium' checked={filterStadium} onChange={toggleFilter} />Stadium Name</label>
-      </div>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", paddingRight: '10px' }}>
-        <label style={{ margin: '5px' }}><input type="checkbox" id='filterSpaceMode' checked={filterSpaceMode} onChange={toggleFilter} />Only SpaceMode</label>
-        <label style={{ margin: '5px' }}><input type="checkbox" id='filterRealSoccer' checked={filterRealSoccer} onChange={toggleFilter} />Only Real Soccer</label>
-        <button className="searchReplay" onClick={searchReplay}>Search</button>
-      </div>
+      {(filters.players.length > 0 || filters.stadium) && (
+        <ul className="filterChips" aria-label="Active filters">
+          {filters.players.map((p, index) => (
+            <li key={p.text}>
+              <span>{p.exact ? 'Player' : 'Player contains'}: <strong>{p.text}</strong></span>
+              <button aria-label={'Remove player ' + p.text} onClick={() => dropPlayer(index)}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+              </button>
+            </li>
+          ))}
+          {filters.stadium && (
+            <li>
+              <span>Map: <strong>{filters.stadium}</strong></span>
+              <button aria-label="Remove map filter" onClick={dropStadium}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+              </button>
+            </li>
+          )}
+          {filters.players.length > 1 && <li className="chipHint">All of these players in one replay</li>}
+        </ul>
+      )}
     </div>
   )
 }

@@ -2887,7 +2887,30 @@
    "kicksRed": 157,
    "kicksBlue": 196,
    "possRed": 7755,
-   "possBlue": 10542
+   "possBlue": 10542,
+   "stadiumSummary": {
+    "v": 1,
+    "hbsSha256": "caa6970969b089ea872df27d48a66780a211af87abeec5ba0638feb29afe394c",
+    "physicsSha256": "18390683bb001741ba1742b976fc8258a3d56f20979034a23f0e60e5ca254c33",
+    "name": "Big",
+    "width": 600,
+    "height": 270,
+    "goalWidth": 160,
+    "goalCount": 2,
+    "segmentCount": 14,
+    "ballRadius": 10,
+    "ballBcoef": 0.5,
+    "ballDamping": 0.99,
+    "ballInvMass": 1,
+    "playerBcoef": 0.5,
+    "playerRadius": 15,
+    "playerAccel": 0.1,
+    "playerKickingAccel": 0.07,
+    "playerKickStrength": 5,
+    "bgType": "grass",
+    "bgWidth": 550,
+    "bgHeight": 240
+   }
   }
  ],
  "positionsEvery": 3600,

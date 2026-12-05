@@ -1,66 +1,92 @@
 import { useSelector } from "react-redux";
-import React from "react";
 
-function MatchInfo(props) {
+// Szablon boiska po rodzinie stadionu (decyzja 30; `matches.StadiumFamily` z migracji 004, B-52).
+// Hala: futsal; hokej do czasu własnego szablonu też hala. Tor (`race`) wymaga danych wyścigu,
+// których baza nie ma, więc na razie trawa. Brak rodziny (archiwum, stara strona): trawa.
+const TEMPLATE = { futsal_eu: 'futsal', futsal_latam: 'futsal', hockey: 'futsal' };
+export function pitchTemplate(family) {
+  return TEMPLATE[family] || 'grass';
+}
 
-  const ri = props.replayIndex;
-  const match = props.match;
-  const goals = useSelector(state => state.replays.replays.goals[ri]).filter(goal => goal.MatchId === match.MatchId)
-  const players = useSelector(state => state.replays.replays.players[ri]).filter(player => [match.RedTeamId, match.BlueTeamId].includes(player.TeamId))
-  const teams = useSelector(state => state.replays.replays.teams[ri])
-  const redTeamName = teams.filter(team => team.TeamId === match.RedTeamId)[0]?.TeamName;
-  const blueTeamName = teams.filter(team => team.TeamId === match.BlueTeamId)[0]?.TeamName;
-  var newPlayers = JSON.parse(JSON.stringify(players));
-  const player4Search = useSelector(state => state.replays.player4Search)
+// Nazwa trybu na karcie; `other` i brak rodziny bez nazwy.
+const FAMILY_LABEL = {
+  big: 'Big', power_big: 'Power Big', huge: 'Huge', classic: 'Classic', small: 'Small', rounded: 'Rounded',
+  rs: 'Real Soccer', futsal_eu: 'Futsal (EU)', futsal_latam: 'Futsal (LatAm)', hockey: 'Hockey', space: 'SpaceBounce', race: 'Race'
+};
+export function familyLabel(family) {
+  return FAMILY_LABEL[family] || null;
+}
 
-  for (let player of newPlayers) {
-    player.goals = 0;
-  }
-  for (let goal of goals) {
-    if (!goal.Nick.endsWith('(own goal)') & newPlayers.filter(player => player.Nick === goal.Nick).length > 0) {
-      newPlayers.filter(player => player.Nick === goal.Nick)[0].goals++;
+const OWN_GOAL = '(own goal)';
+
+function GoalBadge({ goals }) {
+  if (goals < 1) return null;
+  return (
+    <span className="goalBadge">
+      <svg width="11" height="11" viewBox="0 0 12 12" role="img" aria-label={goals === 1 ? '1 goal' : goals + ' goals'}><circle cx="6" cy="6" r="4.5" fill="#fff" stroke="#000" strokeWidth="1.5"></circle></svg>
+      {goals > 1 ? goals : ''}
+    </span>
+  );
+}
+
+// Boisko jednego meczu: drużyny po bokach, wynik w kole środkowym, gole przy nickach.
+// Nick to przycisk: pokazuje powtórki z tym nickiem (B-46).
+function MatchInfo({ match, replayIndex, onNick }) {
+
+  const ri = replayIndex;
+  const allGoals = useSelector(state => state.replays.replays.goals[ri]) || []
+  const allPlayers = useSelector(state => state.replays.replays.players[ri]) || []
+  const teams = useSelector(state => state.replays.replays.teams[ri]) || []
+  const searched = useSelector(state => state.replays.filters.players)
+
+  const goals = allGoals.filter(goal => goal.MatchId === match.MatchId)
+  const teamName = (id, fallback) => teams.find(team => team.TeamId === id)?.TeamName || fallback;
+
+  function side(teamId) {
+    const seen = new Set();
+    const out = [];
+    for (const player of allPlayers) {
+      if (player.TeamId !== teamId || seen.has(player.Nick)) continue;
+      seen.add(player.Nick);
+      out.push({ nick: player.Nick, goals: goals.filter(g => g.Nick === player.Nick && !g.Nick.endsWith(OWN_GOAL)).length });
     }
+    return out;
   }
 
-  var redTeam = [], blueTeam = []
-  for (let player of newPlayers) {
-    for (var j = 0; j < player.goals; j++) {
-      player.Nick += '⚽'
-    }
-    // if (player4Search != null && player4Search != '') {
-    //   if (player.Nick.includes(player4Search)) player.Nick = player.Nick
-    //     .split(player4Search)
-    //     .join(`<strong>${player4Search}</strong>`);
-    // }
-    if (player.TeamId === match.RedTeamId) redTeam.push(player.Nick)
-    else blueTeam.push(player.Nick)
+  // Nick z wyszukiwania pogrubiony (cały nick albo fragment, bez wielkości liter).
+  function isSearched(nick) {
+    const low = nick.toLowerCase();
+    return searched.some(p => (p.exact ? low === p.text.toLowerCase() : low.includes(p.text.toLowerCase())));
   }
+
+  const tpl = pitchTemplate(match.StadiumFamily);
+  const red = side(match.RedTeamId);
+  const blue = side(match.BlueTeamId);
+
+  const roster = (list, color) => list.map(p => (
+    <li key={p.nick}>
+      <span className={'playerDot playerDot--' + color} aria-hidden="true"></span>
+      <button className={'nickButton' + (isSearched(p.nick) ? ' nickButton--found' : '')} onClick={() => onNick(p.nick)} title={'Replays with ' + p.nick}>{p.nick}</button>
+      <GoalBadge goals={p.goals} />
+    </li>
+  ));
 
   return (
-    <div className="matchInfo" style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'max(20px, 2vh)', fontWeight: 'bold' }}>
-        {redTeamName || 'RED'} {match.RedScore}:{match.BlueScore} {blueTeamName || 'BLUE'}
+    <div className={'pitch pitch--' + tpl} data-family={match.StadiumFamily || undefined}>
+      <span className="pitchLine pitchBorder" aria-hidden="true"></span>
+      <span className="pitchLine pitchMid" aria-hidden="true"></span>
+      <span className="pitchLine pitchBox pitchBox--left" aria-hidden="true"></span>
+      <span className="pitchLine pitchBox pitchBox--right" aria-hidden="true"></span>
+      <div className="pitchTeam pitchTeam--red">
+        <span className="teamTag teamTag--red">{teamName(match.RedTeamId, 'RED')}</span>
+        <ul>{roster(red, 'red')}</ul>
       </div>
-      <div style={{ flex: 3, display: 'flex', flexDirection: 'row', fontSize: '75%', overflowY: 'auto' }}>
-        <div style={{ flex: 1, textAlign: 'center', color: '#E56E56' }}>
-          {redTeam.map((nick, index) => (
-            <React.Fragment key={index}>
-              {index > 0 && ', '}
-              {(player4Search !== null && player4Search !== '' && nick.toLowerCase().includes(player4Search.toLowerCase())) ? <span style={{ fontWeight: 700, borderBottom: '1px solid white' }}>{nick}</span> : <span>{nick}</span>}
-            </React.Fragment>
-          ))}
-        </div>
-        <div style={{ flex: 1, textAlign: 'center', color: '#5689E5' }}>
-          {blueTeam.map((nick, index) => (
-            <React.Fragment key={index}>
-              {index > 0 && ', '}
-              {(player4Search !== null && player4Search !== '' && nick.toLowerCase().includes(player4Search.toLowerCase())) ? <span style={{ fontWeight: 700, borderBottom: '1px solid white' }}>{nick}</span> : <span>{nick}</span>}
-            </React.Fragment>
-          ))}
-        </div>
+      <div className="pitchScore" aria-label={'Score ' + match.RedScore + ' to ' + match.BlueScore}>
+        <span className="scoreRed">{match.RedScore}</span><span className="scoreSep">:</span><span className="scoreBlue">{match.BlueScore}</span>
       </div>
-      <div style={{ flex: 1, textAlign: 'center', fontSize: '80%' }}>
-        Stadium: {match.StadiumName}
+      <div className="pitchTeam pitchTeam--blue">
+        <span className="teamTag teamTag--blue">{teamName(match.BlueTeamId, 'BLUE')}</span>
+        <ul>{roster(blue, 'blue')}</ul>
       </div>
     </div>
   )

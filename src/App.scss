@@ -657,71 +657,786 @@ table {
   @include haxball-button;
 }
 
+// B-15 (decyzja 30): lista powtórek, propozycja 09 „Boisko” z makiety. Szablony boiska: trawa, hala (futsal).
+// Szerokość jak w makiecie: do 1224 px, 28 px od brzegów okna; dwie karty w rzędzie od ok. 1020 px okna.
+// Wyśrodkowanie przez `translateX(-50%)`: animacja w ReplaysList.js przesuwa `left` do 50%.
 #ReplaysList {
   position: absolute;
   left: 150%;
-  position: absolute;
-  width: 80%;
+  width: min(1224px, calc(100% - 56px));
+  transform: translateX(-50%);
   height: calc(90% - 35px);
   top: calc(5% + 35px);
   display: flex;
   flex-direction: column;
-  // justify-content: center;
-  align-items: start;
   background-color: #1A2125;
-  padding: 10px;
   box-sizing: border-box;
-  border-radius: 20px;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: 'Open Sans', system-ui, sans-serif;
 
-  h1 {
-    top: 0%;
-    // position: absolute;
-    // width: calc(100% - 20px);
-    width: 100%;
-    height: 3.5%;
-    text-align: center;
-    font-size: 2vh;
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #ffdb72;
+    outline-offset: 2px;
+  }
+
+  .replaysHeader {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 12px 24px;
+    border-bottom: 3px solid #c13535;
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+  }
+
+  .segmented {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: #111619;
+    border-radius: 8px;
+
+    button {
+      min-height: 36px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #b9c6cd;
+      font-weight: 600;
+      font-size: 14px;
+
+      &:hover {
+        background: #222d33;
+      }
+
+      &[aria-pressed="true"] {
+        background: #244967;
+        color: #fff;
+        font-weight: 700;
+      }
+    }
+  }
+
+  .ghostButton {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #3a4952;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
     font-weight: 600;
-    margin-top: 5px;
-    margin-bottom: 0px !important;
-    padding-top: 0px;
-    padding-bottom: 5px;
-    border-bottom: 4px;
-    border-bottom-color: #c13535;
-    border-bottom-style: solid
+    font-size: 14px;
+
+    &:hover {
+      background: #222d33;
+    }
+
+    &.iconButton {
+      justify-content: center;
+      width: 36px;
+      min-height: 36px;
+      height: 36px;
+      padding: 0;
+    }
+  }
+
+  .primaryButton {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 8px;
+    background: #244967;
+    color: #fff;
+    font-weight: 700;
+    font-size: 15px;
+
+    &:hover {
+      background: #2f5e85;
+    }
+  }
+
+  .pillButton {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #3a4952;
+    border-radius: 22px;
+    background: transparent;
+    color: #d5dde1;
+    font-size: 13px;
+    font-weight: 600;
+
+    &:hover {
+      background: #222d33;
+    }
+
+    &[aria-pressed="true"] {
+      background: #244967;
+      border-color: #244967;
+      color: #fff;
+    }
   }
 
   .replaysFilters {
+    flex: none;
+    padding: 12px 24px;
+    background: #151b1f;
+    border-bottom: 1px solid #2a343a;
+  }
+
+  .filtersRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  // Tryby gry (rodziny stadionu): próbka koloru = szablon boiska na karcie.
+  .modesRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .modesLabel {
+    margin-right: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9fb0b9;
+  }
+
+  .modeButton {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid #3a4952;
+    border-radius: 18px;
+    background: transparent;
+    color: #d5dde1;
+    font-size: 13px;
+    font-weight: 600;
+
+    &:hover {
+      background: #222d33;
+    }
+
+    &[aria-pressed="true"] {
+      background: #244967;
+      border-color: #5d8fb8;
+      color: #fff;
+    }
+  }
+
+  .modeFlag {
+    flex: none;
+  }
+
+  .modeSwatch {
+    flex: none;
     box-sizing: border-box;
-    padding: 5px;
-    border-bottom: solid 4px #c13535;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1.5px solid rgba(255, 255, 255, 0.6);
 
-    .replaysFiltersButtons button {
-      @include haxball-button;
-      margin: 5px;
+    &--football {
+      background: #567342;
+    }
 
-      &.active {
-        border: 1px solid;
+    &--futsal {
+      background: #4f5459;
+      border-color: #E9CC6E;
+      border-radius: 5px;
+    }
+
+    &--rs {
+      background: #3f6b32;
+      border-color: #fff;
+    }
+
+    &--hockey {
+      background: #4f5459;
+      border-color: #9fb0b9;
+    }
+
+    &--space {
+      background: #1e2b4a;
+      border-color: #7fa8ee;
+      border-radius: 50%;
+    }
+
+    &--other {
+      background: transparent;
+      border-style: dashed;
+    }
+  }
+
+  .searchBox {
+    flex: 1 1 320px;
+    display: flex;
+    background: #111619;
+    border: 1px solid #3a4952;
+    border-radius: 8px;
+    overflow: hidden;
+
+    select {
+      height: 42px;
+      padding: 0 8px 0 12px;
+      background: #222d33;
+      color: #fff;
+      border: 0;
+      border-right: 1px solid #3a4952;
+      font-size: 13px;
+      font-weight: 600;
+
+      option {
+        color: #111;
+        background: #fff;
       }
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 42px;
+      padding: 0 12px;
+      background: transparent;
+      border: 0;
+      color: #fff;
+      font-size: 14px;
+
+      &::placeholder {
+        color: #8a9aa3;
+      }
+
+      &:disabled {
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  .datesBox {
+    position: relative;
+
+    .ghostButton {
+      background: #111619;
+    }
+  }
+
+  .datesPopover {
+    position: absolute;
+    z-index: 3;
+    top: calc(100% + 6px);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: #222d33;
+    border: 1px solid #3a4952;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .react-datepicker-wrapper input {
+      width: 110px;
+      height: 32px;
+      color: #111;
+    }
+  }
+
+  .filterChips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 32px;
+      padding: 0 4px 0 12px;
+      background: #244967;
+      border-radius: 16px;
+      font-size: 13px;
+
+      button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: #fff;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.15);
+        }
+      }
+    }
+
+    .chipHint {
+      padding: 0 4px;
+      background: transparent;
+      color: #9fb0b9;
     }
   }
 
   .replaysContainer {
-    // top: 3.5%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 24px 24px;
+    box-sizing: border-box;
+  }
+
+  .replaysNote {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: #9fb0b9;
+  }
+
+  .replaysGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .replaysEmpty,
+  .replaysSpinner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 60px;
+  }
+
+  .replaysEmpty,
+  .replaysSpinner--full {
     height: 100%;
-    width: 100%;
-    overflow-y: scroll;
-    // padding-top: 2%;
+  }
 
+  .replaysCount {
+    padding: 14px 0 4px;
+    text-align: center;
+    color: #9fb0b9;
+    font-size: 14px;
+  }
+}
 
+.replayCard {
+  display: flex;
+  flex-direction: column;
+  background: #151b1f;
+  border: 1px solid #2a343a;
+  border-radius: 12px;
+  overflow: hidden;
+}
 
-    .replaysList {
-      div:nth-child(even) {
-        // background-color: white;
+.replayCardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px 10px 16px;
+}
+
+.replayCardText {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.replayCardName {
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.replayCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: #9fb0b9;
+
+  >*+span::before {
+    content: '\00B7';
+    margin-right: 10px;
+  }
+}
+
+.modeLabel {
+  color: #d5dde1;
+  font-weight: 600;
+}
+
+.mapLink {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  svg {
+    margin-right: 4px;
+    vertical-align: -2px;
+  }
+
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8fb8e8;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+
+  &:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+}
+
+.matchPager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  span {
+    min-width: 86px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: #d5dde1;
+  }
+}
+
+// Boisko: drużyny po bokach, wynik w kole środkowym. Linie jak w makiecie 09.
+.pitch {
+  --pitch-line: rgba(255, 255, 255, 0.5);
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 236px;
+  box-sizing: border-box;
+  padding: 22px 36px;
+
+  &--grass {
+    background: #567342 repeating-linear-gradient(90deg, rgba(0, 0, 0, 0) 0 56px, rgba(0, 0, 0, 0.07) 56px 112px);
+  }
+
+  // Hala futsalu: szare podłoże i linie #E9CC6E (tło „hockey” w game2.js), zaokrąglone rogi i pola bramkowe.
+  &--futsal {
+    --pitch-line: rgba(233, 204, 110, 0.75);
+    padding: 22px 42px;
+    background: #4f5459 repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0 2px, rgba(255, 255, 255, 0) 2px 7px);
+
+    .pitchBorder {
+      border-radius: 22px;
+    }
+
+    .pitchBox {
+      top: calc(50% - 62px);
+      width: 24px;
+      height: 124px;
+
+      &--left {
+        border-radius: 0 24px 24px 0 / 0 62px 62px 0;
       }
+
+      &--right {
+        border-radius: 24px 0 0 24px / 62px 0 0 62px;
+      }
+    }
+
+    .pitchScore {
+      border-color: rgba(233, 204, 110, 0.9);
+    }
+  }
+
+  &--empty {
+    display: flex;
+    justify-content: center;
+    color: #d5dde1;
+  }
+}
+
+.pitchLine {
+  position: absolute;
+  pointer-events: none;
+}
+
+.pitchBorder {
+  inset: 10px;
+  border: 2px solid var(--pitch-line);
+  border-radius: 4px;
+}
+
+.pitchMid {
+  top: 10px;
+  bottom: 10px;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--pitch-line);
+}
+
+.pitchBox {
+  top: calc(50% - 34px);
+  width: 12px;
+  height: 68px;
+  box-sizing: border-box;
+  border: 2px solid var(--pitch-line);
+
+  &--left {
+    left: 10px;
+    border-left: 0;
+  }
+
+  &--right {
+    right: 10px;
+    border-right: 0;
+  }
+}
+
+.pitchTeam {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    align-items: inherit;
+    gap: 2px;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    min-height: 22px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  &--blue {
+    align-items: flex-end;
+
+    li {
+      flex-direction: row-reverse;
     }
   }
 }
+
+.teamTag {
+  max-width: 100%;
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &--red {
+    background: #b8432f;
+  }
+
+  &--blue {
+    background: #2f5fb3;
+  }
+}
+
+.playerDot {
+  flex: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid #000;
+
+  &--red {
+    background: #E56E56;
+  }
+
+  &--blue {
+    background: #5689E5;
+  }
+}
+
+.nickButton {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &--found {
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-color: #ffdb72;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}
+
+.goalBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.pitchScore {
+  position: relative;
+  box-sizing: border-box;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 50%;
+  background: #1A2125;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  .scoreRed {
+    color: #ee8672;
+  }
+
+  .scoreSep {
+    color: #9fb0b9;
+  }
+
+  .scoreBlue {
+    color: #7fa8ee;
+  }
+}
+
+@media (max-width: 700px) {
+  #ReplaysList {
+    width: calc(100% - 16px);
+
+    // Tryby w jednym rzędzie przewijanym w bok, żeby filtry nie zabierały połowy ekranu.
+    .modesRow {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .modeButton {
+      flex: none;
+    }
+
+    .replaysHeader,
+    .replaysFilters,
+    .replaysContainer {
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+  }
+
+  .pitch,
+  .pitch--futsal {
+    grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+    gap: 6px;
+    padding: 18px 16px;
+  }
+
+  .pitchScore {
+    width: 56px;
+    height: 56px;
+    font-size: 18px;
+  }
+
+  .pitchTeam li {
+    gap: 5px;
+  }
+
+  .playerDot {
+    width: 11px;
+    height: 11px;
+  }
+}
+
 
 #modal {
   position: fixed;
@@ -734,70 +1449,6 @@ table {
   display: none;
   border: 2px solid white;
   left: -150%;
-}
-
-.searchReplay {
-  @include haxball-button;
-  cursor: pointer
-}
-
-#closeReplaysButton {
-  position: absolute !important;
-  // top: calc(-42.5% + 35px);
-  right: 20px;
-  @include haxball-button;
-  cursor: pointer;
-}
-
-#otherReplaysButton {
-  position: absolute !important;
-  left: 20px;
-  @include haxball-button;
-  cursor: pointer;
-}
-
-.replayInfo {
-  width: 100%;
-  padding-top: 6px;
-  padding-bottom: 5px;
-  border-bottom: 3px;
-  border-bottom-color: #717171;
-  border-bottom-style: solid;
-  display: flex;
-  flex-direction: row;
-  overflow-x: auto;
-  min-height: 98px;
-
-  &:nth-of-type(odd) {
-    // dodanie sekwencji :nth-of-type()
-    background-color: #023103;
-  }
-
-  .replayMatches {
-    flex: 8;
-    display: flex;
-    flex-direction: row;
-    overflow-x: auto;
-    // white-space: nowrap;
-
-    .matchInfo {
-      min-width: 50%;
-      // max-width: 50%;
-      width: 50%;
-      padding-left: 5px;
-      padding-right: 5px;
-      box-sizing: border-box;
-
-      >div {
-        border-left: solid 1px #717171;
-      }
-    }
-  }
-
-  .watchReplayButton {
-    @include haxball-button;
-    cursor: pointer;
-  }
 }
 
 .header {

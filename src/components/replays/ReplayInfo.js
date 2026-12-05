@@ -1,16 +1,45 @@
-import { useSelector } from "react-redux";
-import MatchInfo from "./MatchInfo";
-import { checkParamsExp } from "../Home";
+import { useState } from "react";
+import { useSelector, useDispatch } from "react-redux";
+import MatchInfo, { familyLabel } from "./MatchInfo";
+import { checkParamsExp, search4Replays } from "../Home";
 import $ from 'jquery'
-import { useDispatch } from "react-redux";
 import { setMainMode } from "../../slices/mainModeSlice";
+import { showOnly, listMessage, initialFilters } from "../../slices/replaysSlice";
 
+function pad(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+function formatDate(date) {
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+}
+
+// „12 min ago”, „3 h ago”, „2 days ago”; starsze niż 30 dni: data.
+function timeAgo(date, now = Date.now()) {
+  const min = Math.floor((now - date.getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return min + ' min ago';
+  const h = Math.floor(min / 60);
+  if (h < 24) return h + ' h ago';
+  const d = Math.floor(h / 24);
+  if (d < 30) return d + (d === 1 ? ' day ago' : ' days ago');
+  return formatDate(date).slice(0, 10);
+}
+
+// Karta powtórki (B-15, propozycja 09 „Boisko”): boisko z meczem, pod nim nazwa, mapa, czas, wyświetlenia.
 function ReplayInfo(props) {
 
   const dispatch = useDispatch();
+  const i = props.i;
+  const replay = useSelector(state => state.replays.replays.replays[i])
+  const matches = useSelector(state => state.replays.replays.matches[i]) || []
+  const filters = useSelector(state => state.replays.filters)
+  const replaysType = useSelector(state => state.replays.type)
+  const [current, setCurrent] = useState(0)
+
   function watchReplay() {
     // TD-055: link z `PublicId` (UUID); liczba tylko na schemacie bez UUID (archiwum przed migracją).
-    const addURL = "?replayId=" + (replays[i].PublicId || replays[i].ReplayId);
+    const addURL = "?replayId=" + (replay.PublicId || replay.ReplayId);
     window.history.replaceState(null, null, addURL);
     checkParamsExp();
     $('#ReplaysList').animate({
@@ -18,43 +47,57 @@ function ReplayInfo(props) {
     }, { duration: 700, easing: 'swing', queue: false, complete: function () { dispatch(setMainMode('home')) } });
   }
 
-  const i = props.i;
-  const replays = useSelector(state => state.replays.replays.replays)
-  const matches = useSelector(state => state.replays.replays.matches)
-
-  function formatDate(date) {
-    const year = date.getFullYear()
-    var month = date.getMonth() + 1;
-    month = (month < 10 ? '0' + month : month)
-    var day = date.getDate();
-    day = (day < 10 ? '0' + day : day)
-    var hours = date.getHours();
-    hours = (hours < 10 ? '0' + hours : hours)
-    var minutes = date.getMinutes();
-    minutes = (minutes < 10 ? '0' + minutes : minutes)
-    return (year + '-' + month + '-' + day + ' ' + hours + ':' + minutes)
+  // B-46: klik w nick albo w mapę pokazuje tylko powtórki z tym nickiem / na tej mapie.
+  function showOnlyThis(over) {
+    dispatch(showOnly(over));
+    search4Replays(listMessage({ ...initialFilters, period: filters.period, ...over }, replaysType))
   }
+  const onNick = (nick) => showOnlyThis({ players: [{ text: nick, exact: true }] });
+  const onMap = (stadium) => showOnlyThis({ stadium });
+
+  const n = matches.length;
+  const cur = Math.min(current, Math.max(n - 1, 0));
+  const match = matches[cur];
+  const sent = replay.SentDate ? new Date(replay.SentDate) : null;
+  const views = replay.ViewsCount + (replay.ViewsCount === 1 ? ' view' : ' views');
 
   return (
-    <div className="replayInfo" style={{
-      height: props.isScrollingUp ? '20%' : '17.5%',
-      transition: 'height 0.5s'
-    }}>
-      <div style={{ flex: 2, display: 'flex', flexDirection: 'column', alignItems: 'start', overflow: "hidden" }}>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', fontSize: 'max(14px, 2vh)' }}>{replays[i].ReplayName}</div>
-        <div style={{ flex: 2, display: 'flex', alignItems: 'center' }}>
-          <div style={{ display: 'flex', fontSize: 'max(28px, 4vh)', alignItems: 'center', padding: '5px', fontWeight: 'bold' }}>{replays[i].ViewsCount}</div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'max(14px, 2vh)' }}>views</div>
+    <article className="replayCard">
+      {match
+        ? <MatchInfo match={match} replayIndex={i} onNick={onNick} />
+        : <div className="pitch pitch--grass pitch--empty"><span>No match data</span></div>}
+      <div className="replayCardFoot">
+        <div className="replayCardText">
+          <span className="replayCardName">{replay.ReplayName}</span>
+          <span className="replayCardMeta">
+            {match && match.StadiumName && (
+              <button className="mapLink" onClick={() => onMap(match.StadiumName)} title="Other replays on this map" aria-label={'Other replays on this map: ' + match.StadiumName}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>
+                {match.StadiumName}
+              </button>
+            )}
+            {match && familyLabel(match.StadiumFamily) && <span className="modeLabel">{familyLabel(match.StadiumFamily)}</span>}
+            {sent && <span title={formatDate(sent)}>{timeAgo(sent)}</span>}
+            <span>{views}</span>
+          </span>
         </div>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', fontSize: 'max(14px, 2vh)' }}>Sent: {replays[i].SentDate && formatDate(new Date(replays[i].SentDate))}</div>
+        {n > 1 && (
+          <div className="matchPager">
+            <button className="ghostButton iconButton" onClick={() => setCurrent((cur - 1 + n) % n)} aria-label="Previous match">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+            </button>
+            <span aria-live="polite">Match {cur + 1} of {n}</span>
+            <button className="ghostButton iconButton" onClick={() => setCurrent((cur + 1) % n)} aria-label="Next match">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+            </button>
+          </div>
+        )}
+        <button onClick={watchReplay} className="primaryButton watchReplayButton">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+          Watch
+        </button>
       </div>
-      <div className="replayMatches">
-        {matches[i].map((m, index) => <MatchInfo key={index} match={m} i={index} replayIndex={i} />)}
-      </div>
-      <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <button onClick={watchReplay} className="watchReplayButton">Watch</button>
-      </div>
-    </div>
+    </article>
   );
 }
 

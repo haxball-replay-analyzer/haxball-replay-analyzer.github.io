@@ -1,36 +1,73 @@
 import { createSlice } from '@reduxjs/toolkit'
 
+// B-15 / B-46: filtry listy powtórek. Pole „Search in” wybiera jeden rodzaj tekstu; nicki (`players`)
+// to osobne etykiety, wszystkie muszą być w jednej powtórce (serwer: replayListQuery.js, `players`).
+// `stadium`: cała nazwa mapy z przycisku przy powtórce („Other replays on this map”).
+export const SEARCH_IN = ['player', 'goal', 'team', 'replay', 'stadium'];
+export const MAX_PLAYERS = 5;
+
+// Tryby gry w filtrze (grupy rodzin stadionu; serwer: replayListQuery.js MODE_FAMILIES). Kolejność = przyciski.
+export const MODES = [
+  ['football', 'Football'],
+  ['futsal', 'Futsal'],
+  ['rs', 'Real Soccer'],
+  ['hockey', 'Hockey'],
+  ['space', 'SpaceBounce'],
+  ['race', 'Race'],
+  ['other', 'Other'],
+];
+
+export const initialFilters = {
+  searchIn: 'player',
+  searchText: '',
+  players: [], // [{ text, exact }]: exact = cały nick (klik w nick), inaczej fragment
+  stadium: null,
+  modes: [], // klucze z MODES; pusto = wszystkie tryby
+  period: 'week',
+  startDate: null,
+  endDate: null,
+};
+
+// Komunikat listy dla serwera z bieżących filtrów (`top10 filtered` albo `next10 filtered`).
+// Pola filterX zostają dla zgodności z protokołem (TD-022); w trybie „player” tekst idzie w `players`.
+export function listMessage(filters, replaysType, header = 'top10 filtered', alreadyLoaded) {
+  const mode = filters.searchIn;
+  const msg = {
+    header,
+    replaysType,
+    period: filters.period,
+    searchText: mode === 'player' ? '' : filters.searchText,
+    filterPlayer: mode === 'player',
+    filterGoal: mode === 'goal',
+    filterTeam: mode === 'team',
+    filterReplay: mode === 'replay',
+    filterStadium: mode === 'stadium',
+    filterSpaceMode: false, // dawne pola „Only SpaceMode / Only Real Soccer”: teraz tryby `space` i `rs`
+    filterRealSoccer: false,
+    modes: filters.modes,
+    players: filters.players,
+    stadium: filters.stadium,
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+  };
+  if (alreadyLoaded !== undefined) msg.alreadyLoaded = alreadyLoaded;
+  return msg;
+}
+
 export const replaysSlice = createSlice({
   name: 'replays',
   initialState: {
-    replays: [{
-      name: 'dupa',
-      views: 3
-    }],
+    replays: { replays: [], matches: [], goals: [], players: [], teams: [], replayId: [] },
     type: 'mostViewed',
     loaded: false,
-    player4Search: null,
-    filters: {
-      player: true,
-      replay: false,
-      team: false,
-      goal: false,
-      stadium: false,
-      realSoccer: false,
-      spaceMode: false,
-      searchText: '',
-      period: 'week',
-      startDate: null,
-      endDate: null,
-    },
+    filters: initialFilters,
     loadingMore: false,
     allReplaysLoaded: false
   },
   reducers: {
     setReplays: (state, action) => {
       state.replays = action.payload
-      if (action.payload.replays.length < 10) state.allReplaysLoaded = true
-      else state.allReplaysLoaded = false
+      state.allReplaysLoaded = action.payload.replays.length < 10
     },
     addMoreReplays: (state, action) => {
       if (!state.allReplaysLoaded) {
@@ -42,8 +79,7 @@ export const replaysSlice = createSlice({
           replays: state.replays.replays.concat(action.payload.replays),
           teams: state.replays.teams.concat(action.payload.teams)
         }
-        if (action.payload.replays.length < 10) state.allReplaysLoaded = true
-        else state.allReplaysLoaded = false
+        state.allReplaysLoaded = action.payload.replays.length < 10
       }
     },
     setReplaysType: (state, action) => {
@@ -52,38 +88,43 @@ export const replaysSlice = createSlice({
     setReplaysLoaded: (state, action) => {
       state.loaded = action.payload
     },
-    setPlayer4Search: (state, action) => {
-      state.player4Search = action.payload
+    setSearchIn: (state, action) => {
+      if (SEARCH_IN.includes(action.payload)) state.filters.searchIn = action.payload
     },
-    setFilterPlayer: (state, action) => {
-      state.filters.player = action.payload
+    setSearchText: (state, action) => {
+      state.filters.searchText = action.payload
     },
-    setFilterTeam: (state, action) => {
-      state.filters.team = action.payload
+    // Etykieta nicku z pola wyszukiwania (fragment); powtórzony nick i ponad MAX_PLAYERS pomijane.
+    addPlayer: (state, action) => {
+      const text = String(action.payload.text || '').trim().slice(0, 30);
+      const exact = action.payload.exact === true;
+      if (text === '' || state.filters.players.length >= MAX_PLAYERS) return;
+      if (state.filters.players.some((p) => p.text.toLowerCase() === text.toLowerCase())) return;
+      state.filters.players.push({ text, exact });
     },
-    setFilterReplay: (state, action) => {
-      state.filters.replay = action.payload
+    removePlayer: (state, action) => {
+      state.filters.players.splice(action.payload, 1)
     },
-    setFilterGoal: (state, action) => {
-      state.filters.goal = action.payload
+    setStadium: (state, action) => {
+      state.filters.stadium = action.payload || null
     },
-    setFilterStadium: (state, action) => {
-      state.filters.stadium = action.payload
+    // Klik w nick albo w mapę na karcie: tylko ten jeden filtr (rodzaj listy i okres zostają).
+    showOnly: (state, action) => {
+      const { period } = state.filters;
+      state.filters = { ...initialFilters, period, ...action.payload };
     },
-    setFilterSpaceMode: (state, action) => {
-      state.filters.spaceMode = action.payload
+    resetFilters: (state) => {
+      state.filters = initialFilters
     },
-    setFilterRealSoccer: (state, action) => {
-      state.filters.realSoccer = action.payload
+    // Przycisk trybu włącza / wyłącza tryb; pusta lista = wszystkie (przycisk „All”).
+    setModes: (state, action) => {
+      state.filters.modes = action.payload
     },
     setStartDate: (state, action) => {
       state.filters.startDate = action.payload
     },
     setEndDate: (state, action) => {
       state.filters.endDate = action.payload
-    },
-    setSearchText: (state, action) => {
-      state.filters.searchText = action.payload
     },
     setPeriodState: (state, action) => {
       state.filters.period = action.payload
@@ -94,7 +135,10 @@ export const replaysSlice = createSlice({
   },
 })
 
-// Action creators are generated for each case reducer function
-export const { setReplays, addMoreReplays, setStartDate, setEndDate, setReplaysType, setReplaysLoaded, setPlayer4Search, setFilterPlayer, setFilterTeam, setFilterReplay, setFilterGoal, setFilterStadium, setFilterSpaceMode, setFilterRealSoccer, setSearchText, setPeriodState, setLoadingMore } = replaysSlice.actions
+export const {
+  setReplays, addMoreReplays, setReplaysType, setReplaysLoaded, setSearchIn, setSearchText, addPlayer, removePlayer,
+  setStadium, showOnly, resetFilters, setModes, setStartDate, setEndDate, setPeriodState,
+  setLoadingMore
+} = replaysSlice.actions
 
 export default replaysSlice.reducer

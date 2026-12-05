@@ -4900,7 +4900,30 @@
    "kicksRed": 245,
    "kicksBlue": 203,
    "possRed": 17346,
-   "possBlue": 18647
+   "possBlue": 18647,
+   "stadiumSummary": {
+    "v": 1,
+    "hbsSha256": "31c9b28dda9d0f2755443f90060f0194ea0db0cb238d286c1a1f14039c2d5938",
+    "physicsSha256": "44c64b2ff2acbdb77abcdf4a03a9c1188167353f3257c0d1a38e3119a0ab9cba",
+    "name": "[FHHB.PL] Official Handball 4v4  v1.1",
+    "width": 700,
+    "height": 350,
+    "goalWidth": 190,
+    "goalCount": 2,
+    "segmentCount": 44,
+    "ballRadius": 8,
+    "ballBcoef": 0.412,
+    "ballDamping": 0.99,
+    "ballInvMass": 1.205,
+    "playerBcoef": 0,
+    "playerRadius": 15,
+    "playerAccel": 0.1,
+    "playerKickingAccel": 0.087,
+    "playerKickStrength": 5.05,
+    "bgType": "hockey",
+    "bgWidth": 0,
+    "bgHeight": 0
+   }
   },
   {
    "stadium": {
@@ -9637,7 +9660,30 @@
    "kicksRed": 167,
    "kicksBlue": 247,
    "possRed": 16104,
-   "possBlue": 19863
+   "possBlue": 19863,
+   "stadiumSummary": {
+    "v": 1,
+    "hbsSha256": "31c9b28dda9d0f2755443f90060f0194ea0db0cb238d286c1a1f14039c2d5938",
+    "physicsSha256": "44c64b2ff2acbdb77abcdf4a03a9c1188167353f3257c0d1a38e3119a0ab9cba",
+    "name": "[FHHB.PL] Official Handball 4v4  v1.1",
+    "width": 700,
+    "height": 350,
+    "goalWidth": 190,
+    "goalCount": 2,
+    "segmentCount": 44,
+    "ballRadius": 8,
+    "ballBcoef": 0.412,
+    "ballDamping": 0.99,
+    "ballInvMass": 1.205,
+    "playerBcoef": 0,
+    "playerRadius": 15,
+    "playerAccel": 0.1,
+    "playerKickingAccel": 0.087,
+    "playerKickStrength": 5.05,
+    "bgType": "hockey",
+    "bgWidth": 0,
+    "bgHeight": 0
+   }
   }
  ],
  "positionsEvery": 3600,

@@ -9,7 +9,7 @@ import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
 import ReplaysList from "./replays/ReplaysList";
-import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays } from "../slices/replaysSlice";
+import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage } from "../slices/replaysSlice";
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile } from "@hbra/replay-core";
@@ -21,6 +21,7 @@ export let changeTeamNames = function () { }; // podmieniana w Home() przy każd
 export let loadMoreReplays = function () { }; // podmieniana w Home() przy każdym renderze
 
 var queryMessage = {};
+var lastListMessage = null; // B-15: ostatnie wyszukiwanie listy (kolejne 10 z tymi samymi filtrami)
 const UPLOAD_PART_BYTES = 50_000; // część pliku w jednym komunikacie WebSocket (serwer: limit ramki 512 KB)
 var replayParts = []; // TD-018: części pliku z serwera (`replayPart`, bajty jako tablice z JSON) do `replaySent`
 var waitingForStats = true;
@@ -138,20 +139,10 @@ function Home() {
   const [replayName, setReplayName] = useState(null);
   const [replayLastModified, setLastModified] = useState(null);
   const [analysisProgress, setAnalysisProgress] = useState(null); // 0..1, analiza w Web Workerze
-  const filterPlayer = useSelector(state => state.replays.filters.player)
-  const filterTeam = useSelector(state => state.replays.filters.team)
-  const filterReplay = useSelector(state => state.replays.filters.replay)
-  const filterGoal = useSelector(state => state.replays.filters.goal)
-  const filterStadium = useSelector(state => state.replays.filters.stadium)
-  const filterSpaceMode = useSelector(state => state.replays.filters.spaceMode)
-  const filterRealSoccer = useSelector(state => state.replays.filters.realSoccer)
-  const searchText = useSelector(state => state.replays.filters.searchText)
-  const periodState = useSelector(state => state.replays.filters.period)
+  const replayFilters = useSelector(state => state.replays.filters)
   const replaysType = useSelector(state => state.replays.type);
   const replays = useSelector(state => state.replays.replays);
   const replaysQty = replays.replays?.length;
-  const startDate = useSelector(state => state.replays.filters.startDate)
-  const endDate = useSelector(state => state.replays.filters.endDate)
 
   function receiveMessage(m) {
     const x = JSON.parse(m.data);
@@ -377,12 +368,14 @@ function Home() {
       const type = ev.target.textContent === 'Most viewed replays' ? 'mostViewed' : 'latest';
 
       dispatch(setReplaysType(type))
+      dispatch(resetFilters()) // lista otwiera się bez filtrów, więc pola też puste
 
       const toSend = {
         header: 'top10',
         period: 'week',
         replaysType: type
       }
+      lastListMessage = null;
       sendMessage(JSON.stringify(toSend))
     } else if (connectionStatus === 'Connecting') {
       openModal('Connecting to server... Please try again after few seconds.', 'darkgoldenrod', 4)
@@ -441,7 +434,8 @@ function Home() {
           scoreRed: match.scoreRed,
           spaceMode: match.spaceMode,
           realSoccerMode: match.realSoccerMode,
-          stadiumName: match.stadium ? match.stadium.name : ''
+          stadiumName: match.stadium ? match.stadium.name : '',
+          stadiumSummary: match.stadiumSummary || null // B-52, decyzja 39: serwer liczy z niego rodzinę stadionu
         })
       }
       const toSend = {
@@ -487,24 +481,11 @@ function Home() {
     sendMessage(JSON.stringify(toSend))
   }
 
+  // B-15: kolejne 10 z tymi samymi filtrami co ostatnie wyszukiwanie (nie z pól zmienionych bez „Search”).
   loadMoreReplays = function () {
     if (SOCKET_URL === null) return;
-    const toSend = {
-      header: 'next10 filtered',
-      replaysType: replaysType,
-      searchText: searchText,
-      filterPlayer: filterPlayer,
-      filterGoal: filterGoal,
-      filterRealSoccer: filterRealSoccer,
-      filterReplay: filterReplay,
-      filterSpaceMode: filterSpaceMode,
-      filterStadium: filterStadium,
-      filterTeam: filterTeam,
-      period: periodState,
-      alreadyLoaded: replaysQty,
-      startDate: startDate,
-      endDate: endDate
-    }
+    const base = lastListMessage || listMessage(replayFilters, replaysType);
+    const toSend = { ...base, header: 'next10 filtered', alreadyLoaded: replaysQty };
     sendMessage(JSON.stringify(toSend))
   }
 
@@ -530,6 +511,8 @@ function Home() {
   }
 
   search4Replays = function (toSend) {
+    if (SOCKET_URL === null) return;
+    lastListMessage = toSend;
     dispatch(setReplaysLoaded(false));
     sendMessage(JSON.stringify(toSend))
   }
