@@ -410,6 +410,10 @@ function Home() {
     dispatch(setMainMode('stats'));
   }
 
+  function nationOf(match, nick) {
+    return (match.player || []).find(p => p.nick === nick)?.nation || null;
+  }
+
   function setGameStatsExp(stats) {
     const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
     dispatch(setStats(validStats));
@@ -435,7 +439,10 @@ function Home() {
           spaceMode: match.spaceMode,
           realSoccerMode: match.realSoccerMode,
           stadiumName: match.stadium ? match.stadium.name : '',
-          stadiumSummary: match.stadiumSummary || null // B-52, decyzja 39: serwer liczy z niego rodzinę stadionu
+          stadiumSummary: match.stadiumSummary || null, // B-52, decyzja 39: serwer liczy z niego rodzinę stadionu
+          // Flagi na karcie listy powtórek: kod kraju gracza z pokoju (`match.player[].nation`), w kolejności składów
+          redCountries: match.redTeam.map(nick => nationOf(match, nick)),
+          blueCountries: match.blueTeam.map(nick => nationOf(match, nick))
         })
       }
       const toSend = {

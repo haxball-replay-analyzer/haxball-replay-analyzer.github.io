@@ -19,6 +19,12 @@ export function familyLabel(family) {
 
 const OWN_GOAL = '(own goal)';
 
+// Flaga gracza (`players.Country` z migracji 005): kod kraju z pokoju HaxBall, klasa `flagico f-<kod>`
+// (src/styles/flags.scss). Bez kraju (archiwum, stara strona): kropka w kolorze drużyny.
+function countryCode(value) {
+  return typeof value === 'string' && /^[a-z]{2,3}$/.test(value) ? value : null;
+}
+
 function GoalBadge({ goals }) {
   if (goals < 1) return null;
   return (
@@ -48,7 +54,7 @@ function MatchInfo({ match, replayIndex, onNick }) {
     for (const player of allPlayers) {
       if (player.TeamId !== teamId || seen.has(player.Nick)) continue;
       seen.add(player.Nick);
-      out.push({ nick: player.Nick, goals: goals.filter(g => g.Nick === player.Nick && !g.Nick.endsWith(OWN_GOAL)).length });
+      out.push({ nick: player.Nick, country: countryCode(player.Country), goals: goals.filter(g => g.Nick === player.Nick && !g.Nick.endsWith(OWN_GOAL)).length });
     }
     return out;
   }
@@ -65,7 +71,9 @@ function MatchInfo({ match, replayIndex, onNick }) {
 
   const roster = (list, color) => list.map(p => (
     <li key={p.nick}>
-      <span className={'playerDot playerDot--' + color} aria-hidden="true"></span>
+      {p.country
+        ? <span className={'flagico playerFlag f-' + p.country} role="img" aria-label={p.country.toUpperCase()} title={p.country.toUpperCase()}></span>
+        : <span className={'playerDot playerDot--' + color} aria-hidden="true"></span>}
       <button className={'nickButton' + (isSearched(p.nick) ? ' nickButton--found' : '')} onClick={() => onNick(p.nick)} title={'Replays with ' + p.nick}>{p.nick}</button>
       <GoalBadge goals={p.goals} />
     </li>

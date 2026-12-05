@@ -1327,6 +1327,13 @@ table {
   }
 }
 
+// Flaga kraju gracza zamiast kropki (sprite 16 × 11 z flags.scss), z cienką ramką na trawie i hali.
+.playerFlag {
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  border-radius: 1px;
+}
+
 .nickButton {
   min-width: 0;
   padding: 0;
