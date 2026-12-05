@@ -590,7 +590,7 @@ function removePopups() {
   e.Modernizr = Modernizr
 }(window, document);
 
-var players = [], playSounds = false, autoClick = false, autoClickValue;
+var players = [], playSounds = false;
 var lastAnalysis = null; // wynik analyzeReplay() wczytanej powtórki
 var activeReplayer = null; // aktywna instancja Vb otwartego odtwarzacza
 var pendingFollowDriver = null; // kierowca do śledzenia po zakończeniu skoku seekToTick
@@ -738,9 +738,13 @@ function getCanvas(a) {
 
 export function watchGoal(par) {
   const g = document.getElementById("recGoal" + (Number(par) + 1)).offsetLeft;
-  autoClick = true;
-  autoClickValue = '' + g;
-  document.getElementsByClassName("timebar")[0].click();
+  if (!activeReplayer) return;
+  var a = activeReplayer.ya, c = activeReplayer.je;
+  var l = document.getElementsByClassName("timebar")[0];
+  var toClick = g / l.clientWidth * a.mh * a.mf - 5000;
+  if (toClick < 0) toClick = 0;
+  a.er(toClick);
+  c.Wf || (c.Wf = !0, c.Vp(), c.el());
 }
 
 function resolveDriverId(driverKey, room) {
@@ -922,7 +926,6 @@ function aa(a) {
     e.selectedIndex = d(b.L());
     e.onchange = function () {
       var a = c(e.selectedIndex);
-      //console.log("czendż",a);
       b.Xa(a)
     }
   }
@@ -977,8 +980,6 @@ function aa(a) {
     if ('fixed' === follow.value) return; // pinned point already active
     setPlayerToFollow(Number(follow.value) || 0)
   };
-  // console.log(l, this.g)
-  // console.log('e', l.get('videosec'))
   this.nd = l.get('close');
   var t = [
   ];
@@ -994,8 +995,6 @@ function aa(a) {
   e('tsound-highlight', n.A.om);
   e('tsound-crowd', n.A.nm);
   d('viewmode', n.A.Tb, function (a) {
-    //console.log(n.A.Tb);
-    //console.log(a-1);
     return a - 1
   }, function (a) {
     return a + 1
@@ -1085,7 +1084,6 @@ function aa(a) {
   }
 }
 function Ya(a) {
-  //console.log(a);
   this.fk = !1;
   this.qm = new za(p.Ia);
   this.Lj = new za(p.xa);
@@ -1161,7 +1159,6 @@ function Za() {
   var b = v.Ea(this.g);
   this.Cb = b.get('input');
   this.af = b.get('ok');
-  console.log(this.af);
   b.get('cancel').onclick = function () {
     null != a.Va && a.Va(null)
   };
@@ -1173,7 +1170,6 @@ function Za() {
     13 == b.keyCode && a.Dc() && null != a.Va && a.Va(a.Cb.value)
   };
   this.af.onclick = function () {
-    console.log("się klika");
     a.Dc() && null != a.Va && a.Va(a.Cb.value)
   };
   this.C()
@@ -1192,14 +1188,11 @@ export function handleFile(e) {
     var a = a.item(0),
       b = new FileReader;
     setCurrentReplayMeta({ name: a.name, lastModified: a.lastModified });
-    // console.log(a);
     b.onload = function () {
       if (b.result.byteLength < 3000000) replayerHooks.onUpload(b.result, a.name.slice(0, -5), a.lastModified);
       else replayerHooks.onMessage('This file is too big to be sent to server. But don\'t worry, you can still watch it offline.', 'darkgoldenrod', 7)
-      // console.log(b.result);
       if (b.result.byteLength > 50_000) {
         ///////////////////////////////////////
-        // console.log(b.result);
         // var replayParts = [], newBuffer, replayData = [];
         // var x = new Uint8Array(b.result);
         // x = Array.from(x)
@@ -1207,7 +1200,6 @@ export function handleFile(e) {
         //   replayParts.push(x.splice(0, 50_000))
         // } while (x.length > 50_000)
         // replayParts.push(x);
-        // console.log(replayParts)
         // for (let part of replayParts) {
         //   const buffer = new ArrayBuffer(part.length);
         //   const uint8View = new Uint8Array(buffer);
@@ -1215,7 +1207,6 @@ export function handleFile(e) {
         //     uint8View[i] = part[i];
         //   }
         //   newBuffer = uint8View.buffer;
-        //   console.log(newBuffer);
         // }
         // for (let part of replayParts) {
         //   var x = new Uint8Array(part);
@@ -1228,12 +1219,8 @@ export function handleFile(e) {
         //   uint8View[i] = replayData[i];
         // }
         // newBuffer = uint8View.buffer;
-        // console.log(newBuffer, b.result);
-        // console.log(newBuffer == b.result);
-        // console.log(new Uint8Array(newBuffer).every((value, index) => value === new Uint8Array(b.result)[index]));
         /////////////////////////////////////
       }
-      // console.log(b.result);
       y.i(parseReplay, b.result)
     };
     b.readAsArrayBuffer(a)
@@ -1242,7 +1229,6 @@ export function handleFile(e) {
 export function replayFromSite(r, meta) {
   newReplay();
   setCurrentReplayMeta(meta || null);
-  // console.log(r);
   y.i(parseReplay, r)
 }
 function parseReplay(a) {
@@ -1272,7 +1258,6 @@ function Aa(a) {
   this.gs = a;
   Aa.tj = '<div style="display: none" class=\'roomlist-view\'><div class=\'notice\' data-hook=\'notice\' hidden><div data-hook=\'notice-contents\'>Testing the notice.</div><div data-hook=\'notice-close\'><i class=\'icon-cancel\'></i></div></div><div class=\'dialog\'><h1>Haxball Replay Analyzer v1.17</h1><p>Contact: <br>Discord: Falafel#3895, you can find me at discord.io/haxracing<br>turbofalafel@gmail.com</p><br><br><div class=\'splitter\'><div style=\'display: none\' class=\'list\'><table class=\'header\'><colgroup><col><col><col><col></colgroup><thead><tr><td>Name</td><td>Players</td><td>Pass</td><td>Distance</td></tr></thead></table><div class=\'separator\'></div><div class=\'content\' data-hook=\'listscroll\'><table><colgroup><col><col><col><col></colgroup><tbody data-hook=\'list\'></tbody></table></div><div class=\'filters\'><span class=\'bool\' data-hook=\'fil-pass\'>Show locked <i></i></span><span class=\'bool\' data-hook=\'fil-full\'>Show full <i></i></span></div></div><div class=\'buttons\'><button style=\'display: none\' data-hook=\'refresh\'><i class=\'icon-cw\'></i><div>Refresh</div></button><button style=\'display: none\' data-hook=\'join\'><i class=\'icon-login\'></i><div>Join Room</div></button><button style=\'display: none\' data-hook=\'create\'><i class=\'icon-plus\'></i><div>Create Room</div></button><div style=\'display: none\' class=\'spacer\'></div><div class=\'file-btn\'><label for=\'replayfile\'>►<div>Load replay</div></label><input id=\'replayfile\' type=\'file\' accept=\'.hbr2\' data-hook=\'replayfile\'/></div><button style=\'display: none\' data-hook=\'settings\'><i class=\'icon-cog\'></i><div>Settings</div></button><button style=\'display: none\' data-hook=\'changenick\'><i class=\'icon-cw\'></i><div>Change Nick</div></button><br><br></div></div></div></div>';
   this.Ja = v.Ga(Aa.tj);
-  // console.log(Aa.tj);
   var d = v.Ea(this.Ja),
     e = new $a(d);
   this.pj = d.get('refresh');
@@ -1287,7 +1272,6 @@ function Aa(a) {
   };
   d.get('settings').onclick = function () {
     A.i(c.ys);
-    //console.log(c.ys);
   };
   var f = d.get('replayfile');
 
@@ -1314,7 +1298,6 @@ function ab(a) {
     e = b.get('distance'),
     f = b.get('pass'),
     b = b.get('flag');
-  //console.log(b.get('players'));
   this.Fs = a;
   var g = a.vd;
   c.textContent = g.w;
@@ -1405,47 +1388,31 @@ function ha(a) {
   d.get('spddn').onclick = function () {
     --f;
     0 > f && (f = 0);
-    //console.log("juz odtwarza chyba");
     playSounds = true;
     b()
   };
   this.Er = d.get('time');
   var l = d.get('timebar');
-  // console.log('wykrywam pasek', l)
   l.id = "pasek";
   this.Aq = d.get('progbar');
-  //console.log(a.mf, ha.Wk(a.mf * a.mh));//checkpoint czas nagrania
-  //console.log(a.Vk);
+  // checkpoint czas nagrania: ha.Wk(a.mf * a.mh)
   for (var t = d.get('timetooltip'), h = 0, m = a.Vk; h < m.length;) {
     var n = m[h];
-    //console.log(m);
     ++h;
     var p = window.document.createElement('div');
     p.className = 'marker';
     p.classList.add('k' + n.kind);
     p.id = "recGoal" + h;
-    //console.log(n);
     p.style.left = 100 * n.mj + '%';
     l.appendChild(p);
   };
-  //console.log(document.getElementsByClassName("recGoal1")[0]);
   l.onclick = function (b) {
-    // console.log(l, b, a.mh, a.mf)
-    if (autoClick) {
-      var toClick = (autoClickValue) / l.clientWidth * a.mh * a.mf - 5000;
-      if (toClick < 0) toClick = 0;
-      a.er(toClick);
-      c.Wf || (c.Wf = !0, c.Vp(), c.el());
-      autoClick = false;
-      return;
-    }
     a.er((b.pageX - l.offsetLeft) / l.clientWidth * a.mh * a.mf);
     c.Wf || (c.Wf = !0, c.Vp(), c.el())
   };
   l.onmousemove = function (b) {
     b = (b.pageX - l.offsetLeft) / l.clientWidth;
     t.textContent = ha.Wk(a.mf * a.mh * b);
-    //console.log(a.mf, a.mh,b);
     return t.style.left = 'calc(' + 100 * b + '% - 30px)'
   };
   this.fp = d.get('leave');
@@ -1471,7 +1438,6 @@ function Q(a) {
       },
       theme: 'dark'
     }));
-    //console.log(a);
     d.reset(Q.Dq);
     Q.Gl = function (a) {
       window.setTimeout(function () {
@@ -1719,7 +1685,6 @@ function exd(a, b, c) {
   f.textContent = a
 }
 function ja(a) {
-  //console.log(a);
   this.ul = this.tl = null;
   this.Fb = new hb;
   this.Gd = !1;
@@ -1754,7 +1719,6 @@ function ja(a) {
     a.qb = function () {
       b.bb(null)
     };
-    //console.log(a.g);
     b.bb(a.g);
     bringSettings();
   };
@@ -2026,7 +1990,6 @@ function Ea() {
   this.fo()
 }
 function Sb() {
-  //console.log("kicker");
   this.xc = 0;
   this.ab = [
   ];
@@ -2420,7 +2383,6 @@ function ba(a) {
     c = - 200 > c ? - 200 : 200 < c ? 200 : c;
   if (0 != c) {
     var d = n.A.rd.L();
-    //console.log("exp",d);
     a.gm(d);
     this.j.Qa.Gb('Extrapolation set to ' + c + ' msec');
   }
@@ -4227,7 +4189,6 @@ xa.prototype = C(V.prototype, {
   }
   return d
 }; Hb.L = function () {
-  //console.log(window.top.location);
   return Hb.gf("")
 }; ub.b = !0; ub.cq = function (a) {
   if (3 > a.length) throw new q('Not enough arguments');
@@ -4523,7 +4484,6 @@ Gb.prototype = {
     handlers.tl = function (b) {
       c.j.Qa.Gb('' + b.w + ' has joined');
       n.Na.cd(n.Na.$o);
-      //console.log("wejscie",b, a);
       c.Ti(a)
     };
     handlers.ul = function (d, e, f, g) {
@@ -4551,23 +4511,19 @@ Gb.prototype = {
     };
     handlers.ji = function () {
       n.Na.cd(n.Na.bp);
-      //console.log("kick",n);
+      // kopnięcie
     };
     handlers.Ni = function (a) {
       n.Na.cd(n.Na.Io);
       var b = c.j.Fb.Eb.td;
       if (playSounds) b.Pa(a == p.fa ? b.Fq : b.Bn);
-      //console.log("Tu niby gol", match[match.length-1].goals/*a,b,c.j.Fb.xc.Ke,d,e,f,g,h,i,j,k*/);
-      //console.log("GOOOOOOOOOOOOOOOOOOOOOOOOOOOOL",kicker.name, kicker.team, lastKicker.name, match[match.length-1].scoreRed, match[match.length-1].scoreBlue);
-      //console.log(ha.Wk(20494*16.6666666666666));
-      // console.log(c.j.Fb.Eb.Ya);
-      // console.log(this.K.Ma.K.ta.F[0].a); - BALL COORDINATES
+      // gol
+      // współrzędne piłki (BALL COORDINATES): this.K.Ma.K.ta.F[0].a
     };
     handlers.Oi = function (a) {
-      //console.log("Ktoś wygrał");
+      // ktoś wygrał
       var b = c.j.Fb.Eb.td;
       if (playSounds) b.Pa(a == p.fa ? b.Gq : b.Cn);
-      //console.log("kuniec",match[match.length-1].gameTicks);
       c.j.Qa.Gb('' + a.w + ' team won the match')
     };
     handlers.ml = function (a, e, f) {
@@ -4575,23 +4531,20 @@ Gb.prototype = {
     };
     handlers.Pi = function () {
       var a = c.j.Fb.Eb.td;
-      //console.log("kuniec",match[match.length-1].gameTicks);
+      // koniec
       if (playSounds) a.Pa(a.Ar)
     };
     handlers.Ki = function (a) {
       c.j.me(!1);
       c.j.Fb.Eb.td.Nn();
-      //console.log("game started", a, b, c);
       c.j.Qa.Gb('Game started' + b(a))
     };
     handlers.vf = function (a) {
-      //console.log("Game stopped");
       null != a && c.j.Qa.Gb('Game stopped' + b(a))
     };
     handlers.Ii = function (a, e) {
       if (!e.Pe()) {
         var d = J.Vg(e.Sj(), 8);
-        //console.log("stadium loaded",a,e);
         c.j.Qa.Gb('Stadium "' + e.w + '" (' + d + ') loaded' + b(a))
       }
     };
@@ -4983,7 +4936,6 @@ u.oo = function () {
       state: g,
       version: 9
     });
-    //console.log(n.Ee);
     l.fg = b.qs - 1;
     l.Ib = b.password;
     c();
@@ -5123,7 +5075,6 @@ u.replayError = function (e) {
   ]),
     x.La(a.g),
     a.Va = function (a) {
-      console.log(c);
       window.top.open('https://www.haxball.com' + '/replay?v=' + c.Id, '_self')
       //0 == a ? (/*a = window.top.location,*/window.top.open('https://www.haxball.com'+'/replay?v=' + c.Id, '_self'))  : u.xb()
     };
@@ -5826,8 +5777,6 @@ Tb.prototype = {
       this.c.translate(this.sa.width / 2, (this.sa.height + h - ch) / 2);
       this.c.scale(k, k);
 
-      // console.log(a, b, c, d, e)
-      // console.log(a.I[1].H.D, a.I[1].H.a)
       // a.I[i].V - id gracza
       // a.I[i].H nie może być null
 
@@ -6566,7 +6515,7 @@ hb.prototype = {
   },
   C: function (a) {
     var b = a.K;
-    //console.log(a.K.Hc, "eeee", (b.Hc | 0));//checkpoint czas w s.ms
+    // checkpoint czas w s.ms: b.Hc
     null != b && (this.xc.tr(60 * a.Da), this.xc.sr(b.Hc), this.Kb.set(b.Kb), this.Pb.set(b.Pb), this.Eb.Kc(a, this.Nb))
   },
   f: hb
@@ -6585,13 +6534,11 @@ Rb.prototype = {
         c = a / 60 | 0,
         d = a - Math.floor(a),
         e = d.toFixed(3);
-      //console.log(a);
       if (e == 1) {
         b++;
         e = "0.0000";
       }
-      //console.log(a,b,c,d,e);
-      //console.log(a,b,c);checkpoint czas
+      // checkpoint czas
       this.cr.textContent = '' + b % 10;
       this.dr.textContent = '' + (b / 10 | 0) % 10;
       this.yp.textContent = '' + c % 10;
@@ -6599,8 +6546,6 @@ Rb.prototype = {
       this.dziesiate.textContent = '' + Math.floor(e * 10);
       this.setne.textContent = '' + e.charAt(3);
       this.tysieczne.textContent = '' + e.charAt(4);
-      //console.log(this.setne.textContent,this.tysieczne.textContent);
-      //console.log(this.cr.textContent);
       this.Ke = a
     }
     this.Jl();
