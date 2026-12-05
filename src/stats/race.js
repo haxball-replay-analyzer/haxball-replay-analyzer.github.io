@@ -1313,3 +1313,41 @@ export function createRaceStats(options = {}) {
     }
   };
 }
+
+// Podsumowanie wyścigu dla karty listy powtórek (B-15, decyzja 30): na sesję typ, okrążenia lidera,
+// liczba kierowców, trzy pierwsze miejsca i najszybsze okrążenie. Strona wysyła je w `setStats`
+// (`raceSummary`), serwer zapisuje w `replays.RaceSummary`. Tylko do wyświetlenia: rekordy toru (B-41)
+// serwer przelicza sam z pliku. null: powtórka nie jest wyścigiem albo żadna sesja nie ma okrążenia.
+export const RACE_SUMMARY_VERSION = 1;
+export const RACE_SUMMARY_MAX_SESSIONS = 10;
+const RACE_SUMMARY_PODIUM = 3;
+
+export function summarizeRace(race) {
+  if (!race || !race.detection || race.detection.mode !== 'racing' || !Array.isArray(race.sessions)) return null;
+  const sessions = [];
+  for (const s of race.sessions) {
+    const standings = Array.isArray(s && s.standings) ? s.standings : [];
+    const finished = standings.filter((d) => d.lapsCompleted > 0);
+    if (finished.length === 0) continue;
+    const isRace = s.type === 'race';
+    let fastest = null;
+    for (const d of standings) {
+      if (d.bestLapMs != null && (fastest === null || d.bestLapMs < fastest.ms)) fastest = { nick: d.driverKey, ms: d.bestLapMs };
+    }
+    sessions.push({
+      type: s.type,
+      laps: standings[0].lapsCompleted,
+      drivers: standings.length,
+      podium: finished.slice(0, RACE_SUMMARY_PODIUM).map((d) => ({
+        nick: d.driverKey,
+        country: d.nation || null,
+        laps: d.lapsCompleted,
+        timeMs: isRace ? d.totalTimeMs : d.bestLapMs,
+        gapMs: d.gapMs
+      })),
+      fastest
+    });
+    if (sessions.length === RACE_SUMMARY_MAX_SESSIONS) break;
+  }
+  return sessions.length > 0 ? { v: RACE_SUMMARY_VERSION, sessions } : null;
+}
