@@ -2888,6 +2888,10 @@
    "kicksBlue": 196,
    "possRed": 7755,
    "possBlue": 10542,
+   "scoreAtStart": [
+    0,
+    0
+   ],
    "stadiumSummary": {
     "v": 1,
     "hbsSha256": "caa6970969b089ea872df27d48a66780a211af87abeec5ba0638feb29afe394c",

@@ -13,6 +13,7 @@ import { stadiumSummary } from '../stadiumFamily.js';
 //   2: celny strzał z lotu piłki z tłumieniem i grawitacją piłki, na każdą bramkę rywala (TD-048)
 //   3: match[].player: goals, assists i kicks osobno dla każdego meczu (dawniej wspólne obiekty
 //      z licznikami ostatniego meczu); kicks liczy kopnięcia gracza (dawniej zawsze 0) (TD-028)
+//   (bez zmiany wersji) nowe pole match[].scoreAtStart: wynik z gry na starcie meczu (decyzja 41)
 var STATS_VERSION = 3;
 
 // Ile ticków lotu piłki sprawdza celny strzał: 20 s gry. Piłka bez grawitacji kończy wcześniej,
@@ -87,7 +88,7 @@ function distanceBetween(a, b) {
 // kolejności działań z O.prototype.C i Gb.ri; O.C woła beforeTick, onKick i onPlayingTick w tych
 // samych miejscach pętli, w których stał. attach(room) podpina też wywołania zwrotne pokoju.
 function createFootballStats() {
-  var kicker, lastKicker, match = [{ stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, player: [], goals: [] }], players = [], playerList = [], updatePlayers = true;
+  var kicker, lastKicker, match = [{ stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], player: [], goals: [] }], players = [], playerList = [], updatePlayers = true;
   var toucher = { name: "", team: "0" }, lastToucher = "";
   var redGoalCord = [], blueGoalCord = [], checkTeams = true;
   // TD-028: gracze powtórki (id, nick, kraj) w kolejności playerList; każdy mecz ma w `player` własne
@@ -234,6 +235,10 @@ function createFootballStats() {
   // false = przerwij O.C jak dawny "return" w bloku stadionu (stadion z mniej niż 2 bramkami)
   function onPlayingTick(game, d, b) {
     if (!match[match.length - 1].stadium) {
+      // decyzja 41: wynik z gry w pierwszym ticku meczu w toku, [Red, Blue] (Pb = gole Red, Kb = gole
+      // Blue). Zwykle 0:0; inny, gdy nagranie zaczyna się od środka meczu. scoreRed i scoreBlue liczą
+      // tylko gole z nagrania.
+      match[match.length - 1].scoreAtStart = [game.Pb, game.Kb];
       //console.log(a.S);//cały czas wyyświetlany stadion checkpoint
       // console.log('stadion', match, p.fa, game.S);
       // console.log(game.S)
@@ -531,7 +536,7 @@ function createFootballStats() {
     Ki: function (a) {
       resetPlay(); // start meczu: nowa akcja (TD-044)
       if (match[match.length - 1].stopped) {
-        match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, goals: [], player: [] });
+        match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], goals: [], player: [] });
         syncPlayers(match[match.length - 1]); // TD-028: własne obiekty graczy z licznikami od zera
         playerPos.push([]);
       }

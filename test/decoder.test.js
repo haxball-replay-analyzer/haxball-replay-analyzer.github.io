@@ -431,6 +431,8 @@ describe('syntetyczne powtórki (B-19)', () => {
       assert.equal(r.header.version, 3);
       assert.ok(r.header.bytes < 4096, `${r.header.bytes} B`);
       assert.deepEqual(invariantErrors(r), []);
+      // decyzja 41: mecz nagrany od startu ma wynik na starcie 0:0 (tylko mid-match zaczyna się od 1:0)
+      if (name !== 'mid-match') for (const m of r.matches) assert.deepEqual(m.scoreAtStart, [0, 0]);
     });
   }
 
@@ -596,8 +598,8 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.ok(m.goals[0].ballCoord && m.goals[1].ballCoord);
     assert.equal(r.goalTimes[0].replayTick, 126);
     assert.equal(r.goalTimes[2].replayTick, 736);
-    // wynik liczy gole z nagrania, bez gola sprzed nagrania (decyzja 41)
-    assert.deepEqual(pick(m, ['scoreRed', 'scoreBlue']), { scoreRed: 2, scoreBlue: 1 });
+    // decyzja 41: wynik liczy gole z nagrania; scoreAtStart to wynik z gry na starcie (1:0 sprzed nagrania)
+    assert.deepEqual(pick(m, ['scoreRed', 'scoreBlue', 'scoreAtStart']), { scoreRed: 2, scoreBlue: 1, scoreAtStart: [1, 0] });
     assert.deepEqual(m.kicks, [{ player: 'A', x: 0, y: 0 }]);
     // posiadanie tylko po kopnięciu A: ticki 603..736 (134); przed nim nikt w akcji nie kopnął
     assert.deepEqual(pick(m, ['possRed', 'possBlue', 'passesRed', 'passesBlue', 'shotsRed', 'shotsBlue']), {

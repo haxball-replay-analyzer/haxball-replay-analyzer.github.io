@@ -4901,6 +4901,10 @@
    "kicksBlue": 203,
    "possRed": 17346,
    "possBlue": 18647,
+   "scoreAtStart": [
+    0,
+    0
+   ],
    "stadiumSummary": {
     "v": 1,
     "hbsSha256": "31c9b28dda9d0f2755443f90060f0194ea0db0cb238d286c1a1f14039c2d5938",
@@ -9661,6 +9665,10 @@
    "kicksBlue": 247,
    "possRed": 16104,
    "possBlue": 19863,
+   "scoreAtStart": [
+    0,
+    0
+   ],
    "stadiumSummary": {
     "v": 1,
     "hbsSha256": "31c9b28dda9d0f2755443f90060f0194ea0db0cb238d286c1a1f14039c2d5938",
