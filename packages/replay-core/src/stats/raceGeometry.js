@@ -58,11 +58,13 @@ function utf8Bytes(str) {
 
 /**
  * Pure ES SHA-256 hex digest without Node or WebCrypto dependencies.
- * @param {string} str
+ * @param {string|Uint8Array|ArrayBuffer} input
  * @returns {string}
  */
-export function sha256Hex(str) {
-  const data = utf8Bytes(str);
+export function sha256Hex(input) {
+  const data = input instanceof Uint8Array
+    ? input
+    : (input instanceof ArrayBuffer ? new Uint8Array(input) : utf8Bytes(String(input)));
   const bitLen = data.length * 8;
   const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
   const buf = new Uint8Array(paddedLen);

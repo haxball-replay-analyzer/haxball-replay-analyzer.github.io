@@ -1,0 +1,443 @@
+{
+  "schemaVersion": "1.0",
+  "analyzer": {
+    "name": "hbra",
+    "version": "3.5.2",
+    "statsVersion": 3
+  },
+  "replay": {
+    "sha256": "730d91a36e0a3b37682999d60c95b176fbce104d2fc84eec2c16e3d97dfee05b",
+    "bytes": 99704,
+    "formatVersion": 3,
+    "totalTicks": 103957,
+    "durationSeconds": 1732.6
+  },
+  "matches": [
+    {
+      "index": 0,
+      "stadium": {
+        "name": "[FHHB.PL] Official Handball 4v4  v1.1",
+        "family": null
+      },
+      "mode": "classic",
+      "duration": {
+        "gameTicks": 36000,
+        "seconds": 600,
+        "formatted": "10:00"
+      },
+      "score": {
+        "red": 2,
+        "blue": 3
+      },
+      "winner": "blue",
+      "teams": {
+        "red": {
+          "players": [
+            "arbanasi",
+            "sarah walker",
+            "Neymar",
+            "Marco Asensio"
+          ]
+        },
+        "blue": {
+          "players": [
+            "insane",
+            "Gregor™🍺💘",
+            "Lewus",
+            "Alvaro"
+          ]
+        }
+      },
+      "goals": [
+        {
+          "team": "red",
+          "scorer": "Neymar",
+          "ownGoal": false,
+          "assist": "Marco Asensio",
+          "score": {
+            "red": 1,
+            "blue": 0
+          },
+          "time": "1:19",
+          "gameTicks": 4761
+        },
+        {
+          "team": "blue",
+          "scorer": "Alvaro",
+          "ownGoal": false,
+          "assist": "Lewus",
+          "score": {
+            "red": 1,
+            "blue": 1
+          },
+          "time": "2:02",
+          "gameTicks": 7295
+        },
+        {
+          "team": "red",
+          "scorer": "Gregor™🍺💘",
+          "ownGoal": true,
+          "assist": null,
+          "score": {
+            "red": 2,
+            "blue": 1
+          },
+          "time": "2:48",
+          "gameTicks": 10109
+        },
+        {
+          "team": "blue",
+          "scorer": "Alvaro",
+          "ownGoal": false,
+          "assist": "Gregor™🍺💘",
+          "score": {
+            "red": 2,
+            "blue": 2
+          },
+          "time": "6:43",
+          "gameTicks": 24174
+        },
+        {
+          "team": "blue",
+          "scorer": "Alvaro",
+          "ownGoal": false,
+          "assist": "insane",
+          "score": {
+            "red": 2,
+            "blue": 3
+          },
+          "time": "8:48",
+          "gameTicks": 31675
+        }
+      ],
+      "teamStats": {
+        "possessionPct": {
+          "red": 48.2,
+          "blue": 51.8
+        },
+        "kicks": {
+          "red": 245,
+          "blue": 203
+        },
+        "passes": {
+          "red": 77,
+          "blue": 69
+        },
+        "shotsOnGoal": {
+          "red": 15,
+          "blue": 8
+        }
+      },
+      "ballThirdsPct": {
+        "redSide": 19.1,
+        "middle": 31.2,
+        "blueSide": 49.7
+      },
+      "players": [
+        {
+          "nick": "Gregor™🍺💘",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 1,
+          "assists": 1,
+          "kicks": 58,
+          "passes": 21,
+          "shotsOnGoal": 1
+        },
+        {
+          "nick": "arbanasi",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 17,
+          "passes": 11,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "sarah walker",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 82,
+          "passes": 30,
+          "shotsOnGoal": 3
+        },
+        {
+          "nick": "Neymar",
+          "team": "red",
+          "country": "pl",
+          "goals": 1,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 55,
+          "passes": 15,
+          "shotsOnGoal": 6
+        },
+        {
+          "nick": "Marco Asensio",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 1,
+          "kicks": 91,
+          "passes": 21,
+          "shotsOnGoal": 6
+        },
+        {
+          "nick": "insane",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 1,
+          "kicks": 71,
+          "passes": 14,
+          "shotsOnGoal": 1
+        },
+        {
+          "nick": "Lewus",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 1,
+          "kicks": 31,
+          "passes": 17,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "Alvaro",
+          "team": "blue",
+          "country": "pl",
+          "goals": 3,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 43,
+          "passes": 17,
+          "shotsOnGoal": 6
+        }
+      ],
+      "teamChanges": []
+    },
+    {
+      "index": 1,
+      "stadium": {
+        "name": "[FHHB.PL] Official Handball 4v4  v1.1",
+        "family": null
+      },
+      "mode": "classic",
+      "duration": {
+        "gameTicks": 36000,
+        "seconds": 600,
+        "formatted": "10:00"
+      },
+      "score": {
+        "red": 0,
+        "blue": 1
+      },
+      "winner": "blue",
+      "teams": {
+        "red": {
+          "players": [
+            "Lewus",
+            "Gregor™🍺💘",
+            "insane",
+            "Alvaro"
+          ]
+        },
+        "blue": {
+          "players": [
+            "arbanasi",
+            "sarah walker",
+            "thenotorious",
+            "Tasio",
+            "Dele",
+            "Neymar"
+          ]
+        }
+      },
+      "goals": [
+        {
+          "team": "blue",
+          "scorer": "Neymar",
+          "ownGoal": false,
+          "assist": "sarah walker",
+          "score": {
+            "red": 0,
+            "blue": 1
+          },
+          "time": "8:26",
+          "gameTicks": 30336
+        }
+      ],
+      "teamStats": {
+        "possessionPct": {
+          "red": 44.8,
+          "blue": 55.2
+        },
+        "kicks": {
+          "red": 167,
+          "blue": 247
+        },
+        "passes": {
+          "red": 46,
+          "blue": 113
+        },
+        "shotsOnGoal": {
+          "red": 0,
+          "blue": 19
+        }
+      },
+      "ballThirdsPct": {
+        "redSide": 45.9,
+        "middle": 38.6,
+        "blueSide": 15.5
+      },
+      "players": [
+        {
+          "nick": "Gregor™🍺💘",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 42,
+          "passes": 17,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "Tasio",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 49,
+          "passes": 22,
+          "shotsOnGoal": 5
+        },
+        {
+          "nick": "Dele",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 34,
+          "passes": 19,
+          "shotsOnGoal": 3
+        },
+        {
+          "nick": "thenotorious",
+          "team": "blue",
+          "country": "ie",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 52,
+          "passes": 17,
+          "shotsOnGoal": 8
+        },
+        {
+          "nick": "arbanasi",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 6,
+          "passes": 4,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "sarah walker",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 1,
+          "kicks": 97,
+          "passes": 46,
+          "shotsOnGoal": 2
+        },
+        {
+          "nick": "Neymar",
+          "team": "blue",
+          "country": "pl",
+          "goals": 1,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 9,
+          "passes": 5,
+          "shotsOnGoal": 1
+        },
+        {
+          "nick": "insane",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 48,
+          "passes": 7,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "Lewus",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 27,
+          "passes": 11,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "Alvaro",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 50,
+          "passes": 11,
+          "shotsOnGoal": 0
+        }
+      ],
+      "teamChanges": [
+        {
+          "nick": "insane",
+          "to": "red",
+          "time": "1:11"
+        },
+        {
+          "nick": "arbanasi",
+          "to": "spectators",
+          "time": "5:39"
+        },
+        {
+          "nick": "Dele",
+          "to": "blue",
+          "time": "5:39"
+        },
+        {
+          "nick": "thenotorious",
+          "to": "spectators",
+          "time": "7:48"
+        },
+        {
+          "nick": "Neymar",
+          "to": "blue",
+          "time": "7:48"
+        }
+      ]
+    }
+  ]
+}

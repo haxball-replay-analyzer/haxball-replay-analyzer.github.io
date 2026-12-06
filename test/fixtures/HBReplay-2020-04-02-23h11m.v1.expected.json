@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "1.0",
+  "analyzer": {
+    "name": "hbra",
+    "version": "3.5.2",
+    "statsVersion": 3
+  },
+  "replay": {
+    "sha256": "fc9462da21877a8e976ccc2975c8196b4d889c637f487d7c74a33b7d7deaeab8",
+    "bytes": 20034,
+    "formatVersion": 3,
+    "totalTicks": 20494,
+    "durationSeconds": 341.6
+  },
+  "matches": [
+    {
+      "index": 0,
+      "stadium": {
+        "name": "Big",
+        "family": null
+      },
+      "mode": "classic",
+      "duration": {
+        "gameTicks": 18375,
+        "seconds": 306.25,
+        "formatted": "5:06"
+      },
+      "score": {
+        "red": 1,
+        "blue": 2
+      },
+      "winner": "blue",
+      "teams": {
+        "red": {
+          "players": [
+            "#Nike#",
+            "Paulina",
+            "VBSW"
+          ]
+        },
+        "blue": {
+          "players": [
+            "kasia",
+            "ElSiete",
+            "Reszka#18"
+          ]
+        }
+      },
+      "goals": [
+        {
+          "team": "red",
+          "scorer": "#Nike#",
+          "ownGoal": false,
+          "assist": null,
+          "score": {
+            "red": 1,
+            "blue": 0
+          },
+          "time": "0:36",
+          "gameTicks": 2174
+        },
+        {
+          "team": "blue",
+          "scorer": "kasia",
+          "ownGoal": false,
+          "assist": null,
+          "score": {
+            "red": 1,
+            "blue": 1
+          },
+          "time": "2:46",
+          "gameTicks": 9963
+        },
+        {
+          "team": "blue",
+          "scorer": "kasia",
+          "ownGoal": false,
+          "assist": "Reszka#18",
+          "score": {
+            "red": 1,
+            "blue": 2
+          },
+          "time": "5:06",
+          "gameTicks": 18375
+        }
+      ],
+      "teamStats": {
+        "possessionPct": {
+          "red": 42.4,
+          "blue": 57.6
+        },
+        "kicks": {
+          "red": 157,
+          "blue": 196
+        },
+        "passes": {
+          "red": 17,
+          "blue": 33
+        },
+        "shotsOnGoal": {
+          "red": 2,
+          "blue": 14
+        }
+      },
+      "ballThirdsPct": {
+        "redSide": 49.7,
+        "middle": 30.7,
+        "blueSide": 19.6
+      },
+      "players": [
+        {
+          "nick": "VBSW",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 32,
+          "passes": 5,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "#Nike#",
+          "team": "red",
+          "country": "pl",
+          "goals": 1,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 60,
+          "passes": 6,
+          "shotsOnGoal": 2
+        },
+        {
+          "nick": "Paulina",
+          "team": "red",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 65,
+          "passes": 6,
+          "shotsOnGoal": 0
+        },
+        {
+          "nick": "kasia",
+          "team": "blue",
+          "country": "pl",
+          "goals": 2,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 117,
+          "passes": 13,
+          "shotsOnGoal": 9
+        },
+        {
+          "nick": "ElSiete",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 0,
+          "kicks": 45,
+          "passes": 9,
+          "shotsOnGoal": 4
+        },
+        {
+          "nick": "Reszka#18",
+          "team": "blue",
+          "country": "pl",
+          "goals": 0,
+          "ownGoals": 0,
+          "assists": 1,
+          "kicks": 34,
+          "passes": 11,
+          "shotsOnGoal": 1
+        }
+      ],
+      "teamChanges": []
+    }
+  ]
+}
