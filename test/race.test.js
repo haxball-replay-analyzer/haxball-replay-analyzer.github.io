@@ -332,9 +332,11 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
       goals: [{ p0: [-300, -50], p1: [-300, 50], team: 'red' }, { p0: [300, -50], p1: [300, 50], team: 'blue' }]
     };
     // Gra na owalu: 3 okrążenia po 600 ticków (30 s aktywnej gry), potem opcjonalnie mecz na boisku.
-    function run({ goalOnOval = false, footballTicks = 0 }) {
-      const p1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } };
-      const room = makeFakeRoom(oval, [p1]);
+    // `kicks`: kopnięcia każdego kierowcy w grze na owalu (liczba kierowców = długość tablicy).
+    function run({ goalOnOval = false, footballTicks = 0, kicks = [0] }) {
+      const ps = kicks.map((_, k) => ({ V: k + 1, w: 'd' + (k + 1), Kd: 'pl', ea: { $: 2 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } }));
+      const p1 = ps[0];
+      const room = makeFakeRoom(oval, ps);
       const race = createRaceStats();
       race.attach(room);
       room.K = { Oa: 0, S: oval };
@@ -345,9 +347,12 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
       for (let i = 0; i < 1800; i++) {
         tick++;
         theta += omega;
-        const pose = ovalPose(theta, omega);
-        p1.H.a.x = pose.x; p1.H.a.y = pose.y;
-        p1.H.D.x = pose.vx; p1.H.D.y = pose.vy;
+        ps.forEach((p, k) => {
+          const pose = ovalPose(theta - k * 0.05, omega);
+          p.H.a.x = pose.x; p.H.a.y = pose.y;
+          p.H.D.x = pose.vx; p.H.D.y = pose.vy;
+          if (i % 100 === 0 && i / 100 < kicks[k]) room.ji(p);
+        });
         race.onTick(tick, room);
         if (goalOnOval && i === 900) room.Ni();
       }
@@ -355,7 +360,7 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
       if (footballTicks > 0) {
         room.K = { Oa: 0, S: pitch };
         room.Ki();
-        room.ji();
+        room.ji(p1);
         for (let i = 0; i < footballTicks; i++) race.onTick(++tick, room);
         room.vf();
       }
@@ -379,6 +384,20 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     const goalOnTrack = run({ goalOnOval: true });
     assert.equal(goalOnTrack.detection.mode, 'football', 'gol w grze „toru”: mapa z bramką, nie tor');
     assert.equal(goalOnTrack.detection.signals.mainGameGoals, 1);
+
+    // Kopnięcia w grze toru: trening z piłką, gdy piłką gra co najmniej połowa kierowców (każdy ≥ 5 razy).
+    const oneKicker = run({ kicks: [12, 0, 0, 0] });
+    assert.equal(oneKicker.detection.mode, 'racing', 'jeden kopiący kierowca (jak rally z rekwizytem) nie zmienia wyniku');
+    assert.equal(oneKicker.detection.signals.mainGameKickers, 1);
+    assert.equal(oneKicker.detection.signals.mainGameDrivers, 4);
+
+    const fewKicks = run({ kicks: [4, 4, 4, 4] });
+    assert.equal(fewKicks.detection.mode, 'racing', 'pojedyncze kopnięcia (< 5 na kierowcę) to nie gra piłką');
+
+    const training = run({ kicks: [9, 6, 0, 0] });
+    assert.equal(training.detection.mode, 'unknown', 'połowa kierowców gra piłką: trening, nie wyścig');
+    assert.equal(training.detection.signals.mainGameKickers, 2);
+    assert.deepEqual(training.sessions, []);
   });
 
   it('tryb solo (1 auto): poprawne czasy, bestLap, avgLap, consistency i cleanBestLap', async () => {
