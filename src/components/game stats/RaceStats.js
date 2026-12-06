@@ -155,7 +155,7 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
   let overallFastest = null;
   if (!isSolo && standings.length >= 2) {
     for (const s of standings) {
-      if (s.bestLapMs == null) continue;
+      if (s.suspectedBot || s.bestLapMs == null) continue;
       if (
         !overallFastest ||
         s.bestLapMs < overallFastest.bestLapMs ||
@@ -202,6 +202,11 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                   <div className="race-solo-driver">
                     {selectedStanding.nation && <div className={'flagico f-' + selectedStanding.nation} />}
                     <span>{selectedStanding.driverKey}</span>
+                    {selectedStanding.suspectedBot && (
+                      <span className="race-tag suspected-bot" title="Input pattern resembles an automated client">
+                        Suspected bot
+                      </span>
+                    )}
                   </div>
                   <div className="race-solo-metrics">
                     <div className="race-metric">
@@ -327,6 +332,11 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
                           <div className="race-driver-cell">
                             {s.nation && <div className={'flagico f-' + s.nation} />}
                             <span>{s.driverKey}</span>
+                            {s.suspectedBot && (
+                              <span className="race-tag suspected-bot" title="Input pattern resembles an automated client">
+                                Suspected bot
+                              </span>
+                            )}
                           </div>
                         </td>
                         {isRace && <td className="num">{s.gridPos != null ? s.gridPos : '—'}</td>}

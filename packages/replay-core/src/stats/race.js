@@ -2,7 +2,7 @@
 // czasy okrążeń z bezpiecznikiem anty-cofania, teleporty ob i flaga botModified.
 // Bez DOM i bez modułów Node (ES2022).
 
-import { addRoomListener, ob, removeRoomListener } from '../haxball.js';
+import { Ga, addRoomListener, ob, removeRoomListener } from '../haxball.js';
 import {
   TrackLine,
   crossesFinishLine,
@@ -29,6 +29,13 @@ const FOOTBALL_SHARE_NOT_RACE = 0.5;
 // 2 kierowcy i co najmniej taka część kierowców, gra nie jest wyścigiem (trening na mapie bez bramek).
 const MIN_KICKS_PLAYING_BALL = 5;
 const BALL_PLAYERS_SHARE_NOT_RACE = 0.5;
+// B-57: wykrywanie botów-klientów po bezwzględnych progach zmian kierunków (input & 15, bez bitu strzału 16):
+// jednoczesne przełączenia >= 2 bitów w 1 ticku (16,7 ms) lub nadludzkie utrzymane tempo zmian.
+const BOT_MIN_ACTIVE_TICKS = 20 * TICKS_PER_SEC;
+const BOT_MIN_DIR_CHANGES = 40;
+const BOT_MULTI_BIT_SHARE = 0.15;
+const BOT_SUPERHUMAN_RATE = 1200;
+const BOT_MAX_MISSED_ACTIVE_TICKS = 5;
 const BOT_CHAT_REGEX = /\b(new\s+best\s+lap|best\s+lap|lap\s+time|personal\s+best|pb)\b|\blap\s*#?\d+\b/i;
 const BOT_TIME_REGEX = /\b\d+:\d{2}\.\d{2,3}\b|\b\d{1,3}\.\d{3}\b/;
 
@@ -77,6 +84,37 @@ function pushSample(traj, tick, x, y, vx, vy) {
   traj.vx[i] = vx;
   traj.vy[i] = vy;
   traj.len = i + 1;
+}
+
+function growUint8(arr, len) {
+  if (len < arr.length) return arr;
+  const next = new Uint8Array(arr.length * 2);
+  next.set(arr);
+  return next;
+}
+
+function popcount4(x) {
+  let c = 0;
+  for (let b = 1; b <= 8; b <<= 1) if (x & b) c++;
+  return c;
+}
+
+function createDirInputs(initialCap = 256) {
+  return {
+    len: 0,
+    ticks: new Int32Array(initialCap),
+    dirs: new Uint8Array(initialCap),
+    prevDir: -1
+  };
+}
+
+function pushDirInput(rec, tick, dir) {
+  const i = rec.len;
+  rec.ticks = growInt32(rec.ticks, i);
+  rec.dirs = growUint8(rec.dirs, i);
+  rec.ticks[i] = tick;
+  rec.dirs[i] = dir;
+  rec.len = i + 1;
 }
 
 function pointInBox(x, y, box) {
@@ -259,6 +297,7 @@ export function createRaceStats(options = {}) {
       physicsHash: stData ? hashPlayerPhysics(stData) : '',
       isKnownTrack: Boolean(lookupKnownTrack(knownTracks, geomHash)),
       trajectories: new Map(), // driverKey -> trajectory
+      dirInputs: new Map(), // driverKey -> { len, ticks, dirs, prevDir }
       lastPos: new Map(), // driverKey -> { tick, x, y }
       pauseIntervals: [],
       curPause: null,
@@ -335,7 +374,32 @@ export function createRaceStats(options = {}) {
 
   function onEvent(e, tick, r) {
     tickNow = tick;
-    if (!e || e.f !== ob) return;
+    if (!e) return;
+    if (e.f === Ga) {
+      if (!curGame || !r.K || r.K.Oa > 0) return;
+      if (curGame.stadiumData && curGame.stadiumData.goalsCount >= 2 && !curGame.isKnownTrack && (goalsScored > 0 || kicksCount > 0)) {
+        return;
+      }
+      const pl = typeof r.na === 'function' ? r.na(e.P) : (r.I || []).find((p) => p.V === e.P) || null;
+      if (!pl || !pl.H) return;
+      const key = driverLabel(pl);
+      const dir = e.input & 15;
+      let rec = curGame.dirInputs.get(key);
+      if (!rec) {
+        rec = createDirInputs();
+        curGame.dirInputs.set(key, rec);
+      }
+      if (rec.prevDir === -1) {
+        rec.prevDir = dir;
+        return;
+      }
+      if (dir !== rec.prevDir) {
+        rec.prevDir = dir;
+        pushDirInput(rec, tick, dir);
+      }
+      return;
+    }
+    if (e.f !== ob) return;
     const pl = resolveObPlayer(e, r);
     if (!pl) return;
     const key = driverLabel(pl);
@@ -1015,6 +1079,53 @@ export function createRaceStats(options = {}) {
       order.forEach((d, idx) => gridPosByDriver.set(d.driverKey, idx + 1));
     }
 
+    // B-57: wykrywanie botów-klientów po bezwzględnych progach (niezależnie od innych graczy w sesji)
+    const activeStart = Math.max(startTick, greenTick);
+    const botByDriver = new Map();
+    for (const d of drivers) {
+      const actFrom = lowerBound(d.traj.ticks, d.toIdx + 1, activeStart);
+      const activeTicks = actFrom <= d.toIdx ? (d.toIdx - actFrom + 1) : 0;
+      const rec = game.dirInputs && game.dirInputs.get(d.driverKey);
+      let dirChanges = 0;
+      let pairCount = 0;
+      let multiBitCount = 0;
+      if (rec && rec.len > 0 && activeTicks >= BOT_MIN_ACTIVE_TICKS) {
+        const evFrom = lowerBound(rec.ticks, rec.len, activeStart);
+        const evTo = lowerBound(rec.ticks, rec.len, endTick + 1) - 1;
+        if (evTo >= evFrom) {
+          dirChanges = evTo - evFrom + 1;
+          if (dirChanges >= BOT_MIN_DIR_CHANGES) {
+            let actCursor = actFrom;
+            let tPrev = rec.ticks[evFrom];
+            while (actCursor <= d.toIdx && d.traj.ticks[actCursor] < tPrev) actCursor++;
+            let idxPrev = actCursor;
+            for (let k = evFrom + 1; k <= evTo; k++) {
+              const tCur = rec.ticks[k];
+              while (actCursor <= d.toIdx && d.traj.ticks[actCursor] < tCur) actCursor++;
+              const idxCur = actCursor;
+              if (pausedTicksBetween(game.pauseIntervals, tPrev, tCur) === 0 && idxPrev <= d.toIdx && idxCur <= d.toIdx) {
+                const tickSpan = d.traj.ticks[idxCur] - d.traj.ticks[idxPrev];
+                const missed = tickSpan - (idxCur - idxPrev);
+                if (missed <= BOT_MAX_MISSED_ACTIVE_TICKS) {
+                  pairCount++;
+                  if (popcount4(rec.dirs[k] ^ rec.dirs[k - 1]) >= 2) multiBitCount++;
+                }
+              }
+              tPrev = tCur;
+              idxPrev = idxCur;
+            }
+          }
+        }
+      }
+      const dirPerMin = activeTicks > 0 ? (dirChanges * 3600) / activeTicks : 0;
+      const multiBitShare = pairCount > 0 ? multiBitCount / pairCount : 0;
+      const suspectedBot =
+        activeTicks >= BOT_MIN_ACTIVE_TICKS &&
+        dirChanges >= BOT_MIN_DIR_CHANGES &&
+        (multiBitShare >= BOT_MULTI_BIT_SHARE || dirPerMin >= BOT_SUPERHUMAN_RATE);
+      botByDriver.set(d.driverKey, suspectedBot);
+    }
+
     const standings = [];
     for (const d of drivers) {
       const meta = driverMeta.get(d.driverKey) || { driverKey: d.driverKey, nation: null };
@@ -1047,6 +1158,8 @@ export function createRaceStats(options = {}) {
         totalTimeMs = Math.round((activeTicksBetween(game.pauseIntervals, greenTick, lastEndExact) / TICKS_PER_SEC) * 1000);
       }
 
+      const suspectedBot = Boolean(botByDriver.get(d.driverKey));
+
       const dInfo = driverStats.get(d.driverKey);
       standings.push({
         pos: 0,
@@ -1061,6 +1174,7 @@ export function createRaceStats(options = {}) {
         avgLapMs,
         consistencyMs,
         cleanBestLap: bestLap ? !bestLap.botModified : null,
+        suspectedBot,
         _maxProgress: dInfo ? dInfo.maxSessionProgress : -Infinity,
         _finishExact: lastEndExact != null ? lastEndExact : Infinity
       });
@@ -1374,6 +1488,7 @@ export function summarizeRace(race) {
     const isRace = s.type === 'race';
     let fastest = null;
     for (const d of standings) {
+      if (d.suspectedBot) continue;
       if (d.bestLapMs != null && (fastest === null || d.bestLapMs < fastest.ms)) fastest = { nick: d.driverKey, ms: d.bestLapMs };
     }
     sessions.push({

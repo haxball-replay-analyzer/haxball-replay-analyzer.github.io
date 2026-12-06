@@ -475,6 +475,12 @@ table {
     background-color: rgba(245, 158, 11, 0.22);
     color: #fbbf24;
   }
+
+  &.suspected-bot {
+    background-color: rgba(249, 115, 22, 0.22);
+    color: #fb923c;
+    border: 1px solid rgba(249, 115, 22, 0.45);
+  }
 }
 
 .race-solo-card {

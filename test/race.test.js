@@ -1237,6 +1237,195 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.ok(r1.lapsCompleted >= 1);
     assert.ok(r2.lapsCompleted >= 1);
   });
+
+  it('wykrywanie botów-klientów (B-57): race z botem P1, quali i solo, summarizeRace bez zmiany wersji', async () => {
+    const { createRaceStats, summarizeRace, RACE_SUMMARY_VERSION } = await loadCore();
+    const { Ga } = await loadHax();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+
+    const sendGa = (race, room, tk, id, bits) => {
+      const ev = new Ga();
+      ev.P = id;
+      ev.input = bits;
+      race.onEvent(ev, tk, room);
+    };
+
+    // 1. Wyścig (3 kierowców): auto_fast (bot 2-bitowy, wygrywa P1 i najszybsze okrążenie) + h1, h2 (ludzie 1-bit)
+    const bot = { V: 1, w: 'auto_fast', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const h1 = { V: 2, w: 'human_one', Kd: 'de', ea: { $: 2 }, H: { a: { x: -75, y: -140 }, D: { x: 0, y: 0 } } };
+    const h2 = { V: 3, w: 'human_two', Kd: 'fr', ea: { $: 2 }, H: { a: { x: -110, y: -190 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [bot, h1, h2]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    let tk = 0;
+    for (let i = 0; i < 30; i++) {
+      tk++;
+      race.onTick(tk, room);
+    }
+    // 1500 ticków = 25 s (> 20 s minimum): bot kończy 2 okrążenia szybciej niż ludzie
+    const totalTicks = 1500;
+    const omBot = (2 * Math.PI * 2 + 0.35) / 1400;
+    const omH1 = (2 * Math.PI * 2 + 0.35) / 1460;
+    const omH2 = (2 * Math.PI * 2 + 0.35) / 1490;
+    const botSeq = [1, 1 + 4, 2 + 8, 2, 1 + 8, 4]; // co krok zmiana >= 2 bitów w ~40% przejść
+    const humanSeq = [1, 1 + 4, 4, 2 + 4, 2, 2 + 8, 8, 1 + 8]; // 1-bitowe przejścia (kod Graya)
+    for (let i = 1; i <= totalTicks; i++) {
+      tk++;
+      const pB = ovalPose(-Math.PI / 2 - 0.25 + omBot * Math.min(i, 1400), i <= 1400 ? omBot : 0);
+      const p1 = ovalPose(-Math.PI / 2 - 0.30 + omH1 * Math.min(i, 1460), i <= 1460 ? omH1 : 0);
+      const p2 = ovalPose(-Math.PI / 2 - 0.35 + omH2 * Math.min(i, 1490), i <= 1490 ? omH2 : 0);
+      bot.H.a.x = pB.x; bot.H.a.y = pB.y; bot.H.D.x = pB.vx; bot.H.D.y = pB.vy;
+      h1.H.a.x = p1.x; h1.H.a.y = p1.y; h1.H.D.x = p1.vx; h1.H.D.y = p1.vy;
+      h2.H.a.x = p2.x; h2.H.a.y = p2.y; h2.H.D.x = p2.vx; h2.H.D.y = p2.vy;
+      if (i % 10 === 0) sendGa(race, room, tk, 1, botSeq[(i / 10) % botSeq.length]);
+      if (i % 30 === 0) {
+        sendGa(race, room, tk, 2, humanSeq[(i / 30) % humanSeq.length]);
+        sendGa(race, room, tk, 3, humanSeq[(i / 30) % humanSeq.length]);
+      }
+      race.onTick(tk, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const sRace = race.result.sessions[0];
+    assert.equal(sRace.type, 'race');
+    assert.equal(sRace.standings[0].driverKey, 'auto_fast');
+    assert.equal(sRace.standings[0].suspectedBot, true);
+    assert.equal(sRace.standings[1].driverKey, 'human_one');
+    assert.equal(sRace.standings[1].suspectedBot, false);
+    assert.equal(sRace.standings[2].suspectedBot, false);
+
+    const sumRace = summarizeRace(race.result);
+    assert.equal(RACE_SUMMARY_VERSION, 1);
+    assert.equal(sumRace.v, 1);
+    assert.equal(sumRace.sessions[0].podium[0].nick, 'auto_fast', 'bot zostaje P1 na podium');
+    assert.equal(sumRace.sessions[0].fastest.nick, 'human_one', 'fastest pomija podejrzanego bota');
+
+    // 2. Quali z botem na P1: podium z botem, fastest należy do człowieka
+    const qBot = { V: 1, w: 'q_bot', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -50, y: -170 }, D: { x: 4, y: 0 } } };
+    const qHum = { V: 2, w: 'q_hum', Kd: 'de', ea: { $: 2 }, H: null };
+    const qRoom = makeFakeRoom(stadium, [qBot, qHum]);
+    const qRace = createRaceStats();
+    qRace.attach(qRoom);
+    qRoom.K = { Oa: 0, S: stadium };
+    for (let t = 1; t <= 1600; t++) {
+      const pB = ovalPose(-Math.PI / 2 - 0.2 + t * ((2 * Math.PI) / 560), (2 * Math.PI) / 560);
+      qBot.H.a.x = pB.x; qBot.H.a.y = pB.y; qBot.H.D.x = pB.vx; qBot.H.D.y = pB.vy;
+      if (t === 200) qHum.H = { a: { x: -50, y: -170 }, D: { x: 4, y: 0 } };
+      if (t >= 200) {
+        const pH = ovalPose(-Math.PI / 2 - 0.2 + (t - 200) * ((2 * Math.PI) / 620), (2 * Math.PI) / 620);
+        qHum.H.a.x = pH.x; qHum.H.a.y = pH.y; qHum.H.D.x = pH.vx; qHum.H.D.y = pH.vy;
+        if (t % 30 === 0) sendGa(qRace, qRoom, t, 2, humanSeq[(t / 30) % humanSeq.length]);
+      }
+      if (t % 12 === 0) sendGa(qRace, qRoom, t, 1, botSeq[(t / 12) % botSeq.length]);
+      qRace.onTick(t, qRoom);
+    }
+    qRoom.K = null;
+    qRace.detach();
+    const sumQuali = summarizeRace(qRace.result);
+    assert.equal(qRace.result.sessions[0].type, 'quali');
+    assert.equal(sumQuali.sessions[0].podium[0].nick, 'q_bot');
+    assert.equal(sumQuali.sessions[0].fastest.nick, 'q_hum');
+
+    // 3. Tryb solo: (a) multiBitShare >= 15%, (b) nadludzkie tempo 1-bitowe >= 1200/min (np. zmiana co 2 ticki = 1800/min)
+    for (const modeCase of ['multibit', 'superhuman']) {
+      const solo = { V: 1, w: 'solo_' + modeCase, Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -170 }, D: { x: 0, y: 0 } } };
+      const sRoom = makeFakeRoom(makeOvalStadium({ withFinishStripes: true, withGrid: false }), [solo]);
+      const sRace = createRaceStats();
+      sRace.attach(sRoom);
+      sRoom.K = { Oa: 0, S: sRoom.S };
+      const om = (2 * Math.PI) / 650;
+      for (let t = 1; t <= 1400; t++) {
+        const pose = ovalPose(-Math.PI / 2 - 0.2 + t * om, om);
+        solo.H.a.x = pose.x; solo.H.a.y = pose.y; solo.H.D.x = pose.vx; solo.H.D.y = pose.vy;
+        if (modeCase === 'multibit' && t % 15 === 0) {
+          sendGa(sRace, sRoom, t, 1, botSeq[(t / 15) % botSeq.length]);
+        }
+        if (modeCase === 'superhuman' && t % 2 === 0) {
+          sendGa(sRace, sRoom, t, 1, humanSeq[(t / 2) % humanSeq.length]);
+        }
+        sRace.onTick(t, sRoom);
+      }
+      sRoom.K = null;
+      sRace.detach();
+      const sSolo = sRace.result.sessions[0];
+      assert.equal(sSolo.type, 'solo');
+      assert.equal(sSolo.standings[0].suspectedBot, true, `solo ${modeCase} powinien wykryć bota`);
+      const sumSolo = summarizeRace(sRace.result);
+      assert.equal(sumSolo.sessions[0].podium.length, 1, 'w solo sam bot zostaje na podium');
+      assert.equal(sumSolo.sessions[0].fastest, null, 'gdy okrążenie mają tylko boty, fastest === null');
+    }
+  });
+
+  it('zabezpieczenia przed fałszywymi alarmami u ludzi: karting 300/min, spam strzału, lag dt=0, 5% multi-bit, < 20 s', async () => {
+    const { createRaceStats } = await loadCore();
+    const { Ga } = await loadHax();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
+    const sendGa = (race, room, tk, id, bits) => {
+      const ev = new Ga();
+      ev.P = id;
+      ev.input = bits;
+      race.onEvent(ev, tk, room);
+    };
+
+    const kart = { V: 1, w: 'kart_fast', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+    const kicker = { V: 2, w: 'kick_spam', Kd: 'de', ea: { $: 2 }, H: { a: { x: -75, y: -140 }, D: { x: 0, y: 0 } } };
+    const lagger = { V: 3, w: 'lag_dt0', Kd: 'fr', ea: { $: 2 }, H: { a: { x: -110, y: -190 }, D: { x: 0, y: 0 } } };
+    const occasional = { V: 4, w: 'occasional_2bit', Kd: 'es', ea: { $: 2 }, H: { a: { x: -125, y: -140 }, D: { x: 0, y: 0 } } };
+    const shortStay = { V: 5, w: 'short_20s', Kd: 'it', ea: { $: 2 }, H: { a: { x: -60, y: -190 }, D: { x: 0, y: 0 } } };
+
+    const drivers = [kart, kicker, lagger, occasional, shortStay];
+    const room = makeFakeRoom(stadium, drivers);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+
+    const gray = [1, 1 + 4, 4, 2 + 4, 2, 2 + 8, 8, 1 + 8];
+    const om = (2 * Math.PI * 2) / 1500;
+    for (let t = 1; t <= 1500; t++) {
+      drivers.forEach((d, idx) => {
+        if (idx === 4 && t > 900) { d.H = null; return; } // shortStay gra tylko 15 s (< 20 s)
+        const pose = ovalPose(-Math.PI / 2 - 0.25 + t * om - idx * 0.04, om);
+        d.H.a.x = pose.x; d.H.a.y = pose.y; d.H.D.x = pose.vx; d.H.D.y = pose.vy;
+      });
+      // kart_fast: zmiana 1-bitowa co 12 ticków = 300/min, 0% multi-bit
+      if (t % 12 === 0) sendGa(race, room, t, 1, gray[(t / 12) % gray.length]);
+      // kick_spam: ~120/min kierunków + 450/min zmian bitu 16 (strzał/hamulec)
+      if (t % 8 === 0) {
+        const dir = gray[Math.floor(t / 30) % gray.length];
+        const kickBit = (t / 8) % 2 === 0 ? 16 : 0;
+        sendGa(race, room, t, 2, dir | kickBit);
+      }
+      // lag_dt0: paczki po 3 zdarzenia 1-bitowe w tym samym ticku (dt === 0) co 45 ticków
+      if (t % 45 === 0) {
+        const base = Math.floor(t / 45) * 3;
+        sendGa(race, room, t, 3, gray[base % gray.length]);
+        sendGa(race, room, t, 3, gray[(base + 1) % gray.length]);
+        sendGa(race, room, t, 3, gray[(base + 2) % gray.length]);
+      }
+      // occasional_2bit: ~120/min, 1 na 20 przejść (~5% < 15%) ma przeskok 2-bitowy (1 -> 2)
+      if (t % 30 === 0) {
+        const step = t / 30;
+        const val = step % 20 === 0 ? 2 : (step % 20 === 19 ? 1 : gray[step % gray.length]);
+        sendGa(race, room, t, 4, val);
+      }
+      // short_20s: przez 15 s (< 20 s) wysyła nawet 50% multi-bit -> mimo to false
+      if (t <= 900 && t % 15 === 0) {
+        sendGa(race, room, t, 5, t % 30 === 0 ? 1 + 4 : 2 + 8);
+      }
+      race.onTick(t, room);
+    }
+    room.K = null;
+    race.detach();
+
+    const s = race.result.sessions[0];
+    assert.equal(s.standings.length, 5);
+    for (const st of s.standings) {
+      assert.equal(st.suspectedBot, false, `${st.driverKey} nie powinien być oznaczony jako suspectedBot`);
+    }
+  });
 });
 
 const raceReplay = process.env.HBRA_RACE_REPLAY;

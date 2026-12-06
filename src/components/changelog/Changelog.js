@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.5.3',
+    date: '06.12.2026',
+    changes: [
+      'Race Stats now flag suspected bot drivers ("Suspected bot") and exclude them from the fastest lap'
+    ]
+  },
+  {
     version: '3.5.2',
     date: '06.12.2026',
     changes: [
