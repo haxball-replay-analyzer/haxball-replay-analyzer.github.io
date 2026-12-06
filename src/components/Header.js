@@ -1,14 +1,23 @@
 import { useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { setRatingsInfoOpen } from "../slices/mainModeSlice";
+import RatingsInfo from "./RatingsInfo";
 
 function Header() {
 
   const version = useSelector((state) => state.mainMode.version);
+  const ratingsInfoOpen = useSelector((state) => state.mainMode.ratingsInfoOpen);
+  const dispatch = useDispatch();
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   function openPrivacy(ev) {
     ev.preventDefault();
     setPrivacyOpen(true);
+  }
+
+  function openRatingsInfo(ev) {
+    ev.preventDefault();
+    dispatch(setRatingsInfoOpen(true));
   }
 
   return (
@@ -23,8 +32,10 @@ function Header() {
         <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues" target="_blank" rel='noreferrer'>Report Bugs</a>
         <a href="https://kpias760.github.io/haxball-replay-analyzer.github.io/" target="_blank" rel='noreferrer'>Old version</a>
         <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme" target="_blank" rel='noreferrer'>Help</a>
+        <a href="#ratings" onClick={openRatingsInfo}>Ratings</a>
         <a href="#privacy" onClick={openPrivacy}>Privacy</a>
       </div >
+      {ratingsInfoOpen && <RatingsInfo onClose={() => dispatch(setRatingsInfoOpen(false))} />}
       {privacyOpen && <PrivacyInfo onClose={() => setPrivacyOpen(false)} />}
     </>
   );

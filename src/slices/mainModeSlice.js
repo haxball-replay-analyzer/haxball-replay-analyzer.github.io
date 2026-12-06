@@ -5,7 +5,8 @@ export const mainModeSlice = createSlice({
   initialState: {
     value: 'home',
     version: '2.0.0',
-    userUploaded: false
+    userUploaded: false,
+    ratingsInfoOpen: false
   },
   reducers: {
     setMainMode: (state, action) => {
@@ -16,11 +17,14 @@ export const mainModeSlice = createSlice({
     },
     setUserUploaded: (state, action) => {
       state.userUploaded = action.payload
+    },
+    setRatingsInfoOpen: (state, action) => {
+      state.ratingsInfoOpen = Boolean(action.payload)
     }
   },
 })
 
 // Action creators are generated for each case reducer function
-export const { setMainMode, setVersion, setUserUploaded } = mainModeSlice.actions
+export const { setMainMode, setVersion, setUserUploaded, setRatingsInfoOpen } = mainModeSlice.actions
 
 export default mainModeSlice.reducer

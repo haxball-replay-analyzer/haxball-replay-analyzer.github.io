@@ -4,7 +4,7 @@ import { handleFile, replayFromSite, configureReplayer } from "../game2.js";
 import LoadingScreen from "./LoadingScreen";
 import { useSelector, useDispatch } from "react-redux";
 import { setMainMode, setUserUploaded } from "../slices/mainModeSlice";
-import { setDivStyle, setStats, setRaceStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves } from "../slices/gameStatsSlice";
+import { setDivStyle, setStats, setRaceStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, setRatings, clearRatings } from "../slices/gameStatsSlice";
 import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreRe
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, summarizeRace } from "@hbra/replay-core";
+import { resolveApiBaseUrl, hasSupportedRatingMatch, pollReplayRatings } from "../ratings/client";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let search4Replays = function () { }; // podmieniana w Home() przy każdym renderze
@@ -50,6 +51,7 @@ function configuredSocketUrl() {
 }
 
 const SOCKET_URL = configuredSocketUrl();
+const API_URL = resolveApiBaseUrl(import.meta.env);
 const RECONNECT_ATTEMPTS = 5;
 
 // Parametr powtórki w adresie strony (TD-013, TD-055): `?replayId=<UUID>` to powtórka z serwera HBRA
@@ -104,6 +106,11 @@ function Home() {
   const pendingServerReplayRef = useRef(null);
   // Id ostatnio żądanej powtórki z serwera HBRA (do odczytu daty z listy w Reduxie).
   const activeServerReplayIdRef = useRef(null);
+  const activeThehaxUuidRef = useRef(null);
+  const activeUploadedPublicIdRef = useRef(null);
+  const lastValidMatchesRef = useRef([]);
+  const ratingsAbortRef = useRef(null);
+  const lastRatingsRequestRef = useRef(null);
   const STATIC_OPTIONS = {
     onOpen: () => {
       // console.log('Connected with WebSocket')
@@ -144,17 +151,63 @@ function Home() {
   const replays = useSelector(state => state.replays.replays);
   const replaysQty = replays.replays?.length;
 
+  function cancelRatingsFetch({ resetState = true } = {}) {
+    if (ratingsAbortRef.current) {
+      ratingsAbortRef.current.abort();
+      ratingsAbortRef.current = null;
+    }
+    if (resetState) {
+      lastRatingsRequestRef.current = null;
+      dispatch(clearRatings());
+    }
+  }
+
+  function startRatingsFetch(target, matches, { initialDelayMs = 0, retryTransientOnInitial = false } = {}) {
+    if (!API_URL || !target || !hasSupportedRatingMatch(matches)) {
+      cancelRatingsFetch();
+      return;
+    }
+    if (ratingsAbortRef.current) {
+      ratingsAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    ratingsAbortRef.current = controller;
+    lastRatingsRequestRef.current = { target, matches };
+    dispatch(setRatings({ status: 'loading' }));
+
+    pollReplayRatings({
+      apiBaseUrl: API_URL,
+      replayTarget: target,
+      signal: controller.signal,
+      initialDelayMs,
+      retryTransientOnInitial,
+      onUpdate: (update) => {
+        if (!controller.signal.aborted) {
+          dispatch(setRatings(update));
+        }
+      }
+    });
+  }
+
   function receiveMessage(m) {
     const x = JSON.parse(m.data);
     // console.log(x);
     if (x.header === 'insertedReplayId') {
       // Link tylko z `publicId` (TD-055); `id` (wewnętrzny numer) zostaje w setStats i zmianach autora.
       window.history.pushState(null, null, replayLink(x.publicId, x.id));
+      const targetId = x.publicId || x.id;
+      activeUploadedPublicIdRef.current = targetId;
       setReplayId(x.id);
       waitingForSocket = false;
       replayIdToSend = x.id;
       if (!waitingForStats) {
         sendMessage(JSON.stringify(queryMessage));
+        if (lastValidMatchesRef.current.length > 0) {
+          startRatingsFetch(String(targetId), lastValidMatchesRef.current, {
+            initialDelayMs: 1200,
+            retryTransientOnInitial: true
+          });
+        }
       }
     } else if (x.header === 'replayPart') {
       replayParts.push(x.rec.data);
@@ -204,11 +257,18 @@ function Home() {
       window.history.pushState(null, null, replayLink(x.publicId, x.replayId));
       // Serwer usunął świeżą kopię; oryginał należy do innego połączenia, więc zmian autora nie zapisze.
       setReplayId(null);
+      const targetId = x.publicId || x.replayId;
+      activeUploadedPublicIdRef.current = targetId;
+      if (lastValidMatchesRef.current.length > 0 && targetId) {
+        startRatingsFetch(String(targetId), lastValidMatchesRef.current);
+      }
       openModal('This recording has already been uploaded. Redirected to this replay.', 'darkgoldenrod', 5)
     } else if (x.header === 'uploadRejected') {
       // Serwer nie zapisał pliku: statystyki nie idą (waitingForSocket zostaje true), adres bez zmian.
       replayIdToSend = null;
+      activeUploadedPublicIdRef.current = null;
       setReplayId(null);
+      cancelRatingsFetch();
       openModal(UPLOAD_REJECTED_MESSAGES[x.reason] || 'The replay was not uploaded to the server.', 'darkgoldenrod', 6)
     } else if (x.header === 'top10 stats') {
       for (let i = 0; i < x.replays.replays.length; i++) {
@@ -301,11 +361,16 @@ function Home() {
 
   function requestServerReplay(id) {
     activeServerReplayIdRef.current = id;
+    activeThehaxUuidRef.current = null;
+    activeUploadedPublicIdRef.current = null;
     sendMessage(JSON.stringify({ header: 'select', id: id }))
     showDownloadingScreen();
   }
 
   function loadFromTheHax(uuid) {
+    activeServerReplayIdRef.current = null;
+    activeThehaxUuidRef.current = String(uuid).toLowerCase();
+    activeUploadedPublicIdRef.current = null;
     showDownloadingScreen();
     let httpMeta = null;
 
@@ -416,6 +481,7 @@ function Home() {
 
   function setGameStatsExp(stats, race) {
     const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
+    lastValidMatchesRef.current = validStats;
     dispatch(setStats(validStats));
     // Nazwy drużyn: powtórka z serwera HBRA ma swoje (komunikat `replaySent`), plik z dysku i z thehax.pl nie.
     if (replaySource !== 'server') {
@@ -458,7 +524,17 @@ function Home() {
       waitingForStats = false;
       if (!waitingForSocket) {
         sendMessage(JSON.stringify(queryMessage))
+        if (activeUploadedPublicIdRef.current) {
+          startRatingsFetch(String(activeUploadedPublicIdRef.current), validStats, {
+            initialDelayMs: 1200,
+            retryTransientOnInitial: true
+          });
+        }
       }
+    } else if (replaySource === 'server' && activeServerReplayIdRef.current !== null) {
+      startRatingsFetch(String(activeServerReplayIdRef.current), validStats);
+    } else if (replaySource === 'thehax' && activeThehaxUuidRef.current) {
+      startRatingsFetch('thehax:' + activeThehaxUuidRef.current, validStats);
     }
   }
 
@@ -475,6 +551,8 @@ function Home() {
   }
 
   function dispatchClearStatsExp() {
+    lastValidMatchesRef.current = [];
+    cancelRatingsFetch();
     dispatch(clearStats());
   }
 
@@ -537,7 +615,8 @@ function Home() {
     onClearStats: dispatchClearStatsExp,
     onUpload: uploadReplay,
     onMessage: (message, color, seconds) => openModal(message, color, seconds),
-    onProgress: setAnalysisProgress
+    onProgress: setAnalysisProgress,
+    onLeave: () => cancelRatingsFetch()
   });
   checkParamsExp = function () {
     checkParams();
@@ -559,6 +638,11 @@ function Home() {
     }
 
     replaySource = 'file';
+    activeServerReplayIdRef.current = null;
+    activeThehaxUuidRef.current = null;
+    activeUploadedPublicIdRef.current = null;
+    lastValidMatchesRef.current = [];
+    cancelRatingsFetch();
     dispatch(setUserUploaded(true));
     dispatch(setConnectHalves(false))
     dispatch(setConnectedHalves(false))
@@ -587,6 +671,7 @@ function Home() {
   // Tylko raz, przy wejściu na stronę.
   useEffect(() => {
     checkParams();
+    return () => cancelRatingsFetch({ resetState: false });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -612,7 +697,15 @@ function Home() {
       </div>
       <Downloading />
       <LoadingScreen progress={analysisProgress} />
-      {mainMode === 'stats' && <GameStats replayId={replayId} />}
+      {mainMode === 'stats' && (
+        <GameStats
+          replayId={replayId}
+          onRetryRatings={() => {
+            const req = lastRatingsRequestRef.current;
+            if (req) startRatingsFetch(req.target, req.matches);
+          }}
+        />
+      )}
       {mainMode === 'replays' && <ReplaysList />}
     </>
   );

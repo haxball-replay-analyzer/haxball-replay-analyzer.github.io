@@ -1,5 +1,14 @@
 import { createSlice } from '@reduxjs/toolkit'
 
+const INITIAL_RATINGS = {
+  status: 'idle',
+  profileKey: null,
+  ratingVersion: null,
+  position: null,
+  matches: null,
+  error: null
+};
+
 export const gameStatsSlice = createSlice({
   name: 'gameStats',
   initialState: {
@@ -19,7 +28,9 @@ export const gameStatsSlice = createSlice({
     race: null,
     statsMode: 'auto',
     selectedRaceSession: 0,
-    selectedRaceDriver: null
+    selectedRaceDriver: null,
+    ratings: { ...INITIAL_RATINGS },
+    selectedRatingPlayer: null
   },
   reducers: {
     setDivStyle: (state, action) => {
@@ -35,15 +46,19 @@ export const gameStatsSlice = createSlice({
       state.selectedPlayer = -1;
       state.selectedStat = -1;
       state.selectedHeatmap = 'Heatmap';
+      state.selectedRatingPlayer = null;
     },
     showNextMatch: (state) => {
-      state.selectedMatch++
+      state.selectedMatch++;
+      state.selectedRatingPlayer = null;
     },
     showPreviousMatch: (state) => {
       state.selectedMatch--;
+      state.selectedRatingPlayer = null;
     },
     selectMatch: (state, action) => {
-      state.selectedMatch = Number(action.payload)
+      state.selectedMatch = Number(action.payload);
+      state.selectedRatingPlayer = null;
     },
     selectStat: (state, action) => {
       state.selectedStat = action.payload
@@ -80,7 +95,9 @@ export const gameStatsSlice = createSlice({
         race: null,
         statsMode: 'auto',
         selectedRaceSession: 0,
-        selectedRaceDriver: null
+        selectedRaceDriver: null,
+        ratings: { ...INITIAL_RATINGS },
+        selectedRatingPlayer: null
       })
     },
     setRaceStats: (state, action) => {
@@ -121,11 +138,21 @@ export const gameStatsSlice = createSlice({
     },
     setConnectedHalves: (state, action) => {
       state.connectedHalves = action.payload;
+    },
+    setRatings: (state, action) => {
+      state.ratings = { ...INITIAL_RATINGS, ...action.payload };
+    },
+    clearRatings: (state) => {
+      state.ratings = { ...INITIAL_RATINGS };
+      state.selectedRatingPlayer = null;
+    },
+    selectRatingPlayer: (state, action) => {
+      state.selectedRatingPlayer = action.payload;
     }
   },
 })
 
 // Action creators are generated for each case reducer function
-export const { testFunction, setDivStyle, setStats, showNextMatch, showPreviousMatch, selectMatch, selectStat, selectPlayer, selectHeatmap, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, splitHalves, setConnectedHalves, setRaceStats, setStatsMode, selectRaceSession, showNextRaceSession, showPreviousRaceSession, selectRaceDriver } = gameStatsSlice.actions
+export const { testFunction, setDivStyle, setStats, showNextMatch, showPreviousMatch, selectMatch, selectStat, selectPlayer, selectHeatmap, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, splitHalves, setConnectedHalves, setRaceStats, setStatsMode, selectRaceSession, showNextRaceSession, showPreviousRaceSession, selectRaceDriver, setRatings, clearRatings, selectRatingPlayer } = gameStatsSlice.actions
 
 export default gameStatsSlice.reducer

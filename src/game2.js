@@ -39,7 +39,8 @@ var replayerHooks = {
   onShowStats: function (element, info) { }, // info.played: czy od otwarcia odtwarzacza ktoś kliknął „play” (B-43)
   onPlayerOpened: function () { }, // odtwarzacz z nową powtórką jest na ekranie (B-43)
   onUpload: function (bytes, name, lastModified) { },
-  onMessage: function (message, color, seconds) { }
+  onMessage: function (message, color, seconds) { },
+  onLeave: function () { }
 };
 
 export function configureReplayer(hooks) {
@@ -218,6 +219,7 @@ function leaveReplayer() {
   removePopups();
   // bez paska do startu następnej analizy (inaczej ekran wjeżdża z „100%” poprzedniej, TD-041)
   replayerHooks.onProgress(null);
+  replayerHooks.onLeave();
   cancelAnalysis();
   lastAnalysis = null;
   players = [];

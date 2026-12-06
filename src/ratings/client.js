@@ -1,0 +1,277 @@
+export const PRODUCTION_API_URL = 'https://api.haxball-replay-analyzer.com';
+export const BIG_3V3_PHYSICS_SHA256 = '18390683bb001741ba1742b976fc8258a3d56f20979034a23f0e60e5ca254c33';
+
+export const SUPPORTED_RATING_PROFILES = Object.freeze({
+  '3v3_big': Object.freeze({
+    profileKey: '3v3_big',
+    label: '3v3 Big',
+    physicsSha256: BIG_3V3_PHYSICS_SHA256
+  })
+});
+
+const PROFILE_BY_PHYSICS = new Map(
+  Object.values(SUPPORTED_RATING_PROFILES).map((p) => [p.physicsSha256, p])
+);
+
+export const RATING_COMPONENTS = Object.freeze([
+  Object.freeze({ key: 'attack', label: 'Attack' }),
+  Object.freeze({ key: 'defense', label: 'Defense' }),
+  Object.freeze({ key: 'duels5050', label: '50/50 Duels' }),
+  Object.freeze({ key: 'offBall', label: 'Off-ball' }),
+  Object.freeze({ key: 'errors', label: 'Errors' })
+]);
+
+export const INELIGIBLE_REASON_LABELS = Object.freeze({
+  wrong_profile: 'Ratings are not available for this map or mode.',
+  too_short: 'Not rated — match was too short.',
+  afk: 'Not rated — an inactive player was detected.',
+  roster_churn: 'Not rated — too many roster changes during play.',
+  long_pause: 'Not rated — match had a long pause.',
+  troll_own_goals: 'Not rated — match had repeated own goals.',
+  low_activity: 'Not rated — very low ball activity.',
+  no_playing_ticks: 'Not rated — no active play ticks.'
+});
+
+export function resolveApiBaseUrl(env = import.meta.env) {
+  const fromEnv = typeof env?.VITE_HBRA_API_URL === 'string' ? env.VITE_HBRA_API_URL.trim() : '';
+  const url = fromEnv !== '' ? fromEnv : env?.PROD ? PRODUCTION_API_URL : 'off';
+  if (!url || url === 'off') return null;
+  return url.replace(/\/+$/, '');
+}
+
+export function getMatchRatingProfile(match) {
+  const sha = match?.stadiumSummary?.physicsSha256;
+  if (typeof sha !== 'string' || !sha) return null;
+  return PROFILE_BY_PHYSICS.get(sha) || null;
+}
+
+export function isSupportedRatingMatch(match) {
+  return getMatchRatingProfile(match) !== null;
+}
+
+export function hasSupportedRatingMatch(matches) {
+  return Array.isArray(matches) && matches.some((m) => isSupportedRatingMatch(m));
+}
+
+export function buildRatingsUrl(apiBaseUrl, replayTarget) {
+  const base = String(apiBaseUrl || '').replace(/\/+$/, '');
+  return `${base}/v1/replays/${encodeURIComponent(String(replayTarget))}/ratings`;
+}
+
+function defaultSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      reject(err);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isAbortError(err) {
+  return Boolean(err && (err.name === 'AbortError' || err.code === 'ABORT_ERR'));
+}
+
+export async function pollReplayRatings({
+  apiBaseUrl,
+  replayTarget,
+  signal,
+  onUpdate,
+  fetchImpl = globalThis.fetch,
+  sleepImpl = defaultSleep,
+  nowImpl = Date.now,
+  maxDurationMs = 30000,
+  initialDelayMs = 0,
+  retryTransientOnInitial = false
+}) {
+  if (!apiBaseUrl || !replayTarget) return null;
+  if (typeof fetchImpl !== 'function') return null;
+
+  const emit = (state) => {
+    if (signal?.aborted) return state;
+    if (typeof onUpdate === 'function') onUpdate(state);
+    return state;
+  };
+
+  const url = buildRatingsUrl(apiBaseUrl, replayTarget);
+  const startedAt = nowImpl();
+  let transientRetries = 0;
+
+  try {
+    if (initialDelayMs > 0) {
+      await sleepImpl(initialDelayMs, signal);
+    }
+
+    while (!signal?.aborted) {
+      const response = await fetchImpl(url, {
+        signal,
+        headers: { Accept: 'application/json' }
+      });
+
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+
+      if (signal?.aborted) return null;
+
+      if (response.status === 200 && body?.status === 'ready') {
+        return emit({
+          status: 'ready',
+          profileKey: body.profileKey || '3v3_big',
+          ratingVersion: body.ratingVersion ?? 1,
+          position: null,
+          matches: Array.isArray(body.matches) ? body.matches : [],
+          error: null
+        });
+      }
+
+      if (response.status === 202 && (body?.status === 'queued' || body?.status === 'processing')) {
+        const state = emit({
+          status: body.status,
+          profileKey: body.profileKey || '3v3_big',
+          ratingVersion: body.ratingVersion ?? 1,
+          position: Number.isFinite(body.position) ? body.position : null,
+          matches: null,
+          error: null
+        });
+
+        const rawDelay = Number(body.retryAfterMs);
+        const delay = Math.max(1500, Math.min(2000, Number.isFinite(rawDelay) ? rawDelay : 1500));
+        if (nowImpl() - startedAt + delay > maxDurationMs) {
+          return emit({
+            ...state,
+            status: 'timeout'
+          });
+        }
+
+        await sleepImpl(delay, signal);
+        continue;
+      }
+
+      if (retryTransientOnInitial && (response.status === 404 || response.status >= 500) && transientRetries < 2) {
+        transientRetries++;
+        if (nowImpl() - startedAt + 1500 <= maxDurationMs) {
+          await sleepImpl(1500, signal);
+          continue;
+        }
+      }
+
+      const errCode = body?.error?.code || body?.error?.message || `HTTP ${response.status}`;
+      return emit({
+        status: 'error',
+        profileKey: null,
+        ratingVersion: null,
+        position: null,
+        matches: null,
+        error: String(errCode)
+      });
+    }
+  } catch (err) {
+    if (isAbortError(err) || signal?.aborted) return null;
+    return emit({
+      status: 'error',
+      profileKey: null,
+      ratingVersion: null,
+      position: null,
+      matches: null,
+      error: err?.message ? String(err.message) : 'Network error'
+    });
+  }
+
+  return null;
+}
+
+export function findMatchRating(ratings, matchIndex) {
+  const list = ratings?.matches;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  return list.find((m) => m.matchIndex === matchIndex) || list[matchIndex] || null;
+}
+
+function clipNick30(nick) {
+  if (typeof nick !== 'string') return '';
+  return nick.slice(0, 30);
+}
+
+export function matchPlayerRatings(matchPlayers, redTeam, blueTeam, ratedPlayers) {
+  const result = new Map();
+  if (!Array.isArray(matchPlayers) || !Array.isArray(ratedPlayers) || ratedPlayers.length === 0) {
+    return result;
+  }
+
+  const redSet = new Set(Array.isArray(redTeam) ? redTeam : []);
+  const blueSet = new Set(Array.isArray(blueTeam) ? blueTeam : []);
+  const used = new Set();
+
+  for (const player of matchPlayers) {
+    if (!player || typeof player.nick !== 'string') continue;
+    const team = redSet.has(player.nick) ? 'red' : blueSet.has(player.nick) ? 'blue' : null;
+    if (!team) continue;
+
+    const targetNick = clipNick30(player.nick);
+    let idx = ratedPlayers.findIndex(
+      (rp, i) => !used.has(i) && rp.team === team && clipNick30(rp.nick) === targetNick
+    );
+    if (idx === -1) {
+      idx = ratedPlayers.findIndex(
+        (rp, i) => !used.has(i) && clipNick30(rp.nick) === targetNick
+      );
+    }
+    if (idx !== -1) {
+      used.add(idx);
+      result.set(player.nick, ratedPlayers[idx]);
+    }
+  }
+
+  return result;
+}
+
+export function ineligibleReasonLabel(reason) {
+  if (!reason) return 'Not rated for this match.';
+  return INELIGIBLE_REASON_LABELS[reason] || 'Not rated for this match.';
+}
+
+export function ratingTier(score) {
+  const n = Number(score);
+  if (!Number.isFinite(n)) return 'average';
+  if (n >= 8.0) return 'elite';
+  if (n >= 7.0) return 'good';
+  if (n >= 5.5) return 'average';
+  if (n >= 4.0) return 'below';
+  return 'low';
+}
+
+export function formatRoleWeights(roleWeights) {
+  if (!roleWeights || typeof roleWeights !== 'object') return [];
+  return Object.entries(roleWeights)
+    .map(([role, weight]) => ({ role, pct: Math.round(Number(weight) * 100) }))
+    .filter((entry) => Number.isFinite(entry.pct) && entry.pct >= 1)
+    .sort((a, b) => b.pct - a.pct);
+}
+
+export function componentBarGeometry(zValue) {
+  const raw = Number(zValue);
+  if (!Number.isFinite(raw)) {
+    return { side: 'neutral', widthPct: 0, formatted: '0.00' };
+  }
+  const rounded = Math.abs(raw) < 0.005 ? 0 : raw;
+  const clamped = Math.max(-3, Math.min(3, rounded));
+  const widthPct = Math.round((Math.abs(clamped) / 3) * 1000) / 10;
+  const side = rounded > 0 ? 'positive' : rounded < 0 ? 'negative' : 'neutral';
+  const formatted = (rounded > 0 ? '+' : '') + rounded.toFixed(2);
+  return { side, widthPct, formatted };
+}

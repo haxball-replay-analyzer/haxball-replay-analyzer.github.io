@@ -1,5 +1,5 @@
 import { useSelector, useDispatch } from "react-redux";
-import { setMainMode } from "../../slices/mainModeSlice";
+import { setMainMode, setRatingsInfoOpen } from "../../slices/mainModeSlice";
 import { Component, useEffect } from "react";
 import PlayerStats from "./PlayerStats";
 import ThirdStats from "./ThirdStats";
@@ -10,6 +10,7 @@ import HeatMap, { HeatMapDownload } from "./HeatMap";
 import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
+import { findMatchRating, ineligibleReasonLabel, isSupportedRatingMatch } from "../../ratings/client";
 
 // Granica błędów (TD-045): wyjątek w widoku statystyk albo w heatmapie nie zdejmuje całej aplikacji.
 class StatsErrorBoundary extends Component {
@@ -48,8 +49,14 @@ function GameStats(props) {
   const race = useSelector(state => state.gameStats.race)
   const statsMode = useSelector(state => state.gameStats.statsMode)
   const selectedRaceSession = useSelector(state => state.gameStats.selectedRaceSession)
+  const ratings = useSelector(state => state.gameStats.ratings)
   const replayId = props.replayId
+  const onRetryRatings = props.onRetryRatings
   const dispatch = useDispatch();
+
+  const currentMatch = match[mtc];
+  const isSupportedMatch = !connectedHalves && isSupportedRatingMatch(currentMatch);
+  const matchRating = isSupportedMatch && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
 
   const isRaceDetected = race?.detection?.mode === 'racing';
   const isRacingMode = isRaceDetected && statsMode !== 'football';
@@ -435,6 +442,49 @@ function GameStats(props) {
             </tr>
           </tbody>
           </table>
+          {isSupportedMatch && (ratings?.status === 'loading' || ratings?.status === 'queued' || ratings?.status === 'processing') && (
+            <div className="rating-status-banner rating-status-banner--pending" role="status">
+              <span className="rating-status-text">
+                <span className="rating-spinner" aria-hidden="true" />
+                Calculating match ratings…
+                {ratings.status === 'queued' && ratings.position > 1 ? ` (queue #${ratings.position})` : ''}
+              </span>
+              <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
+                How ratings work
+              </button>
+            </div>
+          )}
+          {isSupportedMatch && ratings?.status === 'timeout' && (
+            <div className="rating-status-banner rating-status-banner--muted">
+              <span className="rating-status-text">Ratings are still calculating.</span>
+              <span className="rating-status-actions">
+                {typeof onRetryRatings === 'function' && (
+                  <button type="button" className="rating-retry-btn" onClick={onRetryRatings}>Retry</button>
+                )}
+                <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
+                  How ratings work
+                </button>
+              </span>
+            </div>
+          )}
+          {isSupportedMatch && ratings?.status === 'ready' && matchRating?.status === 'ineligible' && (
+            <div className="rating-status-banner rating-status-banner--muted">
+              <span className="rating-status-text">{ineligibleReasonLabel(matchRating.ineligibleReason)}</span>
+              <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
+                How ratings work
+              </button>
+            </div>
+          )}
+          {isSupportedMatch && ratings?.status === 'ready' && matchRating?.status === 'rated' && (
+            <div className="rating-status-banner rating-status-banner--ready">
+              <span className="rating-status-text">
+                3v3 Big ratings (v{ratings.ratingVersion || 1}) · Click a player&apos;s rating for breakdown
+              </span>
+              <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
+                How ratings work
+              </button>
+            </div>
+          )}
           <table id='div.tabela2' style={{ width: '100%' }}>
             <PlayerStats />
           </table>

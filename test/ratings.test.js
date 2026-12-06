@@ -1,0 +1,253 @@
+'use strict';
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let clientMod;
+let coreMod;
+const loadClient = async () => (clientMod ??= await import('../src/ratings/client.js'));
+const loadCore = async () => (coreMod ??= await import('@hbra/replay-core'));
+
+const FIXTURES = path.join(__dirname, 'fixtures');
+
+describe('ratings client: config and profile detection', () => {
+  it('resolveApiBaseUrl handles env overrides, PROD default, and dev off', async () => {
+    const { PRODUCTION_API_URL, resolveApiBaseUrl } = await loadClient();
+    assert.equal(resolveApiBaseUrl({ PROD: false }), null);
+    assert.equal(resolveApiBaseUrl({ PROD: true }), PRODUCTION_API_URL);
+    assert.equal(resolveApiBaseUrl({ PROD: true, VITE_HBRA_API_URL: 'off' }), null);
+    assert.equal(resolveApiBaseUrl({ PROD: false, VITE_HBRA_API_URL: 'http://127.0.0.1:8081///' }), 'http://127.0.0.1:8081');
+  });
+
+  it('detects 3v3_big support from fixture stadiumSummary.physicsSha256', async () => {
+    const { isSupportedRatingMatch, hasSupportedRatingMatch } = await loadClient();
+    const { analyzeReplay } = await loadCore();
+
+    const bigReplay = analyzeReplay(new Uint8Array(fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2'))));
+    assert.equal(isSupportedRatingMatch(bigReplay.matches[0]), true);
+    assert.equal(hasSupportedRatingMatch(bigReplay.matches), true);
+
+    const otherReplay = analyzeReplay(new Uint8Array(fs.readFileSync(path.join(FIXTURES, '2020-05-07.hbr2'))));
+    assert.equal(isSupportedRatingMatch(otherReplay.matches[0]), false);
+    assert.equal(hasSupportedRatingMatch(otherReplay.matches), false);
+    assert.equal(hasSupportedRatingMatch([]), false);
+  });
+});
+
+describe('ratings client: polling and queue handling', () => {
+  it('returns immediate ready ratings on 200', async () => {
+    const { pollReplayRatings } = await loadClient();
+    const updates = [];
+    const res = await pollReplayRatings({
+      apiBaseUrl: 'https://api.example.com',
+      replayTarget: 'thehax:11111111-1111-4111-8111-111111111111',
+      onUpdate: (u) => updates.push(u),
+      fetchImpl: async (url) => {
+        assert.equal(
+          url,
+          'https://api.example.com/v1/replays/thehax%3A11111111-1111-4111-8111-111111111111/ratings'
+        );
+        return {
+          status: 200,
+          async json() {
+            return {
+              status: 'ready',
+              profileKey: '3v3_big',
+              ratingVersion: 1,
+              matches: [{ matchIndex: 0, status: 'rated', players: [] }]
+            };
+          }
+        };
+      }
+    });
+
+    assert.equal(res.status, 'ready');
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].matches.length, 1);
+  });
+
+  it('polls queued -> processing -> ready and clamps retryAfterMs to 1500..2000', async () => {
+    const { pollReplayRatings } = await loadClient();
+    const updates = [];
+    const delays = [];
+    const responses = [
+      { status: 202, body: { status: 'queued', position: 3, retryAfterMs: 500 } },
+      { status: 202, body: { status: 'processing', position: 0, retryAfterMs: 5000 } },
+      { status: 200, body: { status: 'ready', profileKey: '3v3_big', ratingVersion: 1, matches: [] } }
+    ];
+    let now = 0;
+
+    const res = await pollReplayRatings({
+      apiBaseUrl: 'http://127.0.0.1:8081',
+      replayTarget: '42',
+      onUpdate: (u) => updates.push(u),
+      nowImpl: () => now,
+      sleepImpl: async (ms) => {
+        delays.push(ms);
+        now += ms;
+      },
+      fetchImpl: async () => {
+        const next = responses.shift();
+        return {
+          status: next.status,
+          async json() {
+            return next.body;
+          }
+        };
+      }
+    });
+
+    assert.equal(res.status, 'ready');
+    assert.deepEqual(delays, [1500, 2000]);
+    assert.deepEqual(updates.map((u) => u.status), ['queued', 'processing', 'ready']);
+    assert.equal(updates[0].position, 3);
+  });
+
+  it('stops with timeout when queue exceeds maxDurationMs', async () => {
+    const { pollReplayRatings } = await loadClient();
+    const updates = [];
+    let now = 0;
+
+    const res = await pollReplayRatings({
+      apiBaseUrl: 'http://127.0.0.1:8081',
+      replayTarget: '42',
+      maxDurationMs: 3000,
+      onUpdate: (u) => updates.push(u),
+      nowImpl: () => now,
+      sleepImpl: async (ms) => {
+        now += ms;
+      },
+      fetchImpl: async () => ({
+        status: 202,
+        async json() {
+          return { status: 'queued', position: 1, retryAfterMs: 1500 };
+        }
+      })
+    });
+
+    assert.equal(res.status, 'timeout');
+    assert.equal(updates.at(-1).status, 'timeout');
+  });
+
+  it('aborts cleanly without emitting updates after signal abort', async () => {
+    const { pollReplayRatings } = await loadClient();
+    const controller = new AbortController();
+    const updates = [];
+
+    const res = await pollReplayRatings({
+      apiBaseUrl: 'http://127.0.0.1:8081',
+      replayTarget: '42',
+      signal: controller.signal,
+      onUpdate: (u) => updates.push(u),
+      sleepImpl: async () => {
+        controller.abort();
+      },
+      fetchImpl: async () => ({
+        status: 202,
+        async json() {
+          return { status: 'queued', position: 1, retryAfterMs: 1500 };
+        }
+      })
+    });
+
+    assert.equal(res, null);
+    assert.deepEqual(updates.map((u) => u.status), ['queued']);
+  });
+
+  it('retries initial transient 404 when retryTransientOnInitial is set and surfaces persistent errors', async () => {
+    const { pollReplayRatings } = await loadClient();
+    let calls = 0;
+    const resOk = await pollReplayRatings({
+      apiBaseUrl: 'http://127.0.0.1:8081',
+      replayTarget: 'abc',
+      retryTransientOnInitial: true,
+      sleepImpl: async () => {},
+      fetchImpl: async () => {
+        calls++;
+        if (calls === 1) {
+          return { status: 404, async json() { return { error: { code: 'replay_not_found' } }; } };
+        }
+        return { status: 200, async json() { return { status: 'ready', matches: [] }; } };
+      }
+    });
+    assert.equal(calls, 2);
+    assert.equal(resOk.status, 'ready');
+
+    const resErr = await pollReplayRatings({
+      apiBaseUrl: 'http://127.0.0.1:8081',
+      replayTarget: 'abc',
+      fetchImpl: async () => ({
+        status: 500,
+        async json() { return { error: { code: 'internal_error' } }; }
+      })
+    });
+    assert.equal(resErr.status, 'error');
+    assert.equal(resErr.error, 'internal_error');
+  });
+});
+
+describe('ratings client: UI helpers and no internal config leakage', () => {
+  it('matches players by 30-char clipped nick and team, and formats tiers, roles, bars, and reasons', async () => {
+    const {
+      findMatchRating,
+      matchPlayerRatings,
+      ineligibleReasonLabel,
+      ratingTier,
+      formatRoleWeights,
+      componentBarGeometry
+    } = await loadClient();
+
+    const longNick = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';
+    const matchPlayers = [
+      { nick: longNick },
+      { nick: 'Bob' }
+    ];
+    const ratedPlayers = [
+      { nick: longNick.slice(0, 30), team: 'red', role: 'GK', ratingOverall: 8.42 },
+      { nick: 'Bob', team: 'blue', role: 'ATT', ratingOverall: 5.10 }
+    ];
+    const matched = matchPlayerRatings(matchPlayers, [longNick], ['Bob'], ratedPlayers);
+    assert.equal(matched.get(longNick).ratingOverall, 8.42);
+    assert.equal(matched.get('Bob').role, 'ATT');
+
+    assert.equal(findMatchRating({ matches: [{ matchIndex: 1, status: 'rated' }] }, 1).status, 'rated');
+    assert.match(ineligibleReasonLabel('too_short'), /too short/i);
+
+    assert.equal(ratingTier(8.2), 'elite');
+    assert.equal(ratingTier(7.1), 'good');
+    assert.equal(ratingTier(6.0), 'average');
+    assert.equal(ratingTier(4.5), 'below');
+    assert.equal(ratingTier(3.2), 'low');
+
+    assert.deepEqual(formatRoleWeights({ GK: 0.91, DEF: 0.08, MID: 0.01, ATT: 0.002 }), [
+      { role: 'GK', pct: 91 },
+      { role: 'DEF', pct: 8 },
+      { role: 'MID', pct: 1 }
+    ]);
+
+    assert.deepEqual(componentBarGeometry(1.5), { side: 'positive', widthPct: 50, formatted: '+1.50' });
+    assert.deepEqual(componentBarGeometry(-6), { side: 'negative', widthPct: 100, formatted: '-6.00' });
+    assert.deepEqual(componentBarGeometry(0.001), { side: 'neutral', widthPct: 0, formatted: '0.00' });
+  });
+
+  it('frontend rating client and guide do not expose internal calibration config keys', () => {
+    const files = [
+      fs.readFileSync(path.join(__dirname, '..', 'src', 'ratings', 'client.js'), 'utf8'),
+      fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'RatingsInfo.js'), 'utf8')
+    ].join('\n');
+    for (const forbidden of [
+      'rating_config',
+      'ghost_table',
+      'asinh_scale',
+      'denom_prior_minutes',
+      'role_gmm',
+      'component_weights',
+      'rating_center',
+      'rating_spread',
+      'z_clip'
+    ]) {
+      assert.ok(!files.includes(forbidden), `unexpected internal key in frontend: ${forbidden}`);
+    }
+  });
+});
