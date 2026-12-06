@@ -5,11 +5,17 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.6.0',
+    date: '06.12.2026',
+    changes: [
+      'Added match ratings (1.0–10.0) and automatic roles (GK/DEF/MID/ATT) for 3v3 Big replays in Game Stats, with a 5-component breakdown and a "How ratings work" guide'
+    ]
+  },
+  {
     version: '3.5.3',
     date: '06.12.2026',
     changes: [
-      'Race Stats now flag suspected bot drivers ("Suspected bot") and exclude them from the fastest lap',
-      'Added match ratings (1.0–10.0) and automatic roles (GK/DEF/MID/ATT) for 3v3 Big replays in Game Stats, with a 5-component breakdown and a "How ratings work" guide'
+      'Race Stats now flag suspected bot drivers ("Suspected bot") and exclude them from the fastest lap'
     ]
   },
   {
