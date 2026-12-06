@@ -25,6 +25,10 @@ const MIN_SESSION_TICKS = 5 * TICKS_PER_SEC;
 // TD-072: mecze piłkarskie (mapa z 2+ bramkami, gol albo kopnięcie w tej grze) przez co najmniej taką część
 // aktywnego czasu gry wybranej jako tor znaczą, że to sesja piłkarska z mapą treningową, nie wyścig.
 const FOOTBALL_SHARE_NOT_RACE = 0.5;
+// TD-072: kierowca „gra piłką”, gdy kopnął w grze toru co najmniej tyle razy; gdy grają piłką co najmniej
+// 2 kierowcy i co najmniej taka część kierowców, gra nie jest wyścigiem (trening na mapie bez bramek).
+const MIN_KICKS_PLAYING_BALL = 5;
+const BALL_PLAYERS_SHARE_NOT_RACE = 0.5;
 const BOT_CHAT_REGEX = /\b(new\s+best\s+lap|best\s+lap|lap\s+time|personal\s+best|pb)\b|\blap\s*#?\d+\b/i;
 const BOT_TIME_REGEX = /\b\d+:\d{2}\.\d{2,3}\b|\b\d{1,3}\.\d{3}\b/;
 
@@ -258,8 +262,9 @@ export function createRaceStats(options = {}) {
       lastPos: new Map(), // driverKey -> { tick, x, y }
       pauseIntervals: [],
       curPause: null,
-      goals: 0, // TD-072: gole i kopnięcia w tej grze
-      kicks: 0
+      goals: 0, // TD-072: gole i kopnięcia w tej grze, kopnięcia na gracza (player.V -> liczba)
+      kicks: 0,
+      kickers: new Map()
     };
     games.push(curGame);
   }
@@ -291,9 +296,12 @@ export function createRaceStats(options = {}) {
       goalsScored++;
       if (curGame) curGame.goals++;
     },
-    ji: function () {
+    ji: function (pl) {
       kicksCount++;
-      if (curGame) curGame.kicks++;
+      if (curGame) {
+        curGame.kicks++;
+        if (pl) curGame.kickers.set(pl.V, (curGame.kickers.get(pl.V) || 0) + 1);
+      }
     },
     tl: function (pl) {
       if (pl) {
@@ -1226,6 +1234,17 @@ export function createRaceStats(options = {}) {
       (signals.mainGameGoals > 0 || footballTicks >= mainTicks * FOOTBALL_SHARE_NOT_RACE)) {
       mode = 'football';
       confidence = 0.7;
+    }
+    // TD-072: na torze piłki się nie kopie (w prawdziwych wyścigach 0 kopnięć albo kopie pojedynczy kierowca).
+    // Gdy w grze toru gra piłką co najmniej połowa kierowców, to trening na mapie bez bramek, nie wyścig.
+    const drivers = mainGame ? Math.max(mainGame.trajectories.size, mainGame.kickers.size) : 0;
+    let kickers = 0;
+    if (mainGame) for (const n of mainGame.kickers.values()) if (n >= MIN_KICKS_PLAYING_BALL) kickers++;
+    signals.mainGameKickers = kickers;
+    signals.mainGameDrivers = drivers;
+    if (mode === 'racing' && !matchedKnownTrack && kickers >= 2 && kickers >= drivers * BALL_PLAYERS_SHARE_NOT_RACE) {
+      mode = 'unknown';
+      confidence = 0.5;
     }
 
     if (mode !== 'racing') {
