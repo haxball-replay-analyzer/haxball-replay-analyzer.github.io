@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.5.2',
+    date: '06.12.2026',
+    changes: [
+      'Replays on maps without goals (for example award ceremonies or training maps) no longer show a race track card in the list'
+    ]
+  },
+  {
     version: '3.5.1',
     date: '05.12.2026',
     changes: [

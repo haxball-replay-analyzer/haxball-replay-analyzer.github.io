@@ -55,20 +55,22 @@ function ReplayInfo(props) {
   const onNick = (nick) => showOnlyThis({ players: [{ text: nick, exact: true }] });
   const onMap = (stadium) => showOnlyThis({ stadium });
 
-  // Wyścig (B-15, decyzja 30): karta toru, gdy serwer ma podsumowanie wyścigu (`RaceSummary`, migracja 006)
-  // albo rodzina stadionu to `race`. Przełącznik chodzi wtedy po sesjach wyścigu, nie po meczach.
+  // Wyścig (B-15, decyzja 30): karta toru tylko z podsumowaniem wyścigu od strony (`RaceSummary`, migracja 006),
+  // jak tryb Racing w Game Stats (wykrywanie w kliencie). Rodzina `race` z serwera to każda mapa z mniej niż
+  // 2 bramkami (np. gala z nagrodami), więc sama nie wystarcza; taki mecz idzie na zwykłe boisko bez nazwy trybu.
+  // Przełącznik chodzi przy wyścigu po sesjach, nie po meczach.
   const sessions = Array.isArray(replay.RaceSummary?.sessions) ? replay.RaceSummary.sessions : [];
-  const isRace = sessions.length > 0 || matches.some(m => m.StadiumFamily === 'race');
+  const isRace = sessions.length > 0;
   const n = isRace ? sessions.length : matches.length;
   const cur = Math.min(current, Math.max(n - 1, 0));
   const match = isRace ? matches.find(m => m.StadiumFamily === 'race') || matches[0] : matches[cur];
-  const mode = isRace ? 'Racing' : match && familyLabel(match.StadiumFamily);
+  const mode = isRace ? 'Racing' : match && match.StadiumFamily !== 'race' ? familyLabel(match.StadiumFamily) : null;
   const unit = isRace ? 'session' : 'match';
   const sent = replay.SentDate ? new Date(replay.SentDate) : null;
   const views = replay.ViewsCount + (replay.ViewsCount === 1 ? ' view' : ' views');
 
   let pitch;
-  if (isRace) pitch = <RaceInfo session={sessions[cur] || null} match={match} replayIndex={i} onNick={onNick} />;
+  if (isRace) pitch = <RaceInfo session={sessions[cur]} onNick={onNick} />;
   else if (match) pitch = <MatchInfo match={match} replayIndex={i} onNick={onNick} />;
   else pitch = <div className="pitch pitch--grass pitch--empty"><span>No match data</span></div>;
 

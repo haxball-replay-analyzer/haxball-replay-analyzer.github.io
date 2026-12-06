@@ -1,8 +1,8 @@
 import { useSelector } from "react-redux";
 
 // Szablon boiska po rodzinie stadionu (decyzja 30; `matches.StadiumFamily` z migracji 004, B-52).
-// Hala: futsal; hokej do czasu własnego szablonu też hala. Tor (`race`) rysuje RaceInfo niżej
-// (ReplayInfo wybiera go po rodzinie albo po podsumowaniu wyścigu). Brak rodziny (archiwum, stara strona): trawa.
+// Hala: futsal; hokej do czasu własnego szablonu też hala. Tor rysuje RaceInfo niżej (ReplayInfo wybiera go
+// tylko po podsumowaniu wyścigu). Brak rodziny (archiwum, stara strona) i `race` bez podsumowania: trawa.
 const TEMPLATE = { futsal_eu: 'futsal', futsal_latam: 'futsal', hockey: 'futsal' };
 export function pitchTemplate(family) {
   return TEMPLATE[family] || 'grass';
@@ -137,13 +137,10 @@ export function podiumTime(p, leader, isFirst) {
 
 const SESSION_TAG = { race: 'Podium', quali: 'Qualifying', solo: 'Solo run' };
 const PLACE_CLASS = ['racePos--1', 'racePos--2', 'racePos--3'];
-const MAX_FALLBACK_DRIVERS = 6;
-
 // Tor wyścigu (decyzja 30, makieta 09): podium z czasami, liczba okrążeń lidera w kole, najszybsze okrążenie.
-// `session`: jedna sesja z `replays.RaceSummary` (migracja 006 na serwerze). Bez niej (powtórka sprzed
-// zapisu wyników albo ze starej strony): tor z listą kierowców z meczu i dopiskiem „No lap data”.
-export function RaceInfo({ session, match, replayIndex, onNick }) {
-  const allPlayers = useSelector(state => state.replays.replays.players[replayIndex]) || []
+// `session`: jedna sesja z `replays.RaceSummary` (migracja 006 na serwerze). Bez podsumowania karta toru się
+// nie pokazuje (ReplayInfo): sama rodzina `race` z serwera to każda mapa z mniej niż 2 bramkami (też gala, trening).
+export function RaceInfo({ session, onNick }) {
   const searched = useSelector(state => state.replays.filters.players)
   const isSearched = searchedTest(searched);
 
@@ -153,43 +150,6 @@ export function RaceInfo({ session, match, replayIndex, onNick }) {
       <span className="pitchLine raceStripe raceStripe--bottom" aria-hidden="true"></span>
     </>
   );
-
-  if (!session) {
-    const seen = new Set();
-    const drivers = [];
-    for (const player of allPlayers) {
-      if (match && player.TeamId !== match.RedTeamId && player.TeamId !== match.BlueTeamId) continue;
-      if (seen.has(player.Nick)) continue;
-      seen.add(player.Nick);
-      drivers.push({ nick: player.Nick, country: countryCode(player.Country), color: player.TeamId === match?.RedTeamId ? 'red' : 'blue' });
-    }
-    const shown = drivers.slice(0, MAX_FALLBACK_DRIVERS);
-    return (
-      <div className="pitch pitch--race" data-family="race">
-        {stripes}
-        <div className="pitchTeam">
-          <span className="teamTag teamTag--race">Drivers</span>
-          <ul>
-            {shown.map(d => (
-              <li key={d.nick}>
-                <PlayerMark country={d.country} color={d.color} />
-                <NickButton nick={d.nick} found={isSearched(d.nick)} onNick={onNick} />
-              </li>
-            ))}
-            {drivers.length > shown.length && <li className="raceMore">+{drivers.length - shown.length} more</li>}
-          </ul>
-        </div>
-        <div className="pitchScore pitchScore--race" aria-hidden="true">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 21V4"></path><path d="M5 4h13l-2.5 4L18 12H5"></path></svg>
-        </div>
-        <div className="pitchTeam pitchTeam--blue raceSide">
-          <span className="teamTag teamTag--fastest">Fastest lap</span>
-          <span className="raceNote">No lap data</span>
-          <span className="raceNote">{drivers.length} {drivers.length === 1 ? 'driver' : 'drivers'}</span>
-        </div>
-      </div>
-    );
-  }
 
   const leader = session.podium[0];
   return (
