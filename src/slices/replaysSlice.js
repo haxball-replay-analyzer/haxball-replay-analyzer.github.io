@@ -57,7 +57,7 @@ export function listMessage(filters, replaysType, header = 'top10 filtered', alr
 export const replaysSlice = createSlice({
   name: 'replays',
   initialState: {
-    replays: { replays: [], matches: [], goals: [], players: [], teams: [], replayId: [] },
+    replays: { replays: [], matches: [], goals: [], players: [], teams: [], ratings: [], replayId: [] },
     type: 'mostViewed',
     loaded: false,
     filters: initialFilters,
@@ -77,7 +77,8 @@ export const replaysSlice = createSlice({
           players: state.replays.players.concat(action.payload.players),
           replayId: state.replays.replayId.concat(action.payload.replayId),
           replays: state.replays.replays.concat(action.payload.replays),
-          teams: state.replays.teams.concat(action.payload.teams)
+          teams: state.replays.teams.concat(action.payload.teams),
+          ratings: (state.replays.ratings || []).concat(action.payload.ratings || [])
         }
         state.allReplaysLoaded = action.payload.replays.length < 10
       }

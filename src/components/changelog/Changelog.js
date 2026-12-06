@@ -5,6 +5,13 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.6.1',
+    date: '06.12.2026',
+    changes: [
+      'Replay cards in Latest and Most viewed lists now show match rating pills next to players for rated 3v3 Big matches'
+    ]
+  },
+  {
     version: '3.6.0',
     date: '06.12.2026',
     changes: [

@@ -6,6 +6,7 @@ import {
   RATING_COMPONENTS,
   componentBarGeometry,
   findMatchRating,
+  formatRatingScore,
   formatRoleWeights,
   isSupportedRatingMatch,
   matchPlayerRatings,
@@ -209,7 +210,7 @@ function PlayerStats() {
                         onClick={() => toggleBreakdown(row.nick)}
                         title="Show rating breakdown"
                       >
-                        {isBest ? '★ ' : ''}{pr.ratingOverall.toFixed(2)}
+                        {isBest ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)}
                       </button>
                     ) : (
                       <span className="rating-empty-cell">—</span>
@@ -226,7 +227,7 @@ function PlayerStats() {
                       <div className="rating-breakdown-title">
                         <strong>{row.nick}</strong>
                         <span className={`rating-badge rating-badge--${ratingTier(pr.ratingOverall)}${isBest ? ' rating-badge--best' : ''}`}>
-                          {isBest ? '★ ' : ''}{pr.ratingOverall.toFixed(2)} / 10
+                          {isBest ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)} / 10
                         </span>
                         {isBest && <span className="rating-mvp-tag">Best in match</span>}
                         {pr.isAnomaly && <span className="rating-anomaly-tag">Unusual match profile</span>}

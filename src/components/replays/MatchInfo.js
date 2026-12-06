@@ -1,4 +1,5 @@
 import { useSelector } from "react-redux";
+import { ratingTier, matchCardPlayerRatings, formatRatingScore } from "../../ratings/client";
 
 // Szablon boiska po rodzinie stadionu (decyzja 30; `matches.StadiumFamily` z migracji 004, B-52).
 // Hala: futsal; hokej do czasu własnego szablonu też hala. Tor rysuje RaceInfo niżej (ReplayInfo wybiera go
@@ -53,14 +54,32 @@ function GoalBadge({ goals }) {
   );
 }
 
+function RatingPill({ rating, isBest, reserveSpace }) {
+  if (!rating || !Number.isFinite(rating.RatingOverall)) {
+    return reserveSpace ? <span className="cardRatingSpacer" aria-hidden="true" /> : null;
+  }
+  const score = formatRatingScore(rating.RatingOverall);
+  const rolePrefix = rating.Role ? rating.Role + ' · ' : '';
+  return (
+    <span
+      className={'cardRatingBadge rating-badge--' + ratingTier(rating.RatingOverall) + (isBest ? ' rating-badge--best' : '')}
+      title={`${rolePrefix}Match rating ${score} / 10`}
+    >
+      {isBest ? '★ ' : ''}{score}
+    </span>
+  );
+}
+
 // Boisko jednego meczu: drużyny po bokach, wynik w kole środkowym, gole przy nickach.
 // Nick to przycisk: pokazuje powtórki z tym nickiem (B-46).
 function MatchInfo({ match, replayIndex, onNick }) {
 
   const ri = replayIndex;
+  const replay = useSelector(state => state.replays.replays.replays?.[ri])
   const allGoals = useSelector(state => state.replays.replays.goals[ri]) || []
   const allPlayers = useSelector(state => state.replays.replays.players[ri]) || []
   const teams = useSelector(state => state.replays.replays.teams[ri]) || []
+  const allRatings = useSelector(state => state.replays.replays.ratings?.[ri]) || []
   const searched = useSelector(state => state.replays.filters.players)
 
   const goals = allGoals.filter(goal => goal.MatchId === match.MatchId)
@@ -82,13 +101,28 @@ function MatchInfo({ match, replayIndex, onNick }) {
   const red = side(match.RedTeamId);
   const blue = side(match.BlueTeamId);
 
-  const roster = (list, color) => list.map(p => (
-    <li key={p.nick}>
-      <PlayerMark country={p.country} color={color} />
-      <NickButton nick={p.nick} found={isSearched(p.nick)} onNick={onNick} />
-      <GoalBadge goals={p.goals} />
-    </li>
-  ));
+  const matchRatings = !replay?.ConnectedHalves
+    ? allRatings.filter(r => r.MatchId === match.MatchId)
+    : [];
+  const bestRating = matchRatings.length > 0
+    ? Math.max(...matchRatings.map(r => Number(r.RatingOverall)).filter(Number.isFinite))
+    : -Infinity;
+  const redRatings = matchCardPlayerRatings(red, 'red', matchRatings);
+  const blueRatings = matchCardPlayerRatings(blue, 'blue', matchRatings);
+  const hasAnyRating = redRatings.size > 0 || blueRatings.size > 0;
+
+  const roster = (list, color, ratingMap) => list.map(p => {
+    const r = ratingMap.get(p.nick) || null;
+    const isBest = Boolean(r && Number.isFinite(bestRating) && Math.abs(r.RatingOverall - bestRating) < 1e-9);
+    return (
+      <li key={p.nick}>
+        <RatingPill rating={r} isBest={isBest} reserveSpace={hasAnyRating} />
+        <PlayerMark country={p.country} color={color} />
+        <NickButton nick={p.nick} found={isSearched(p.nick)} onNick={onNick} />
+        <GoalBadge goals={p.goals} />
+      </li>
+    );
+  });
 
   return (
     <div className={'pitch pitch--' + tpl} data-family={match.StadiumFamily || undefined}>
@@ -98,14 +132,14 @@ function MatchInfo({ match, replayIndex, onNick }) {
       <span className="pitchLine pitchBox pitchBox--right" aria-hidden="true"></span>
       <div className="pitchTeam pitchTeam--red">
         <span className="teamTag teamTag--red">{teamName(match.RedTeamId, 'RED')}</span>
-        <ul>{roster(red, 'red')}</ul>
+        <ul>{roster(red, 'red', redRatings)}</ul>
       </div>
       <div className="pitchScore" aria-label={'Score ' + match.RedScore + ' to ' + match.BlueScore}>
         <span className="scoreRed">{match.RedScore}</span><span className="scoreSep">:</span><span className="scoreBlue">{match.BlueScore}</span>
       </div>
       <div className="pitchTeam pitchTeam--blue">
         <span className="teamTag teamTag--blue">{teamName(match.BlueTeamId, 'BLUE')}</span>
-        <ul>{roster(blue, 'blue')}</ul>
+        <ul>{roster(blue, 'blue', blueRatings)}</ul>
       </div>
     </div>
   )

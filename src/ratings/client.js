@@ -240,18 +240,54 @@ export function matchPlayerRatings(matchPlayers, redTeam, blueTeam, ratedPlayers
   return result;
 }
 
+export function matchCardPlayerRatings(players, teamColor, matchRatings) {
+  const result = new Map();
+  if (!Array.isArray(players) || !Array.isArray(matchRatings) || matchRatings.length === 0) {
+    return result;
+  }
+
+  const used = new Set();
+  for (const player of players) {
+    if (!player || typeof player.nick !== 'string') continue;
+    const targetNick = clipNick30(player.nick);
+    let idx = matchRatings.findIndex(
+      (r, i) => !used.has(i) && r.Team === teamColor && clipNick30(r.Nick) === targetNick
+    );
+    if (idx === -1) {
+      idx = matchRatings.findIndex(
+        (r, i) => !used.has(i) && clipNick30(r.Nick) === targetNick
+      );
+    }
+    if (idx !== -1) {
+      used.add(idx);
+      result.set(player.nick, matchRatings[idx]);
+    }
+  }
+
+  return result;
+}
+
 export function ineligibleReasonLabel(reason) {
   if (!reason) return 'Not rated for this match.';
   return INELIGIBLE_REASON_LABELS[reason] || 'Not rated for this match.';
 }
 
+export function formatRatingScore(score) {
+  if (score === null || score === undefined || score === '') return '';
+  const n = Number(score);
+  if (!Number.isFinite(n)) return '';
+  return n.toFixed(1);
+}
+
 export function ratingTier(score) {
+  if (score === null || score === undefined || score === '') return 'average';
   const n = Number(score);
   if (!Number.isFinite(n)) return 'average';
-  if (n >= 8.0) return 'elite';
-  if (n >= 7.0) return 'good';
-  if (n >= 5.5) return 'average';
-  if (n >= 4.0) return 'below';
+  const rounded = Math.round(n * 10) / 10;
+  if (rounded >= 8.0) return 'elite';
+  if (rounded >= 7.0) return 'good';
+  if (rounded >= 5.5) return 'average';
+  if (rounded >= 4.0) return 'below';
   return 'low';
 }
 

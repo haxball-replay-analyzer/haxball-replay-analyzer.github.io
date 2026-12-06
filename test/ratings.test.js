@@ -192,6 +192,8 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     const {
       findMatchRating,
       matchPlayerRatings,
+      matchCardPlayerRatings,
+      formatRatingScore,
       ineligibleReasonLabel,
       ratingTier,
       formatRoleWeights,
@@ -211,9 +213,21 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     assert.equal(matched.get(longNick).ratingOverall, 8.42);
     assert.equal(matched.get('Bob').role, 'ATT');
 
+    const cardMatched = matchCardPlayerRatings(
+      [{ nick: longNick }, { nick: 'NoRating' }],
+      'red',
+      [{ Team: 'red', Nick: longNick.slice(0, 30), Role: 'GK', RatingOverall: 8.42 }]
+    );
+    assert.equal(cardMatched.get(longNick).RatingOverall, 8.42);
+    assert.equal(cardMatched.get('NoRating'), undefined);
+
     assert.equal(findMatchRating({ matches: [{ matchIndex: 1, status: 'rated' }] }, 1).status, 'rated');
     assert.match(ineligibleReasonLabel('too_short'), /too short/i);
 
+    assert.equal(formatRatingScore(7.99), '8.0');
+    assert.equal(formatRatingScore(6.44), '6.4');
+    assert.equal(formatRatingScore(null), '');
+    assert.equal(ratingTier(7.99), 'elite');
     assert.equal(ratingTier(8.2), 'elite');
     assert.equal(ratingTier(7.1), 'good');
     assert.equal(ratingTier(6.0), 'average');
