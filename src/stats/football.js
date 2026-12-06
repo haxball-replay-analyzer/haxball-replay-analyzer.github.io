@@ -87,7 +87,9 @@ function distanceBetween(a, b) {
 // Statystyki piłkarskie jednej analizy (dawniej zmienne modułu, TD-004). Kod przeniesiony bez zmian
 // kolejności działań z O.prototype.C i Gb.ri; O.C woła beforeTick, onKick i onPlayingTick w tych
 // samych miejscach pętli, w których stał. attach(room) podpina też wywołania zwrotne pokoju.
-function createFootballStats() {
+//   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM).
+function createFootballStats(options) {
+  var collectPlayerPos = !options || false !== options.collectPlayerPos;
   var kicker, lastKicker, match = [{ stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], player: [], goals: [] }], players = [], playerList = [], updatePlayers = true;
   var toucher = { name: "", team: "0" }, lastToucher = "";
   var redGoalCord = [], blueGoalCord = [], checkTeams = true;
@@ -421,11 +423,13 @@ function createFootballStats() {
     if (d[0].a.x < (redGoalCord[0] / 3)) match[match.length - 1].thirds[0]++;
     else if (d[0].a.x < (blueGoalCord[0] / 3)) match[match.length - 1].thirds[1]++;
     else match[match.length - 1].thirds[2]++;
-    if (match.length > playerPos.length) playerPos.push([]);
-    for (var i = 0; i < b.length; i++) {
-      var pi = playerList.indexOf(label(b[i]));
-      if (playerPos[match.length - 1][pi] == undefined) playerPos[match.length - 1][pi] = [];
-      if (b[i].H != null) playerPos[match.length - 1][pi].push({ x: b[i].H.a.x, y: b[i].H.a.y });
+    if (collectPlayerPos) {
+      if (match.length > playerPos.length) playerPos.push([]);
+      for (var i = 0; i < b.length; i++) {
+        var pi = playerList.indexOf(label(b[i]));
+        if (playerPos[match.length - 1][pi] == undefined) playerPos[match.length - 1][pi] = [];
+        if (b[i].H != null) playerPos[match.length - 1][pi].push({ x: b[i].H.a.x, y: b[i].H.a.y });
+      }
     }
     if (match[match.length - 1].spaceMode) {
       for (var i = 0; i < b.length; i++) {
@@ -538,7 +542,7 @@ function createFootballStats() {
       if (match[match.length - 1].stopped) {
         match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], goals: [], player: [] });
         syncPlayers(match[match.length - 1]); // TD-028: własne obiekty graczy z licznikami od zera
-        playerPos.push([]);
+        if (collectPlayerPos) playerPos.push([]);
       }
     },
     vf: function (a) {
