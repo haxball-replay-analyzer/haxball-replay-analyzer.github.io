@@ -1017,7 +1017,7 @@ describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
     assert.equal(rep.T.K.Hc, 12.5);
   });
 
-  it('odrzuca nieobsługiwane wersje (v0, v4) błędem Kb i zachowuje jawny 3. argument Jb', async () => {
+  it('odrzuca nieobsługiwane wersje (v0, v4) błędem Kb + code unsupported_version i zachowuje jawny 3. argument Jb', async () => {
     const { analyzeReplay, createReplay } = await loadCore();
     const { Jb, Kb, fa, q } = await import('@hbra/replay-core/haxball');
     for (const badVer of [0, 4]) {
@@ -1025,11 +1025,35 @@ describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
       buf.write('HBR2', 0, 'latin1');
       buf.writeUInt32BE(badVer, 4);
       buf.writeUInt32BE(10, 8);
-      for (const fn of [() => analyzeReplay(buf), () => createReplay(buf), () => new Jb(new Uint8Array(buf), new fa())]) {
-        assert.throws(fn, (e) => e instanceof q && e.Ta instanceof Kb && e.Ta.Id === badVer);
+      for (const fn of [() => analyzeReplay(buf), () => createReplay(buf)]) {
+        assert.throws(fn, (e) => e instanceof q && e.Ta instanceof Kb && e.Ta.Id === badVer && e.code === 'unsupported_version' && e.version === badVer);
       }
+      assert.throws(() => new Jb(new Uint8Array(buf), new fa()), (e) => e instanceof q && e.Ta instanceof Kb && e.Ta.Id === badVer);
     }
     const v1Buf = await buildLegacyReplay(1, { totalFrames: 1, stadium: baseStadium });
     assert.throws(() => new Jb(new Uint8Array(v1Buf), new fa(), 3), (e) => e instanceof q && e.Ta instanceof Kb && e.Ta.Id === 1);
+  });
+
+  it('collectPlayerPos: false pomija tablice playerPos, a reszta wyniku pozostaje identyczna', async () => {
+    const { analyzeReplay } = await loadCore();
+    const bytes = fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2'));
+    const full = analyzeReplay(bytes, { positionsEvery: POSITIONS_EVERY });
+    const lean = analyzeReplay(bytes, { positionsEvery: POSITIONS_EVERY, collectPlayerPos: false });
+    assert.equal(lean.playerPos, undefined);
+    assert.deepEqual(lean.matches, full.matches);
+    assert.deepEqual(lean.goalTimes, full.goalTimes);
+    assert.deepEqual(lean.playerList, full.playerList);
+    assert.deepEqual(lean.positions, full.positions);
+    assert.equal(lean.ticks, full.ticks);
+  });
+
+  it('uszkodzony strumień z nagłówkiem HBR2 daje code corrupt_replay w analyzeReplay i createReplay', async () => {
+    const { analyzeReplay, createReplay } = await loadCore();
+    const badStream = replayWith(60, Buffer.from([0xff, 0x00, 0xab, 0xcd, 0x12]));
+    const truncated = fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2')).subarray(0, 64);
+    for (const sample of [badStream, truncated]) {
+      assert.throws(() => analyzeReplay(sample), (e) => e instanceof Error && e.code === 'corrupt_replay');
+      assert.throws(() => createReplay(sample), (e) => e instanceof Error && e.code === 'corrupt_replay');
+    }
   });
 });

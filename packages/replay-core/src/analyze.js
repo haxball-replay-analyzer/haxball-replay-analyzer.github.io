@@ -1,5 +1,5 @@
 // Analiza powtórki bez odtwarzacza i bez DOM (kod HBRA, MIT).
-import { F, Jb, SUPPORTED_REPLAY_VERSIONS, fa, kc, m, setInflateBudget } from './haxball.js';
+import { F, Jb, Kb, SUPPORTED_REPLAY_VERSIONS, fa, kc, m, q, setInflateBudget } from './haxball.js';
 import { createFootballStats, parseTime, STATS_VERSION } from './stats/football.js';
 
 // Nagłówek pliku .hbr2 (big endian): "HBR2", wersja, długość w tickach.
@@ -40,11 +40,37 @@ function discPos(d) {
   return d && d.a ? [d.a.x, d.a.y] : null
 }
 
+// Zamienia błędy wewnętrzne HaxBalla (q/Kb lub błędy dekodowania strumienia) na stabilne kody błędów.
+// Dla Kb zachowuje `e instanceof q && e.Ta instanceof Kb && e.Ta.Id`, by UI HBRA działało bez zmian.
+function normalizeDecoderError(e, maxInflatedBytes) {
+  if (e && 'replay_too_large' === e.code) {
+    e.limit = maxInflatedBytes;
+    return e;
+  }
+  if (e && ('not_a_replay' === e.code || 'replay_too_long' === e.code || 'unsupported_version' === e.code || 'corrupt_replay' === e.code)) {
+    return e;
+  }
+  if (e instanceof q && e.Ta instanceof Kb) {
+    e.code = 'unsupported_version';
+    e.version = e.Ta.Id;
+    e.message = 'Unsupported replay version: ' + e.Ta.Id;
+    e.Ta.code = 'unsupported_version';
+    e.Ta.version = e.Ta.Id;
+    return e;
+  }
+  var msg = e && e.message ? e.message : (e instanceof q && null != e.Ta ? String(e.Ta) : String(e));
+  var err = new Error('Corrupt HaxBall replay: ' + msg);
+  err.code = 'corrupt_replay';
+  err.cause = e;
+  return err;
+}
+
 // Analiza powtórki bez odtwarzacza i bez DOM: dekodowanie, symulacja tick po ticku (pętla z Jb.C bez
 // czasu rzeczywistego) i statystyki piłkarskie (createFootballStats).
 //   bytes: ArrayBuffer / Uint8Array z plikiem .hbr2
 //   options.simulate (domyślnie true): false = tylko nagłówek, znaczniki i zdarzenia
 //   options.positionsEvery: co ile ticków zapisać pozycje piłki i graczy (0 = wcale)
+//   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM)
 //   options.collectors: dodatkowi słuchacze pokoju ({ attach(room), detach() }), np. inne statystyki
 //   options.onProgress(ułamek), options.progressEvery (ticki, domyślnie 6000); ostatni raport to 1
 //   options.maxTicks: limit długości z nagłówka (domyślnie 12 h gry); przy simulate przekroczony
@@ -53,7 +79,8 @@ function discPos(d) {
 //     128 MiB); przekroczony = Error z code 'replay_too_large' (TD-043)
 //   Błąd limitu ma pola code, limit i (przy 'replay_too_long') value.
 // Plik bez nagłówka HBR2 (np. tekst): Error z code 'not_a_replay' (TD-067), także w createReplay.
-// Rzuca błąd HaxBalla (q z Kb) przy nieobsługiwanej wersji pliku (poza SUPPORTED_REPLAY_VERSIONS: 1, 2, 3).
+// Nieobsługiwana wersja (poza SUPPORTED_REPLAY_VERSIONS: 1, 2, 3): q z Kb i code 'unsupported_version' (+ pole version).
+// Uszkodzony strumień lub stan powtórki: Error z code 'corrupt_replay'.
 export function createReplay(bytes, options) {
   options = options || {};
   var maxInflatedBytes = null != options.maxInflatedBytes ? options.maxInflatedBytes : DEFAULT_LIMITS.maxInflatedBytes,
@@ -63,8 +90,7 @@ export function createReplay(bytes, options) {
     if (!isReplayFile(bytes)) throw notAReplay();
     return new Jb(new Uint8Array(bytes), new fa)
   } catch (e) {
-    e && 'replay_too_large' === e.code && (e.limit = maxInflatedBytes);
-    throw e
+    throw normalizeDecoderError(e, maxInflatedBytes)
   } finally {
     setInflateBudget(oldBudget)
   }
@@ -78,8 +104,7 @@ export function analyzeReplay(bytes, options) {
     return analyze(bytes, options)
   } catch (e) {
     // limit rozpakowania rzuca kod HaxBalla (haxball.js), który nie zna wartości limitu
-    e && 'replay_too_large' === e.code && (e.limit = maxInflatedBytes);
-    throw e
+    throw normalizeDecoderError(e, maxInflatedBytes)
   } finally {
     setInflateBudget(oldBudget) // odtwarzacz (src/game2.js) rozpakowuje bez limitu
   }
@@ -88,6 +113,7 @@ export function analyzeReplay(bytes, options) {
 function analyze(bytes, options) {
   var simulate = false !== options.simulate,
     positionsEvery = options.positionsEvery || 0,
+    collectPlayerPos = false !== options.collectPlayerPos,
     collectors = options.collectors || [],
     onProgress = options.onProgress,
     progressEvery = options.progressEvery || 6000;
@@ -133,51 +159,60 @@ function analyze(bytes, options) {
   var t1 = performance.now(),
     steps = 0,
     target = rep.mf,
-    stats = createFootballStats();
+    stats = createFootballStats({ collectPlayerPos: collectPlayerPos });
   stats.attach(rep.T);
   var eventCollectors = [],
-    tickCollectors = [];
-  for (var i = 0; i < collectors.length; i++) {
-    collectors[i].attach && collectors[i].attach(rep.T);
-    'function' === typeof collectors[i].onEvent && eventCollectors.push(collectors[i]);
-    'function' === typeof collectors[i].onTick && tickCollectors.push(collectors[i]);
-  }
-  // czas gola: statystyki go nie zapisują, więc sprawdzamy, kiedy przybywa goli w bieżącym meczu
-  var goalTimes = [],
-    seenMatches = 0,
-    seenGoals = 0;
-  function watchGoals() {
-    var match = stats.match;
-    match.length !== seenMatches && (seenMatches = match.length, seenGoals = 0);
-    for (var cur = match[match.length - 1]; cur.goals.length > seenGoals;) goalTimes.push({ match: match.length - 1, goal: seenGoals, replayTick: rep.Y, gameTicks: cur.gameTicks, time: parseTime(cur.gameTicks) }), seenGoals++
-  }
+    tickCollectors = [],
+    attachedCollectors = [];
   var positions = [];
-  while (rep.Y < target) {
-    for (; null != rep.gg && rep.hg == rep.Y;) {
-      var e = rep.gg;
-      e.apply(rep.T);
-      for (var ecIdx = 0; ecIdx < eventCollectors.length; ecIdx++) eventCollectors[ecIdx].onEvent(e, rep.Y, rep.T);
-      null != rep.fc && rep.fc(e);
-      rep.Dl();
-      watchGoals()
+  try {
+    for (var i = 0; i < collectors.length; i++) {
+      if (collectors[i].attach) {
+        collectors[i].attach(rep.T);
+        attachedCollectors.push(collectors[i]);
+      }
+      'function' === typeof collectors[i].onEvent && eventCollectors.push(collectors[i]);
+      'function' === typeof collectors[i].onTick && tickCollectors.push(collectors[i]);
     }
-    rep.Y++;
-    rep.T.C(1);
-    for (var tcIdx = 0; tcIdx < tickCollectors.length; tcIdx++) tickCollectors[tcIdx].onTick(rep.Y, rep.T);
-    steps++;
-    watchGoals();
-    if (positionsEvery && 0 === rep.Y % positionsEvery) {
-      var game = rep.T.K, // trwająca gra (null poza meczem); piłka to pierwszy dysk
-        players = [];
-      for (var j = 0, ps = rep.T.I; j < ps.length; j++) ps[j].H && players.push([ps[j].V, ps[j].H.a.x, ps[j].H.a.y]);
-      positions.push({ tick: rep.Y, ball: game && game.ta && game.ta.F ? discPos(game.ta.F[0]) : null, players: players })
+    // czas gola: statystyki go nie zapisują, więc sprawdzamy, kiedy przybywa goli w bieżącym meczu
+    var goalTimes = [],
+      seenMatches = 0,
+      seenGoals = 0;
+    function watchGoals() {
+      var match = stats.match;
+      match.length !== seenMatches && (seenMatches = match.length, seenGoals = 0);
+      for (var cur = match[match.length - 1]; cur.goals.length > seenGoals;) goalTimes.push({ match: match.length - 1, goal: seenGoals, replayTick: rep.Y, gameTicks: cur.gameTicks, time: parseTime(cur.gameTicks) }), seenGoals++
     }
-    onProgress && 0 === steps % progressEvery && onProgress(rep.Y / target)
+    while (rep.Y < target) {
+      for (; null != rep.gg && rep.hg == rep.Y;) {
+        var e = rep.gg;
+        e.apply(rep.T);
+        for (var ecIdx = 0; ecIdx < eventCollectors.length; ecIdx++) eventCollectors[ecIdx].onEvent(e, rep.Y, rep.T);
+        null != rep.fc && rep.fc(e);
+        rep.Dl();
+        watchGoals()
+      }
+      rep.Y++;
+      rep.T.C(1);
+      for (var tcIdx = 0; tcIdx < tickCollectors.length; tcIdx++) tickCollectors[tcIdx].onTick(rep.Y, rep.T);
+      steps++;
+      watchGoals();
+      if (positionsEvery && 0 === rep.Y % positionsEvery) {
+        var game = rep.T.K, // trwająca gra (null poza meczem); piłka to pierwszy dysk
+          players = [];
+        for (var j = 0, ps = rep.T.I; j < ps.length; j++) ps[j].H && players.push([ps[j].V, ps[j].H.a.x, ps[j].H.a.y]);
+        positions.push({ tick: rep.Y, ball: game && game.ta && game.ta.F ? discPos(game.ta.F[0]) : null, players: players })
+      }
+      onProgress && 0 === steps % progressEvery && onProgress(rep.Y / target)
+    }
+    // koniec symulacji = 1; raport co progressEvery ticków zwykle kończy się niżej (wyścig: 98%, TD-041)
+    onProgress && 0 !== steps % progressEvery && onProgress(1);
+  } finally {
+    for (var dcIdx = attachedCollectors.length - 1; dcIdx >= 0; dcIdx--) {
+      attachedCollectors[dcIdx].detach && attachedCollectors[dcIdx].detach();
+    }
+    stats.detach();
   }
-  // koniec symulacji = 1; raport co progressEvery ticków zwykle kończy się niżej (wyścig: 98%, TD-041)
-  onProgress && 0 !== steps % progressEvery && onProgress(1);
-  stats.detach();
-  for (i = 0; i < collectors.length; i++) collectors[i].detach && collectors[i].detach();
   result.ticks = steps;
   result.statsVersion = STATS_VERSION; // wersja definicji statystyk (football.js, TD-049)
   result.simulateMs = performance.now() - t1;
@@ -186,7 +221,7 @@ function analyze(bytes, options) {
   result.positions = positionsEvery ? positions : void 0;
   result.playersAtEnd = rep.T.I.map(function (p) { return { id: p.V, team: p.ea && p.ea.$ } });
   result.playerList = stats.playerList; // nicki w kolejności, w jakiej indeksują player[] i playerPos
-  result.playerPos = stats.playerPos; // [mecz][indeks w playerList] = [{x, y}] co tick meczu (heatmapy)
+  result.playerPos = collectPlayerPos ? stats.playerPos : void 0; // [mecz][indeks w playerList] = [{x, y}] co tick meczu (heatmapy)
   // wejścia graczy w kolejności (z powtórzeniami): lista "Player To Follow" w odtwarzaczu
   // (kamera szuka gracza po id w bieżącym pokoju; indeks z tej listy nie pasuje do pokoju, TD-034)
   result.playerEntries = stats.players.map(function (p) { return { id: p.V, name: p.w } });
