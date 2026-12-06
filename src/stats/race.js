@@ -22,6 +22,9 @@ const DEFAULT_PROGRESS_EVERY = 10;
 const DEFAULT_TELEPORT_DIST = 120;
 const MIN_PART_TICKS = 15 * TICKS_PER_SEC;
 const MIN_SESSION_TICKS = 5 * TICKS_PER_SEC;
+// TD-072: mecze piłkarskie (mapa z 2+ bramkami, gol albo kopnięcie w tej grze) przez co najmniej taką część
+// aktywnego czasu gry wybranej jako tor znaczą, że to sesja piłkarska z mapą treningową, nie wyścig.
+const FOOTBALL_SHARE_NOT_RACE = 0.5;
 const BOT_CHAT_REGEX = /\b(new\s+best\s+lap|best\s+lap|lap\s+time|personal\s+best|pb)\b|\blap\s*#?\d+\b/i;
 const BOT_TIME_REGEX = /\b\d+:\d{2}\.\d{2,3}\b|\b\d{1,3}\.\d{3}\b/;
 
@@ -254,7 +257,9 @@ export function createRaceStats(options = {}) {
       trajectories: new Map(), // driverKey -> trajectory
       lastPos: new Map(), // driverKey -> { tick, x, y }
       pauseIntervals: [],
-      curPause: null
+      curPause: null,
+      goals: 0, // TD-072: gole i kopnięcia w tej grze
+      kicks: 0
     };
     games.push(curGame);
   }
@@ -284,9 +289,11 @@ export function createRaceStats(options = {}) {
     },
     Ni: function () {
       goalsScored++;
+      if (curGame) curGame.goals++;
     },
     ji: function () {
       kicksCount++;
+      if (curGame) curGame.kicks++;
     },
     tl: function (pl) {
       if (pl) {
@@ -1203,6 +1210,22 @@ export function createRaceStats(options = {}) {
     } else if (goalsCount >= 2) {
       mode = 'football';
       confidence = 0.75;
+    }
+
+    // TD-072: tor bez znanego wpisu, ale w tej grze padł gol (mapa z bramką, np. minigra) albo powtórka to
+    // głównie mecze piłkarskie, a gra „wyścigowa” to mapa treningowa, po której gracze jeżdżą w kółko.
+    let footballTicks = 0;
+    for (const g of games) {
+      if (g === mainGame || !g.stadiumData || g.stadiumData.goalsCount < 2 || g.isKnownTrack) continue;
+      if (g.goals > 0 || g.kicks > 0) footballTicks += activeTicksBetween(g.pauseIntervals, g.startTick, g.endTick);
+    }
+    const mainTicks = mainGame ? activeTicksBetween(mainGame.pauseIntervals, mainGame.startTick, mainGame.endTick) : 0;
+    signals.mainGameGoals = mainGame ? mainGame.goals : 0;
+    signals.footballShare = mainTicks > 0 ? Math.round((footballTicks / mainTicks) * 100) / 100 : 0;
+    if (mode === 'racing' && !matchedKnownTrack &&
+      (signals.mainGameGoals > 0 || footballTicks >= mainTicks * FOOTBALL_SHARE_NOT_RACE)) {
+      mode = 'football';
+      confidence = 0.7;
     }
 
     if (mode !== 'racing') {
