@@ -8,7 +8,8 @@ const changelog = [
     version: '3.5.2',
     date: '06.12.2026',
     changes: [
-      'Replays on maps without goals (for example award ceremonies or training maps) no longer show a race track card in the list'
+      'Replays on maps without goals (for example award ceremonies or training maps) no longer show a race track card in the list',
+      'Football replays that also have a training map or a minigame are no longer treated as races: Game Stats show the normal football stats and the list shows a normal card'
     ]
   },
   {

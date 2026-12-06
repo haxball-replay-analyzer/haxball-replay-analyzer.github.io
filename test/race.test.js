@@ -323,6 +323,64 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(raceKnown.result.track.knownTrackId, 'known-1');
   });
 
+  it('TD-072: mapa bez bramek z jazdą w kółko to nie wyścig, gdy padł na niej gol albo powtórka to głównie mecze', async () => {
+    const { createRaceStats } = await loadCore();
+    const oval = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const pitch = {
+      ...makeOvalStadium({ withFinishStripes: false, withGrid: false }),
+      name: 'Synthetic Pitch',
+      goals: [{ p0: [-300, -50], p1: [-300, 50], team: 'red' }, { p0: [300, -50], p1: [300, 50], team: 'blue' }]
+    };
+    // Gra na owalu: 3 okrążenia po 600 ticków (30 s aktywnej gry), potem opcjonalnie mecz na boisku.
+    function run({ goalOnOval = false, footballTicks = 0 }) {
+      const p1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } };
+      const room = makeFakeRoom(oval, [p1]);
+      const race = createRaceStats();
+      race.attach(room);
+      room.K = { Oa: 0, S: oval };
+      room.Ki();
+      let tick = 0;
+      let theta = -Math.PI / 2;
+      const omega = (2 * Math.PI) / 600;
+      for (let i = 0; i < 1800; i++) {
+        tick++;
+        theta += omega;
+        const pose = ovalPose(theta, omega);
+        p1.H.a.x = pose.x; p1.H.a.y = pose.y;
+        p1.H.D.x = pose.vx; p1.H.D.y = pose.vy;
+        race.onTick(tick, room);
+        if (goalOnOval && i === 900) room.Ni();
+      }
+      room.vf();
+      if (footballTicks > 0) {
+        room.K = { Oa: 0, S: pitch };
+        room.Ki();
+        room.ji();
+        for (let i = 0; i < footballTicks; i++) race.onTick(++tick, room);
+        room.vf();
+      }
+      room.K = null;
+      race.detach();
+      return race.result;
+    }
+
+    const plain = run({});
+    assert.equal(plain.detection.mode, 'racing', 'sam owal: wyścig');
+    assert.equal(plain.detection.signals.footballShare, 0);
+
+    const shortWarmup = run({ footballTicks: 600 });
+    assert.equal(shortWarmup.detection.mode, 'racing', 'krótki mecz obok toru (1/3 czasu toru) nie zmienia wyniku');
+    assert.equal(shortWarmup.detection.signals.footballShare, 0.33);
+
+    const mostlyFootball = run({ footballTicks: 900 });
+    assert.equal(mostlyFootball.detection.mode, 'football', 'mecze przez połowę czasu „toru”: sesja piłkarska');
+    assert.deepEqual(mostlyFootball.sessions, []);
+
+    const goalOnTrack = run({ goalOnOval: true });
+    assert.equal(goalOnTrack.detection.mode, 'football', 'gol w grze „toru”: mapa z bramką, nie tor');
+    assert.equal(goalOnTrack.detection.signals.mainGameGoals, 1);
+  });
+
   it('tryb solo (1 auto): poprawne czasy, bestLap, avgLap, consistency i cleanBestLap', async () => {
     const { createRaceStats } = await loadCore();
     const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
