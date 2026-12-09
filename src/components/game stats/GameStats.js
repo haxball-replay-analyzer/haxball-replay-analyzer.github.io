@@ -10,7 +10,13 @@ import HeatMap, { HeatMapDownload } from "./HeatMap";
 import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
-import { findMatchRating, ineligibleReasonLabel, isSupportedRatingMatch } from "../../ratings/client";
+import {
+  findMatchRating,
+  ineligibleReasonLabel,
+  isSupportedRatingMatch,
+  resolveMatchProfileLabel,
+  shouldShowIneligibleBanner
+} from "../../ratings/client";
 
 // Granica błędów (TD-045): wyjątek w widoku statystyk albo w heatmapie nie zdejmuje całej aplikacji.
 class StatsErrorBoundary extends Component {
@@ -55,8 +61,9 @@ function GameStats(props) {
   const dispatch = useDispatch();
 
   const currentMatch = match[mtc];
-  const isSupportedMatch = !connectedHalves && isSupportedRatingMatch(currentMatch);
-  const matchRating = isSupportedMatch && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
+  const isCandidateMatch = !connectedHalves && isSupportedRatingMatch(currentMatch);
+  const matchRating = !connectedHalves && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
+  const profileLabel = resolveMatchProfileLabel(matchRating, ratings);
 
   const isRaceDetected = race?.detection?.mode === 'racing';
   const isRacingMode = isRaceDetected && statsMode !== 'football';
@@ -442,7 +449,7 @@ function GameStats(props) {
             </tr>
           </tbody>
           </table>
-          {isSupportedMatch && (ratings?.status === 'loading' || ratings?.status === 'queued' || ratings?.status === 'processing') && (
+          {isCandidateMatch && (ratings?.status === 'loading' || ratings?.status === 'queued' || ratings?.status === 'processing') && (
             <div className="rating-status-banner rating-status-banner--pending" role="status">
               <span className="rating-status-text">
                 <span className="rating-spinner" aria-hidden="true" />
@@ -454,7 +461,7 @@ function GameStats(props) {
               </button>
             </div>
           )}
-          {isSupportedMatch && ratings?.status === 'timeout' && (
+          {isCandidateMatch && ratings?.status === 'timeout' && (
             <div className="rating-status-banner rating-status-banner--muted">
               <span className="rating-status-text">Ratings are still calculating.</span>
               <span className="rating-status-actions">
@@ -467,7 +474,7 @@ function GameStats(props) {
               </span>
             </div>
           )}
-          {isSupportedMatch && ratings?.status === 'ready' && matchRating?.status === 'ineligible' && (
+          {isCandidateMatch && ratings?.status === 'ready' && shouldShowIneligibleBanner(matchRating) && (
             <div className="rating-status-banner rating-status-banner--muted">
               <span className="rating-status-text">{ineligibleReasonLabel(matchRating.ineligibleReason)}</span>
               <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
@@ -475,10 +482,10 @@ function GameStats(props) {
               </button>
             </div>
           )}
-          {isSupportedMatch && ratings?.status === 'ready' && matchRating?.status === 'rated' && (
+          {!connectedHalves && ratings?.status === 'ready' && matchRating?.status === 'rated' && (
             <div className="rating-status-banner rating-status-banner--ready">
               <span className="rating-status-text">
-                3v3 Big ratings (v{ratings.ratingVersion || 1}) · Click a player&apos;s rating for breakdown
+                {profileLabel ? `${profileLabel} ratings` : 'Match ratings'} (v{matchRating.ratingVersion || ratings.ratingVersion || 1}) · Click a player&apos;s rating for breakdown
               </span>
               <button type="button" className="rating-info-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>
                 How ratings work

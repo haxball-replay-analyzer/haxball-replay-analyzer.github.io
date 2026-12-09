@@ -2,8 +2,8 @@ import { useState } from "react";
 import { search4Replays } from "../Home";
 import { useSelector, useDispatch } from "react-redux";
 import {
-  setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes,
-  setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES
+  setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes, setRatingProfile,
+  setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES, RATING_FILTERS
 } from "../../slices/replaysSlice";
 import ReactDatePicker from "react-datepicker";
 import '/node_modules/react-datepicker/dist/react-datepicker.css';
@@ -85,6 +85,12 @@ function ReplaysFilters() {
     send({ ...filters, modes })
   }
 
+  function selectRatingProfile(key) {
+    const ratingProfile = key === null || filters.ratingProfile === key ? null : key;
+    dispatch(setRatingProfile(ratingProfile));
+    send({ ...filters, ratingProfile });
+  }
+
   function setStartDateAgr(date) {
     setStartDateState(date);
     dispatch(setStartDate(toServerDate(date)))
@@ -141,6 +147,15 @@ function ReplaysFilters() {
         {MODES.map(([key, label]) => (
           <button key={key} className="modeButton" aria-pressed={filters.modes.includes(key)} onClick={() => toggleMode(key)}>
             {key === 'race' ? <CheckeredFlag /> : <span className={'modeSwatch modeSwatch--' + key} aria-hidden="true"></span>}{label}
+          </button>
+        ))}
+      </div>
+      <div className="modesRow" role="group" aria-labelledby="ratingsFilterLabel">
+        <span id="ratingsFilterLabel" className="modesLabel">Ratings</span>
+        <button className="modeButton" aria-pressed={filters.ratingProfile === null} onClick={() => selectRatingProfile(null)}>Any</button>
+        {RATING_FILTERS.map(([key, label]) => (
+          <button key={key} className="modeButton" aria-pressed={filters.ratingProfile === key} onClick={() => selectRatingProfile(key)}>
+            {label}
           </button>
         ))}
       </div>

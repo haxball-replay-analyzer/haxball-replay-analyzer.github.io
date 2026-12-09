@@ -8,9 +8,9 @@ import {
   findMatchRating,
   formatRatingScore,
   formatRoleWeights,
-  isSupportedRatingMatch,
   matchPlayerRatings,
-  ratingTier
+  ratingTier,
+  resolveMatchProfileLabel
 } from "../../ratings/client";
 
 const ROLE_COLORS = {
@@ -31,8 +31,8 @@ function PlayerStats() {
   const dispatch = useDispatch();
 
   const currentMatch = match[mtc];
-  const isSupportedMatch = !connectedHalves && isSupportedRatingMatch(currentMatch);
-  const matchRating = isSupportedMatch && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
+  const matchRating = !connectedHalves && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
+  const profileLabel = resolveMatchProfileLabel(matchRating, ratings);
   const hasRatings = Boolean(matchRating && matchRating.status === 'rated' && Array.isArray(matchRating.players) && matchRating.players.length > 0);
   const ratedByNick = hasRatings
     ? matchPlayerRatings(currentMatch.player, currentMatch.redTeam, currentMatch.blueTeam, matchRating.players)
@@ -233,9 +233,15 @@ function PlayerStats() {
                         {pr.isAnomaly && <span className="rating-anomaly-tag">Unusual match profile</span>}
                       </div>
                       <div className="rating-breakdown-meta">
+                        {profileLabel && (
+                          <>
+                            <span>{profileLabel}</span>
+                            <span>·</span>
+                          </>
+                        )}
                         <span>{Number(pr.minutesPlayed || 0).toFixed(1)} min</span>
                         <span>·</span>
-                        <span>v{ratings.ratingVersion || 1}</span>
+                        <span>v{matchRating?.ratingVersion || ratings.ratingVersion || 1}</span>
                         <button
                           type="button"
                           className="rating-info-link"

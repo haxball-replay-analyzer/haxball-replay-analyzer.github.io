@@ -17,12 +17,20 @@ export const MODES = [
   ['other', 'Other'],
 ];
 
+export const RATING_FILTERS = [
+  ['any', 'All rated'],
+  ['3v3_big', '3v3 Big'],
+  ['4v4_futsal_eu', '4v4 Futsal (EU)'],
+  ['4v4_futsal_latam', '4v4 Futsal (LatAm)'],
+];
+
 export const initialFilters = {
   searchIn: 'player',
   searchText: '',
   players: [], // [{ text, exact }]: exact = cały nick (klik w nick), inaczej fragment
   stadium: null,
   modes: [], // klucze z MODES; pusto = wszystkie tryby
+  ratingProfile: null,
   period: 'week',
   startDate: null,
   endDate: null,
@@ -45,6 +53,7 @@ export function listMessage(filters, replaysType, header = 'top10 filtered', alr
     filterSpaceMode: false, // dawne pola „Only SpaceMode / Only Real Soccer”: teraz tryby `space` i `rs`
     filterRealSoccer: false,
     modes: filters.modes,
+    ratingProfile: filters.ratingProfile,
     players: filters.players,
     stadium: filters.stadium,
     startDate: filters.startDate,
@@ -121,6 +130,9 @@ export const replaysSlice = createSlice({
     setModes: (state, action) => {
       state.filters.modes = action.payload
     },
+    setRatingProfile: (state, action) => {
+      state.filters.ratingProfile = action.payload || null
+    },
     setStartDate: (state, action) => {
       state.filters.startDate = action.payload
     },
@@ -138,7 +150,7 @@ export const replaysSlice = createSlice({
 
 export const {
   setReplays, addMoreReplays, setReplaysType, setReplaysLoaded, setSearchIn, setSearchText, addPlayer, removePlayer,
-  setStadium, showOnly, resetFilters, setModes, setStartDate, setEndDate, setPeriodState,
+  setStadium, showOnly, resetFilters, setModes, setRatingProfile, setStartDate, setEndDate, setPeriodState,
   setLoadingMore
 } = replaysSlice.actions
 

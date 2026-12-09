@@ -3,6 +3,7 @@ import { createSlice } from '@reduxjs/toolkit'
 const INITIAL_RATINGS = {
   status: 'idle',
   profileKey: null,
+  profileLabel: null,
   ratingVersion: null,
   position: null,
   matches: null,

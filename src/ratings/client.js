@@ -6,11 +6,29 @@ export const SUPPORTED_RATING_PROFILES = Object.freeze({
     profileKey: '3v3_big',
     label: '3v3 Big',
     physicsSha256: BIG_3V3_PHYSICS_SHA256
+  }),
+  '4v4_futsal_eu': Object.freeze({
+    profileKey: '4v4_futsal_eu',
+    label: '4v4 Futsal (EU)',
+    physicsSha256: null
+  }),
+  '4v4_futsal_latam': Object.freeze({
+    profileKey: '4v4_futsal_latam',
+    label: '4v4 Futsal (LatAm)',
+    physicsSha256: null
   })
 });
 
+export const PROFILE_LABELS = Object.freeze({
+  '3v3_big': '3v3 Big',
+  '4v4_futsal_eu': '4v4 Futsal (EU)',
+  '4v4_futsal_latam': '4v4 Futsal (LatAm)'
+});
+
 const PROFILE_BY_PHYSICS = new Map(
-  Object.values(SUPPORTED_RATING_PROFILES).map((p) => [p.physicsSha256, p])
+  Object.values(SUPPORTED_RATING_PROFILES)
+    .filter((p) => typeof p.physicsSha256 === 'string' && p.physicsSha256)
+    .map((p) => [p.physicsSha256, p])
 );
 
 export const RATING_COMPONENTS = Object.freeze([
@@ -46,16 +64,52 @@ export function getMatchRatingProfile(match) {
 }
 
 export function isSupportedRatingMatch(match) {
-  return getMatchRatingProfile(match) !== null;
+  if (!match || typeof match !== 'object' || match.spaceMode || match.realSoccerMode) return false;
+  const s = match.stadiumSummary;
+  if (!s || typeof s !== 'object') return false;
+  if (s.physicsSha256 === BIG_3V3_PHYSICS_SHA256) return true;
+  if (s.goalCount !== 2) return false;
+  if (!Array.isArray(match.redTeam) || !Array.isArray(match.blueTeam)) return false;
+  if (match.redTeam.length < 4 || match.blueTeam.length < 4) return false;
+  if (!Number.isFinite(s.width) || s.width < 550 || s.width > 950) return false;
+  if (!Number.isFinite(s.height) || s.height < 240 || s.height > 450) return false;
+  if (!Number.isFinite(s.ballRadius) || s.ballRadius < 5.0 || s.ballRadius > 7.2) return false;
+  return true;
 }
 
 export function hasSupportedRatingMatch(matches) {
   return Array.isArray(matches) && matches.some((m) => isSupportedRatingMatch(m));
 }
 
-export function buildRatingsUrl(apiBaseUrl, replayTarget) {
+export function resolveMatchProfileLabel(matchRating, ratings) {
+  if (typeof matchRating?.profileLabel === 'string' && matchRating.profileLabel.trim()) {
+    return matchRating.profileLabel.trim();
+  }
+  const hasConflict = Boolean(
+    matchRating?.profileKey && ratings?.profileKey && ratings.profileKey !== matchRating.profileKey
+  );
+  if (!hasConflict && typeof ratings?.profileLabel === 'string' && ratings.profileLabel.trim()) {
+    return ratings.profileLabel.trim();
+  }
+  const key = matchRating?.profileKey || ratings?.profileKey;
+  return (key && PROFILE_LABELS[key]) || null;
+}
+
+export function shouldShowIneligibleBanner(matchRating) {
+  return Boolean(
+    matchRating &&
+    matchRating.status === 'ineligible' &&
+    matchRating.ineligibleReason !== 'wrong_profile'
+  );
+}
+
+export function buildRatingsUrl(apiBaseUrl, replayTarget, { profile } = {}) {
   const base = String(apiBaseUrl || '').replace(/\/+$/, '');
-  return `${base}/v1/replays/${encodeURIComponent(String(replayTarget))}/ratings`;
+  const pathUrl = `${base}/v1/replays/${encodeURIComponent(String(replayTarget))}/ratings`;
+  if (typeof profile === 'string' && profile.trim()) {
+    return `${pathUrl}?profile=${encodeURIComponent(profile.trim())}`;
+  }
+  return pathUrl;
 }
 
 function defaultSleep(ms, signal) {
@@ -132,7 +186,8 @@ export async function pollReplayRatings({
       if (response.status === 200 && body?.status === 'ready') {
         return emit({
           status: 'ready',
-          profileKey: body.profileKey || '3v3_big',
+          profileKey: body.profileKey || null,
+          profileLabel: body.profileLabel || null,
           ratingVersion: body.ratingVersion ?? 1,
           position: null,
           matches: Array.isArray(body.matches) ? body.matches : [],
@@ -143,7 +198,8 @@ export async function pollReplayRatings({
       if (response.status === 202 && (body?.status === 'queued' || body?.status === 'processing')) {
         const state = emit({
           status: body.status,
-          profileKey: body.profileKey || '3v3_big',
+          profileKey: body.profileKey || null,
+          profileLabel: body.profileLabel || null,
           ratingVersion: body.ratingVersion ?? 1,
           position: Number.isFinite(body.position) ? body.position : null,
           matches: null,
@@ -175,6 +231,7 @@ export async function pollReplayRatings({
       return emit({
         status: 'error',
         profileKey: null,
+        profileLabel: null,
         ratingVersion: null,
         position: null,
         matches: null,
@@ -186,6 +243,7 @@ export async function pollReplayRatings({
     return emit({
       status: 'error',
       profileKey: null,
+      profileLabel: null,
       ratingVersion: null,
       position: null,
       matches: null,

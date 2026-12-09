@@ -43,13 +43,31 @@ function RatingsInfo({ onClose }) {
             the same role — a goalkeeper is compared to other goalkeepers, and an attacker to other attackers.
           </p>
 
-          <h3>Eligibility &amp; model version</h3>
+          <h3>Rating scale (1.0–10.0)</h3>
+          <ul>
+            <li><strong>8.0+</strong> — elite match-winning impact.</li>
+            <li><strong>7.0–7.9</strong> — strong positive performance.</li>
+            <li><strong>5.5–6.9</strong> — typical / average performance for the role.</li>
+            <li><strong>4.0–5.4</strong> — below role average.</li>
+            <li><strong>Below 4.0</strong> — tough match with high negative impact.</li>
+          </ul>
+
+          <h3>Supported profiles &amp; eligibility (model v1)</h3>
           <p>
-            Currently, model <strong>v1</strong> rates clean <strong>3v3 Big</strong> matches opened from the
-            HBRA server or TheHax links. Matches that are too short, have AFK players, long pauses, frequent
-            roster changes, very low ball activity, or repeated own goals are skipped. Combined halves
-            (&ldquo;Connect 2 halves&rdquo;) are not rated.
+            Model <strong>v1</strong> currently supports three profiles, each using its own dedicated model
+            for replays opened from the HBRA server or TheHax links: <strong>3v3 Big</strong>,{' '}
+            <strong>4v4 Futsal (EU)</strong>, and <strong>4v4 Futsal (LatAm)</strong>. Matches on other
+            maps or formats are not rated.
           </p>
+          <p>To keep ratings fair, a match must pass clean-match eligibility thresholds:</p>
+          <ul>
+            <li><strong>Minimum length:</strong> at least 2 minutes of active match time.</li>
+            <li><strong>Stable lineups:</strong> consistent 3v3 (Big) or 4v4 (Futsal) teams with fewer than 3 team changes.</li>
+            <li><strong>Active play:</strong> no player AFK for 15 seconds or more, and at least 10 total kicks.</li>
+            <li><strong>Short pauses:</strong> total pause time under 30 seconds.</li>
+            <li><strong>Normal play:</strong> fewer than 3 own goals and under 20 total goals.</li>
+            <li><strong>Single halves only:</strong> combined halves (&ldquo;Connect 2 halves&rdquo;) are not rated.</li>
+          </ul>
 
           <h3>Just for fun</h3>
           <p>

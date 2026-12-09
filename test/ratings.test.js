@@ -6,8 +6,19 @@ const path = require('node:path');
 
 let clientMod;
 let coreMod;
+let replaysSliceMod;
 const loadClient = async () => (clientMod ??= await import('../src/ratings/client.js'));
 const loadCore = async () => (coreMod ??= await import('@hbra/replay-core'));
+const loadReplaysSlice = async () => {
+  if (replaysSliceMod) return replaysSliceMod;
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'slices', 'replaysSlice.js'), 'utf8')
+    .replace(
+      "import { createSlice } from '@reduxjs/toolkit'",
+      `import { createRequire } from 'node:module'; const { createSlice } = createRequire(${JSON.stringify(__filename)})('@reduxjs/toolkit');`
+    );
+  replaysSliceMod = await import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
+  return replaysSliceMod;
+};
 
 const FIXTURES = path.join(__dirname, 'fixtures');
 
@@ -20,7 +31,7 @@ describe('ratings client: config and profile detection', () => {
     assert.equal(resolveApiBaseUrl({ PROD: false, VITE_HBRA_API_URL: 'http://127.0.0.1:8081///' }), 'http://127.0.0.1:8081');
   });
 
-  it('detects 3v3_big support from fixture stadiumSummary.physicsSha256', async () => {
+  it('detects 3v3_big and lightweight 4v4 futsal candidates while rejecting other modes', async () => {
     const { isSupportedRatingMatch, hasSupportedRatingMatch } = await loadClient();
     const { analyzeReplay } = await loadCore();
 
@@ -32,6 +43,32 @@ describe('ratings client: config and profile detection', () => {
     assert.equal(isSupportedRatingMatch(otherReplay.matches[0]), false);
     assert.equal(hasSupportedRatingMatch(otherReplay.matches), false);
     assert.equal(hasSupportedRatingMatch([]), false);
+
+    const make4v4Candidate = (summaryOverrides = {}, matchOverrides = {}) => ({
+      redTeam: ['r1', 'r2', 'r3', 'r4'],
+      blueTeam: ['b1', 'b2', 'b3', 'b4'],
+      spaceMode: false,
+      realSoccerMode: false,
+      stadiumSummary: {
+        goalCount: 2,
+        width: 755,
+        height: 339,
+        ballRadius: 6.4,
+        ...summaryOverrides
+      },
+      ...matchOverrides
+    });
+
+    // Kandydaci 4v4 (EU ~755x339 r=6.4 oraz LatAm ~800x350 r=6.0)
+    assert.equal(isSupportedRatingMatch(make4v4Candidate()), true);
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({ width: 800, height: 350, ballRadius: 6.0 })), true);
+
+    // Odrzucone: 3v3 z małą piłką, Real Soccer, SpaceBounce, mapa bez 2 bramek
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { redTeam: ['r1', 'r2', 'r3'], blueTeam: ['b1', 'b2', 'b3'] })), false);
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({ width: 1200, height: 600, ballRadius: 6.4 })), false);
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { realSoccerMode: true })), false);
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { spaceMode: true })), false);
+    assert.equal(isSupportedRatingMatch(make4v4Candidate({ goalCount: 0 })), false);
   });
 });
 
@@ -185,6 +222,53 @@ describe('ratings client: polling and queue handling', () => {
     assert.equal(resErr.status, 'error');
     assert.equal(resErr.error, 'internal_error');
   });
+
+  it('supports profile=auto in 202, server profileLabel in 200, and optional ?profile= in buildRatingsUrl', async () => {
+    const { buildRatingsUrl, pollReplayRatings } = await loadClient();
+    assert.equal(
+      buildRatingsUrl('https://api.example.com/', '123'),
+      'https://api.example.com/v1/replays/123/ratings'
+    );
+    assert.equal(
+      buildRatingsUrl('https://api.example.com/', '123', { profile: '4v4_futsal_eu' }),
+      'https://api.example.com/v1/replays/123/ratings?profile=4v4_futsal_eu'
+    );
+
+    const updates = [];
+    const responses = [
+      { status: 202, body: { status: 'queued', profileKey: 'auto', profileLabel: null, ratingVersion: 1, position: 2, retryAfterMs: 1500 } },
+      {
+        status: 200,
+        body: {
+          status: 'ready',
+          profileKey: '4v4_futsal_eu',
+          profileLabel: '4v4 Futsal (EU)',
+          ratingVersion: 1,
+          matches: [{ matchIndex: 0, profileKey: '4v4_futsal_eu', profileLabel: '4v4 Futsal (EU)', status: 'rated', players: [] }]
+        }
+      }
+    ];
+
+    const res = await pollReplayRatings({
+      apiBaseUrl: 'https://api.example.com',
+      replayTarget: '123',
+      onUpdate: (u) => updates.push(u),
+      sleepImpl: async () => {},
+      fetchImpl: async () => {
+        const next = responses.shift();
+        return {
+          status: next.status,
+          async json() { return next.body; }
+        };
+      }
+    });
+
+    assert.equal(updates[0].profileKey, 'auto');
+    assert.equal(updates[0].profileLabel, null);
+    assert.equal(res.status, 'ready');
+    assert.equal(res.profileKey, '4v4_futsal_eu');
+    assert.equal(res.profileLabel, '4v4 Futsal (EU)');
+  });
 });
 
 describe('ratings client: UI helpers and no internal config leakage', () => {
@@ -245,11 +329,10 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     assert.deepEqual(componentBarGeometry(0.001), { side: 'neutral', widthPct: 0, formatted: '0.00' });
   });
 
-  it('frontend rating client and guide do not expose internal calibration config keys', () => {
-    const files = [
-      fs.readFileSync(path.join(__dirname, '..', 'src', 'ratings', 'client.js'), 'utf8'),
-      fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'RatingsInfo.js'), 'utf8')
-    ].join('\n');
+  it('frontend rating client and guide do not expose internal calibration config keys or stadium classifier rules', () => {
+    const clientSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'ratings', 'client.js'), 'utf8');
+    const infoSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'RatingsInfo.js'), 'utf8');
+    const files = clientSrc + '\n' + infoSrc;
     for (const forbidden of [
       'rating_config',
       'ghost_table',
@@ -263,5 +346,54 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     ]) {
       assert.ok(!files.includes(forbidden), `unexpected internal key in frontend: ${forbidden}`);
     }
+    for (const forbiddenRule of [
+      'classifyStadiumFamily',
+      'matchWindow',
+      'playerBcoef',
+      'ballInvMass',
+      'playerKickStrength'
+    ]) {
+      assert.ok(!clientSrc.includes(forbiddenRule), `unexpected stadium rule in frontend client: ${forbiddenRule}`);
+    }
+    for (const expectedText of ['3v3 Big', '4v4 Futsal (EU)', '4v4 Futsal (LatAm)', '2 minutes', '15 seconds', '30 seconds', '10 total kicks', '8.0+']) {
+      assert.ok(infoSrc.includes(expectedText), `expected guide content missing: ${expectedText}`);
+    }
+  });
+
+  it('resolves server profile labels, hides wrong_profile banner, and manages replaysSlice ratingProfile filter', async () => {
+    const { resolveMatchProfileLabel, shouldShowIneligibleBanner } = await loadClient();
+    const { default: reducer, RATING_FILTERS, initialFilters, setRatingProfile, resetFilters, listMessage } = await loadReplaysSlice();
+
+    assert.equal(
+      resolveMatchProfileLabel({ profileKey: '4v4_futsal_eu', profileLabel: 'Server Custom EU' }, { profileKey: 'auto' }),
+      'Server Custom EU'
+    );
+    assert.equal(
+      resolveMatchProfileLabel({ profileKey: '4v4_futsal_latam' }, { profileKey: '4v4_futsal_latam', profileLabel: 'LatAm Label' }),
+      'LatAm Label'
+    );
+    assert.equal(
+      resolveMatchProfileLabel({ profileKey: '3v3_big' }, { profileKey: 'auto', profileLabel: null }),
+      '3v3 Big'
+    );
+    assert.equal(
+      resolveMatchProfileLabel(null, { profileKey: 'auto', profileLabel: null }),
+      null
+    );
+
+    assert.equal(shouldShowIneligibleBanner({ status: 'ineligible', ineligibleReason: 'wrong_profile' }), false);
+    assert.equal(shouldShowIneligibleBanner({ status: 'rated', ineligibleReason: null }), false);
+    assert.equal(shouldShowIneligibleBanner({ status: 'ineligible', ineligibleReason: 'too_short' }), true);
+    assert.equal(shouldShowIneligibleBanner({ status: 'ineligible', ineligibleReason: 'afk' }), true);
+
+    assert.deepEqual(RATING_FILTERS.map(([k]) => k), ['any', '3v3_big', '4v4_futsal_eu', '4v4_futsal_latam']);
+    let state = reducer(undefined, { type: '@@INIT' });
+    assert.equal(state.filters.ratingProfile, null);
+    state = reducer(state, setRatingProfile('4v4_futsal_eu'));
+    assert.equal(state.filters.ratingProfile, '4v4_futsal_eu');
+    const msg = listMessage(state.filters, 'latest');
+    assert.equal(msg.ratingProfile, '4v4_futsal_eu');
+    state = reducer(state, resetFilters());
+    assert.deepEqual(state.filters, initialFilters);
   });
 });
