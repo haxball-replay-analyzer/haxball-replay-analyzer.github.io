@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "analyzer": {
     "name": "hbra",
     "version": "3.5.2",
@@ -177,5 +177,6 @@
       ],
       "teamChanges": []
     }
-  ]
+  ],
+  "race": null
 }

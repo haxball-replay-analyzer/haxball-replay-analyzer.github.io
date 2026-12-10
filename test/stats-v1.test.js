@@ -1,4 +1,4 @@
-// Testy przelicznika toStatsV1 w @hbra/replay-core (plan-api.md, schemat v1.0).
+// Testy przelicznika toStatsV1 w @hbra/replay-core (plan-api.md, schemat v1.1).
 //   npm test
 //   HBRA_UPDATE_FIXTURES=1 npm test
 'use strict';
@@ -46,6 +46,7 @@ describe('toStatsV1: próbki publiczne i niezmienniki', () => {
       assert.equal(actual.analyzer.name, 'hbra');
       assert.equal(actual.analyzer.version, ANALYZER_VERSION);
       assert.equal(actual.replay.bytes, bytes.length);
+      assert.equal(actual.race, null, 'mecz piłkarski: race === null');
 
       for (const m of actual.matches) {
         const sum = (field) => m.players.reduce((acc, p) => acc + p[field], 0);
@@ -105,6 +106,64 @@ describe('toStatsV1: próbki syntetyczne i przypadki brzegowe', () => {
         assert.ok(g.gameTicks === null || Number.isInteger(g.gameTicks));
       }
     }
+  });
+
+  it('race (1.1): null bez wyścigu i bez okrążeń; pełna klasyfikacja, fastestLap bez bota, limity sesji i kierowców', async () => {
+    const { toStatsV1, RACE_V1_MAX_DRIVERS, RACE_SUMMARY_MAX_SESSIONS } = await loadCore();
+    const v1Of = (race) => toStatsV1({ matches: [], race }, new Uint8Array(0), { sha256: 'b'.repeat(64) }).race;
+    const driver = (nick, laps, best, extra = {}) => ({
+      pos: 0,
+      driverKey: nick,
+      nation: null,
+      gridPos: null,
+      lapsCompleted: laps,
+      totalTimeMs: laps ? laps * best : null,
+      gapMs: null,
+      bestLapMs: laps ? best : null,
+      avgLapMs: laps ? best : null,
+      suspectedBot: false,
+      ...extra
+    });
+
+    for (const none of [undefined, null, {}, { detection: { mode: 'football' }, sessions: [] }, { detection: { mode: 'racing' }, sessions: [] }]) {
+      assert.equal(v1Of(none), null);
+    }
+    const noLaps = { type: 'quali', standings: [driver('a', 0), driver('b', 0)] };
+    assert.equal(v1Of({ detection: { mode: 'racing' }, sessions: [noLaps] }), null, 'sesja bez okrążeń nie trafia do API');
+
+    const race = {
+      type: 'race',
+      standings: [
+        driver('bot', 3, 30000, { pos: 1, nation: 'pl', gridPos: 2, totalTimeMs: 90000, gapMs: 0, suspectedBot: true }),
+        driver('human', 3, 31000, { pos: 2, nation: 'br', gridPos: 1, totalTimeMs: 93500, gapMs: 3500, avgLapMs: 31166 }),
+        driver('dnf', 0, 0, { pos: 3 })
+      ]
+    };
+    const out = v1Of({ detection: { mode: 'racing' }, track: { name: 'Oval', geometryHash: 'c'.repeat(64) }, sessions: [noLaps, race] });
+    assert.deepEqual(out, {
+      track: { name: 'Oval', geometryHash: 'c'.repeat(64) },
+      sessions: [{
+        index: 0,
+        type: 'race',
+        laps: 3,
+        drivers: 3,
+        standings: [
+          { pos: 1, nick: 'bot', country: 'pl', gridPos: 2, laps: 3, totalTimeMs: 90000, gapMs: 0, bestLapMs: 30000, avgLapMs: 30000, suspectedBot: true },
+          { pos: 2, nick: 'human', country: 'br', gridPos: 1, laps: 3, totalTimeMs: 93500, gapMs: 3500, bestLapMs: 31000, avgLapMs: 31166, suspectedBot: false },
+          { pos: 3, nick: 'dnf', country: null, gridPos: null, laps: 0, totalTimeMs: null, gapMs: null, bestLapMs: null, avgLapMs: null, suspectedBot: false }
+        ],
+        fastestLap: { nick: 'human', ms: 31000 }
+      }]
+    });
+
+    const many = { type: 'quali', standings: Array.from({ length: RACE_V1_MAX_DRIVERS + 5 }, (_, i) => driver('d' + i, 1, 40000 + i)) };
+    const big = v1Of({ detection: { mode: 'racing' }, sessions: new Array(RACE_SUMMARY_MAX_SESSIONS + 2).fill(many) });
+    assert.equal(big.track.name, null);
+    assert.equal(big.sessions.length, RACE_SUMMARY_MAX_SESSIONS);
+    assert.deepEqual(big.sessions.map((s) => s.index), [...Array(RACE_SUMMARY_MAX_SESSIONS).keys()]);
+    assert.equal(big.sessions[0].drivers, RACE_V1_MAX_DRIVERS + 5);
+    assert.equal(big.sessions[0].standings.length, RACE_V1_MAX_DRIVERS);
+    assert.equal(big.sessions[0].standings[1].pos, 2, 'pos z kolejności, gdy wynik nie ma pos');
   });
 
   it('gol bez strzelca (TD-046) daje scorer: null i ownGoal: false; mecze z gameTicks < 0 wypadają', async () => {

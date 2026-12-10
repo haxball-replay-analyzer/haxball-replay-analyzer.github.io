@@ -1303,6 +1303,18 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(sumRace.sessions[0].podium[0].nick, 'auto_fast', 'bot zostaje P1 na podium');
     assert.equal(sumRace.sessions[0].fastest.nick, 'human_one', 'fastest pomija podejrzanego bota');
 
+    // API 1.1 (decyzja 51): pole `race` w toStatsV1 z tego samego wyniku: bot w klasyfikacji, poza fastestLap
+    const { toStatsV1 } = await loadCore();
+    const v1Race = toStatsV1({ matches: [], race: race.result }, new Uint8Array(0)).race;
+    assert.equal(v1Race.sessions.length, 1);
+    assert.equal(v1Race.sessions[0].type, 'race');
+    assert.equal(v1Race.sessions[0].drivers, sRace.standings.length);
+    assert.deepEqual(v1Race.sessions[0].standings.map((d) => d.nick), sRace.standings.map((d) => d.driverKey));
+    assert.deepEqual(v1Race.sessions[0].standings.map((d) => d.pos), sRace.standings.map((_, i) => i + 1));
+    assert.equal(v1Race.sessions[0].standings[0].suspectedBot, true);
+    assert.equal(v1Race.sessions[0].fastestLap.nick, 'human_one');
+    assert.equal(v1Race.sessions[0].fastestLap.ms, sumRace.sessions[0].fastest.ms);
+
     // 2. Quali z botem na P1: podium z botem, fastest należy do człowieka
     const qBot = { V: 1, w: 'q_bot', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -50, y: -170 }, D: { x: 4, y: 0 } } };
     const qHum = { V: 2, w: 'q_hum', Kd: 'de', ea: { $: 2 }, H: null };
