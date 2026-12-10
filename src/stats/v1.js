@@ -4,11 +4,59 @@
 
 import { parseTime, STATS_VERSION } from './football.js';
 import { sha256Hex } from './raceGeometry.js';
+import { RACE_SUMMARY_MAX_SESSIONS } from './race.js';
 
-export const STATS_V1_SCHEMA_VERSION = '1.0';
+// 1.1: pole `race` (decyzja 51, B-55): klasyfikacja sesji wyścigu, null dla powtórki bez wyścigu.
+export const STATS_V1_SCHEMA_VERSION = '1.1';
 export const ANALYZER_VERSION = '3.5.2';
+export const RACE_V1_MAX_DRIVERS = 100;
 
 const OWN_GOAL_SUFFIX = ' (own goal)';
+
+// Wyścig z createRaceStats (result.race) w schemacie 1.1. Te same warunki co summarizeRace (karta listy):
+// tylko tryb `racing`, tylko sesje z co najmniej jednym okrążeniem, najwyżej RACE_SUMMARY_MAX_SESSIONS sesji.
+// Pełna klasyfikacja zamiast podium; `fastestLap` bez botów-klientów (decyzja 45), bot zostaje w `standings`.
+function raceV1(race) {
+  if (!race || !race.detection || race.detection.mode !== 'racing' || !Array.isArray(race.sessions)) return null;
+  const sessions = [];
+  for (const s of race.sessions) {
+    const standings = Array.isArray(s && s.standings) ? s.standings : [];
+    if (!standings.some((d) => d.lapsCompleted > 0)) continue;
+    let fastestLap = null;
+    for (const d of standings) {
+      if (d.suspectedBot) continue;
+      if (d.bestLapMs != null && (fastestLap === null || d.bestLapMs < fastestLap.ms)) fastestLap = { nick: d.driverKey, ms: d.bestLapMs };
+    }
+    sessions.push({
+      index: sessions.length,
+      type: s.type,
+      laps: standings[0].lapsCompleted,
+      drivers: standings.length,
+      standings: standings.slice(0, RACE_V1_MAX_DRIVERS).map((d, i) => ({
+        pos: Number.isInteger(d.pos) && d.pos > 0 ? d.pos : i + 1,
+        nick: d.driverKey,
+        country: d.nation || null,
+        gridPos: d.gridPos ?? null,
+        laps: d.lapsCompleted,
+        totalTimeMs: d.totalTimeMs ?? null,
+        gapMs: d.gapMs ?? null,
+        bestLapMs: d.bestLapMs ?? null,
+        avgLapMs: d.avgLapMs ?? null,
+        suspectedBot: Boolean(d.suspectedBot)
+      })),
+      fastestLap
+    });
+    if (sessions.length === RACE_SUMMARY_MAX_SESSIONS) break;
+  }
+  if (sessions.length === 0) return null;
+  return {
+    track: {
+      name: (race.track && race.track.name) ?? null,
+      geometryHash: (race.track && race.track.geometryHash) ?? null
+    },
+    sessions
+  };
+}
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const round2 = (x) => Math.round(x * 100) / 100;
@@ -54,7 +102,7 @@ function normalizeGoal(goal, goalTime) {
 }
 
 /**
- * Convert an analyzeReplay() result + replay bytes into API schema v1.0 JSON.
+ * Convert an analyzeReplay() result + replay bytes into API schema v1 JSON (1.1: with `race`).
  * @param {object} result
  * @param {Uint8Array|ArrayBuffer} bytes
  * @param {{ sha256?: string, analyzerVersion?: string, stadiumFamilyFor?: (match: object, index: number) => (string|null) }} [options]
@@ -187,6 +235,7 @@ export function toStatsV1(result, bytes, options = {}) {
       totalTicks,
       durationSeconds: round1(totalTicks / 60)
     },
-    matches
+    matches,
+    race: raceV1(result.race)
   };
 }
