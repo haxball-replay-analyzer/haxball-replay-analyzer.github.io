@@ -8,9 +8,9 @@ const changelog = [
     version: '3.7.0',
     date: '10.12.2026',
     changes: [
-      'Match ratings come to 4v4 Futsal! EU and LatAm futsal matches now get player ratings (1.0–10.0), automatic roles (GK/DEF/MID/ATT) and the 5-component breakdown in Game Stats, plus rating pills on replay cards. EU and LatAm futsal each have their own dedicated model',
-      'New "Ratings" filter in the replay list: show only replays with rated matches, either all of them or just 3v3 Big, 4v4 Futsal (EU) or 4v4 Futsal (LatAm)',
-      'The "How ratings work" guide now explains the rating scale (from below 4.0 to 8.0+) and what a match needs to be rated'
+      'Added match ratings for 4v4 Futsal (EU and LatAm), with a separate model for each region',
+      'Added a "Ratings" filter to the replay list',
+      '"How ratings work" now explains the rating scale and when a match is rated'
     ]
   },
   {
