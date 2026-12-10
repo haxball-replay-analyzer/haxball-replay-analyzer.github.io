@@ -2914,7 +2914,51 @@
     "bgType": "grass",
     "bgWidth": 550,
     "bgHeight": 240
-   }
+   },
+   "playerTime": [
+    {
+     "nick": "#Nike#",
+     "team": "red",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    },
+    {
+     "nick": "Paulina",
+     "team": "red",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    },
+    {
+     "nick": "kasia",
+     "team": "blue",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    },
+    {
+     "nick": "ElSiete",
+     "team": "blue",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    },
+    {
+     "nick": "Reszka#18",
+     "team": "blue",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    },
+    {
+     "nick": "VBSW",
+     "team": "red",
+     "from": 0,
+     "to": 18375,
+     "ticks": 18376
+    }
+   ]
   }
  ],
  "positionsEvery": 3600,

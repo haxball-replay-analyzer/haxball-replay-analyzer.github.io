@@ -123,6 +123,12 @@ function invariantErrors(r) {
       if (m.kicks.length === 0 && m.possRed + m.possBlue > 0) errors.push(`${at}: posiadanie bez kopnięcia`);
     }
     if (m.possRed + m.possBlue > m.gameTicks + 1) errors.push(`${at}: posiadanie dłuższe niż mecz`);
+    // B-59: czas gry w drużynie mieści się w meczu, a gracz z wpisem jest w składzie tej drużyny
+    for (const t of m.playerTime || []) {
+      if (!(t.from >= 0 && t.from <= t.to && t.to <= m.gameTicks)) errors.push(`${at}: ${t.nick}: czas gry ${t.from}–${t.to} poza meczem`);
+      if (t.ticks < 1 || t.ticks > t.to - t.from + 1) errors.push(`${at}: ${t.nick}: ${t.ticks} ticków w przedziale ${t.from}–${t.to}`);
+      if (!team[t.team === 'red' ? 'Red' : 'Blue'].includes(t.nick)) errors.push(`${at}: ${t.nick}: czas gry w drużynie spoza składu`);
+    }
   });
   return errors;
 }
@@ -178,6 +184,18 @@ for (const name of SAMPLES) {
 
     it('statystyki drużyn (strzały, podania, kopnięcia, posiadanie, tercje)', () => {
       assert.deepEqual(actual.matches.map((m) => pick(m, TEAM_STATS)), expected.matches.map((m) => pick(m, TEAM_STATS)));
+    });
+
+    it('czas gry graczy w drużynach (B-59)', () => {
+      assert.deepEqual(actual.matches.map((m) => m.playerTime), expected.matches.map((m) => m.playerTime));
+      if (name === '2020-05-07') {
+        // mecz 2: Dele wchodzi za arbanasi w 5:39, Neymar za thenotorious w 7:48 (zgodnie z `changes`)
+        const t = Object.fromEntries(raw.matches[1].playerTime.map((e) => [e.nick + '|' + e.team, e]));
+        assert.equal(t['arbanasi|blue'].to + 1, t['Dele|blue'].from);
+        assert.equal(Math.floor(t['Dele|blue'].from / 60), 5 * 60 + 39);
+        assert.equal(t['thenotorious|blue'].to + 1, t['Neymar|blue'].from);
+        assert.equal(t['sarah walker|blue'].ticks, raw.matches[1].gameTicks + 1);
+      }
     });
 
     it('lista kopnięć, strzałów i podań', () => {

@@ -479,6 +479,13 @@ function Home() {
     return (match.player || []).find(p => p.nick === nick)?.nation || null;
   }
 
+  // B-59, decyzja 54: czas gry gracza w drużynie w sekundach meczu (`match.playerTime` z `football.js`):
+  // [wejście, zejście, czas gry]; null, gdy gracz nie grał w tej drużynie w czasie gry.
+  function timeOf(match, nick, team) {
+    const e = (match.playerTime || []).find(p => p.nick === nick && p.team === team);
+    return e ? [Math.floor(e.from / 60), Math.floor(e.to / 60), Math.floor(e.ticks / 60)] : null;
+  }
+
   function setGameStatsExp(stats, race) {
     const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
     lastValidMatchesRef.current = validStats;
@@ -508,7 +515,9 @@ function Home() {
           stadiumSummary: match.stadiumSummary || null, // B-52, decyzja 39: serwer liczy z niego rodzinę stadionu
           // Flagi na karcie listy powtórek: kod kraju gracza z pokoju (`match.player[].nation`), w kolejności składów
           redCountries: match.redTeam.map(nick => nationOf(match, nick)),
-          blueCountries: match.blueTeam.map(nick => nationOf(match, nick))
+          blueCountries: match.blueTeam.map(nick => nationOf(match, nick)),
+          redTimes: match.redTeam.map(nick => timeOf(match, nick, 'red')),
+          blueTimes: match.blueTeam.map(nick => timeOf(match, nick, 'blue'))
         })
       }
       const toSend = {

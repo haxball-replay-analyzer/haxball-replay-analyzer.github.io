@@ -235,6 +235,32 @@ function createFootballStats(options) {
 
   // tick trwającego meczu (O.C, stan 1, po kroku fizyki, przed sprawdzeniem gola);
   // false = przerwij O.C jak dawny "return" w bloku stadionu (stadion z mniej niż 2 bramkami)
+  // B-59, decyzja 54: czas gry gracza w drużynie. Jeden wpis na nick i drużynę: pierwszy i ostatni tick
+  // meczu (`gameTicks`) w tej drużynie i liczba ticków. Liczone z graczy w drużynie w każdym ticku gry,
+  // więc widać też wyjście z pokoju (`changes` go nie widzi). Przerwy po golu i pauza się nie liczą.
+  var ptMatch = null, ptIndex = {};
+  function trackPlayerTime(m, b) {
+    if (ptMatch !== m) {
+      ptMatch = m;
+      ptIndex = {};
+      if (!m.playerTime) m.playerTime = [];
+    }
+    var t = m.gameTicks;
+    for (var i = 0; i < b.length; i++) {
+      var w = b[i].ea && b[i].ea.w;
+      if (w !== "Red" && w !== "Blue") continue;
+      var nick = label(b[i]);
+      var key = w + "|" + nick;
+      var e = ptIndex[key];
+      if (e === undefined) {
+        e = ptIndex[key] = { nick: nick, team: w === "Red" ? "red" : "blue", from: t, to: t, ticks: 0 };
+        m.playerTime.push(e);
+      }
+      e.to = t;
+      e.ticks++;
+    }
+  }
+
   function onPlayingTick(game, d, b) {
     if (!match[match.length - 1].stadium) {
       // decyzja 41: wynik z gry w pierwszym ticku meczu w toku, [Red, Blue] (Pb = gole Red, Kb = gole
@@ -420,6 +446,7 @@ function createFootballStats(options) {
     //if (Math.random()<0.01) console.log(b); // gracze są na v==4 i v==2 (redblue)
     //if (Math.random() < 0.002) console.log(a,b);
     match[match.length - 1].gameTicks++;
+    trackPlayerTime(match[match.length - 1], b);
     if (d[0].a.x < (redGoalCord[0] / 3)) match[match.length - 1].thirds[0]++;
     else if (d[0].a.x < (blueGoalCord[0] / 3)) match[match.length - 1].thirds[1]++;
     else match[match.length - 1].thirds[2]++;

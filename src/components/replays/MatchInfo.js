@@ -54,16 +54,68 @@ function GoalBadge({ goals }) {
   );
 }
 
-function RatingPill({ rating, isBest, reserveSpace }) {
+// B-59, decyzja 54: zmiany w trakcie meczu. Wejście w pierwszych 15 s to skład wyjściowy, zejście w ostatnich
+// 15 s to gra do końca (administrator często przenosi graczy po starcie). Gracz z czasem gry poniżej 30 s
+// idzie na koniec drużyny. Gwiazdka najlepszej oceny tylko od połowy czasu meczu.
+export const SUB_TOLERANCE_SEC = 15;
+export const SHORT_PLAY_SEC = 30;
+
+// Czas meczu w sekundach: najpóźniejsze zejście wśród graczy z czasem gry; null bez danych (archiwum).
+export function matchEndSec(players) {
+  const ends = players.filter(p => Number.isFinite(p.leave)).map(p => p.leave);
+  return ends.length > 0 ? Math.max(...ends) : null;
+}
+
+// Rola w składzie: `sub` (wszedł), `out` (zszedł przed końcem), `short` (grał poniżej 30 s), `full`.
+// Bez danych: `full`, czyli karta jak dawniej.
+export function lineupInfo(p, end) {
+  if (end === null || !Number.isFinite(p.enter)) return { cameOn: false, wentOff: false, short: false };
+  return {
+    cameOn: p.enter > SUB_TOLERANCE_SEC,
+    wentOff: p.leave < end - SUB_TOLERANCE_SEC,
+    short: p.played < SHORT_PLAY_SEC
+  };
+}
+
+// Kolejność: skład wyjściowy (jak dziś), pod kreską zmiennicy po czasie wejścia, na końcu krótki czas gry.
+export function orderLineup(list, end) {
+  const rank = p => (p.info.short ? 2 : p.info.cameOn ? 1 : 0);
+  return list
+    .map((p, i) => ({ ...p, info: lineupInfo(p, end), i }))
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? a.enter - b.enter : 0) || a.i - b.i);
+}
+
+// Minuta jak w składach meczowych: 0:00–0:59 to 1', 5:39 to 6'.
+export function minuteMark(sec) {
+  return Math.floor(sec / 60) + 1 + "'";
+}
+
+export function clockTime(sec) {
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+
+function SubMarks({ p }) {
+  const marks = [];
+  if (p.info.cameOn) {
+    marks.push(<span key="on" className="subMark subMark--on" title={'Came on at ' + clockTime(p.enter)}>↑<span className="subMin">{minuteMark(p.enter)}</span></span>);
+  }
+  if (p.info.wentOff) {
+    marks.push(<span key="off" className="subMark subMark--off" title={'Went off at ' + clockTime(p.leave)}>↓<span className="subMin">{minuteMark(p.leave)}</span></span>);
+  }
+  return marks;
+}
+
+function RatingPill({ rating, isBest, reserveSpace, played, end }) {
   if (!rating || !Number.isFinite(rating.RatingOverall)) {
     return reserveSpace ? <span className="cardRatingSpacer" aria-hidden="true" /> : null;
   }
   const score = formatRatingScore(rating.RatingOverall);
   const rolePrefix = rating.Role ? rating.Role + ' · ' : '';
+  const playedNote = Number.isFinite(played) && end !== null ? ` · Played ${clockTime(played)} of ${clockTime(end)}` : '';
   return (
     <span
       className={'cardRatingBadge rating-badge--' + ratingTier(rating.RatingOverall) + (isBest ? ' rating-badge--best' : '')}
-      title={`${rolePrefix}Match rating ${score} / 10`}
+      title={`${rolePrefix}Match rating ${score} / 10${playedNote}`}
     >
       {isBest ? '★ ' : ''}{score}
     </span>
@@ -92,36 +144,50 @@ function MatchInfo({ match, replayIndex, onNick }) {
     for (const player of allPlayers) {
       if (player.TeamId !== teamId || seen.has(player.Nick)) continue;
       seen.add(player.Nick);
-      out.push({ nick: player.Nick, country: countryCode(player.Country), goals: goals.filter(g => g.Nick === player.Nick && !g.Nick.endsWith(OWN_GOAL)).length });
+      out.push({
+        nick: player.Nick, country: countryCode(player.Country), goals: goals.filter(g => g.Nick === player.Nick && !g.Nick.endsWith(OWN_GOAL)).length,
+        enter: player.EnterSec, leave: player.LeaveSec, played: player.SecondsPlayed
+      });
     }
     return out;
   }
 
   const tpl = pitchTemplate(match.StadiumFamily);
-  const red = side(match.RedTeamId);
-  const blue = side(match.BlueTeamId);
+  const redAll = side(match.RedTeamId);
+  const blueAll = side(match.BlueTeamId);
+  const end = matchEndSec([...redAll, ...blueAll]);
+  const red = orderLineup(redAll, end);
+  const blue = orderLineup(blueAll, end);
+  // ★ tylko dla gracza z co najmniej połową czasu meczu (bez danych o czasie: każdy)
+  const starEligible = p => end === null || !Number.isFinite(p.played) || p.played * 2 >= end;
 
   const matchRatings = !replay?.ConnectedHalves
     ? allRatings.filter(r => r.MatchId === match.MatchId)
     : [];
-  const bestRating = matchRatings.length > 0
-    ? Math.max(...matchRatings.map(r => Number(r.RatingOverall)).filter(Number.isFinite))
-    : -Infinity;
   const redRatings = matchCardPlayerRatings(red, 'red', matchRatings);
   const blueRatings = matchCardPlayerRatings(blue, 'blue', matchRatings);
   const hasAnyRating = redRatings.size > 0 || blueRatings.size > 0;
+  const eligibleScores = [...red.map(p => [p, redRatings]), ...blue.map(p => [p, blueRatings])]
+    .filter(([p]) => starEligible(p))
+    .map(([p, map]) => Number(map.get(p.nick)?.RatingOverall))
+    .filter(Number.isFinite);
+  const bestRating = eligibleScores.length > 0 ? Math.max(...eligibleScores) : -Infinity;
 
-  const roster = (list, color, ratingMap) => list.map(p => {
+  const roster = (list, color, ratingMap) => list.flatMap((p, idx) => {
     const r = ratingMap.get(p.nick) || null;
-    const isBest = Boolean(r && Number.isFinite(bestRating) && Math.abs(r.RatingOverall - bestRating) < 1e-9);
-    return (
+    const isBest = Boolean(r && starEligible(p) && Number.isFinite(bestRating) && Math.abs(r.RatingOverall - bestRating) < 1e-9);
+    const prev = list[idx - 1];
+    const divider = idx > 0 && (p.info.cameOn || p.info.short) && !(prev.info.cameOn || prev.info.short);
+    const row = (
       <li key={p.nick}>
-        <RatingPill rating={r} isBest={isBest} reserveSpace={hasAnyRating} />
+        <RatingPill rating={r} isBest={isBest} reserveSpace={hasAnyRating} played={p.played} end={end} />
         <PlayerMark country={p.country} color={color} />
         <NickButton nick={p.nick} found={isSearched(p.nick)} onNick={onNick} />
+        <SubMarks p={p} />
         <GoalBadge goals={p.goals} />
       </li>
     );
+    return divider ? [<li key={'sub-' + p.nick} className="subDivider" aria-hidden="true"></li>, row] : [row];
   });
 
   return (

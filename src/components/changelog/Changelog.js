@@ -5,6 +5,14 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.7.1',
+    date: '10.12.2026',
+    changes: [
+      'Replay cards now show substitutions: players who came on during the match are listed below a line with ↑ and the minute, players who went off get ↓ and the minute (for replays uploaded from now on)',
+      'The ★ best rating on a replay card goes only to players who played at least half of the match'
+    ]
+  },
+  {
     version: '3.7.0',
     date: '10.12.2026',
     changes: [

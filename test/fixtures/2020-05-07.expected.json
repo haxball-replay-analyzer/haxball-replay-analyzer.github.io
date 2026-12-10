@@ -4927,7 +4927,65 @@
     "bgType": "hockey",
     "bgWidth": 0,
     "bgHeight": 0
-   }
+   },
+   "playerTime": [
+    {
+     "nick": "arbanasi",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "sarah walker",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Neymar",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Marco Asensio",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "insane",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Gregor™🍺💘",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Lewus",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Alvaro",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    }
+   ]
   },
   {
    "stadium": {
@@ -9691,7 +9749,79 @@
     "bgType": "hockey",
     "bgWidth": 0,
     "bgHeight": 0
-   }
+   },
+   "playerTime": [
+    {
+     "nick": "arbanasi",
+     "team": "blue",
+     "from": 0,
+     "to": 20369,
+     "ticks": 20370
+    },
+    {
+     "nick": "sarah walker",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "thenotorious",
+     "team": "blue",
+     "from": 0,
+     "to": 28070,
+     "ticks": 28071
+    },
+    {
+     "nick": "Tasio",
+     "team": "blue",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Lewus",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Gregor™🍺💘",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "insane",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Alvaro",
+     "team": "red",
+     "from": 0,
+     "to": 36000,
+     "ticks": 36001
+    },
+    {
+     "nick": "Dele",
+     "team": "blue",
+     "from": 20370,
+     "to": 36000,
+     "ticks": 15631
+    },
+    {
+     "nick": "Neymar",
+     "team": "blue",
+     "from": 28071,
+     "to": 36000,
+     "ticks": 7930
+    }
+   ]
   }
  ],
  "positionsEvery": 3600,

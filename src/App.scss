@@ -1178,6 +1178,7 @@ table {
   min-height: 236px;
   box-sizing: border-box;
   padding: 22px 36px;
+  container-type: inline-size; // B-59: znaczniki zmian bez minuty na wąskiej karcie
 
   &--grass {
     background: #567342 repeating-linear-gradient(90deg, rgba(0, 0, 0, 0) 0 56px, rgba(0, 0, 0, 0.07) 56px 112px);
@@ -1516,6 +1517,46 @@ table {
 .cardRatingSpacer {
   flex: none;
   width: 44px;
+}
+
+// B-59: zmiana w trakcie meczu, „↑6'” wszedł, „↓6'” zszedł; zmiennicy pod przerywaną kreską.
+.subMark {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+
+  &--on {
+    color: #8fe08f;
+  }
+
+  &--off {
+    color: #ff9c8c;
+  }
+}
+
+// Wąska karta (telefon, dwie karty w rzędzie w wąskim oknie): sama strzałka, minuta w podpowiedzi.
+@container (max-width: 440px) {
+  .subMin {
+    display: none;
+  }
+
+  .subMark {
+    padding: 0 2px;
+  }
+}
+
+.pitchTeam li.subDivider {
+  align-self: stretch;
+  min-height: 0;
+  height: 0;
+  margin: 1px 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.45);
 }
 
 .pitchScore {
