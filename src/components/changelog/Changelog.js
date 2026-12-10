@@ -5,6 +5,15 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '3.6.2',
+    date: '10.12.2026',
+    changes: [
+      'Match ratings now also cover 4v4 Futsal (EU and LatAm) matches, not only 3v3 Big',
+      'New "Ratings" filter in the replay list shows only replays with rated matches (all or one match type)',
+      'The "How ratings work" guide now explains the rating scale and when a match is rated'
+    ]
+  },
+  {
     version: '3.6.1',
     date: '06.12.2026',
     changes: [
