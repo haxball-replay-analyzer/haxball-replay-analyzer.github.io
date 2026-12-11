@@ -20,6 +20,8 @@ export const MODES = [
 export const RATING_FILTERS = [
   ['any', 'All rated'],
   ['3v3_big', '3v3 Big'],
+  ['3v3_futsal_eu', '3v3 Futsal (EU)'],
+  ['3v3_futsal_latam', '3v3 Futsal (LatAm)'],
   ['4v4_futsal_eu', '4v4 Futsal (EU)'],
   ['4v4_futsal_latam', '4v4 Futsal (LatAm)'],
 ];

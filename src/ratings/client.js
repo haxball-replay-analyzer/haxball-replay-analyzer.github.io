@@ -7,6 +7,16 @@ export const SUPPORTED_RATING_PROFILES = Object.freeze({
     label: '3v3 Big',
     physicsSha256: BIG_3V3_PHYSICS_SHA256
   }),
+  '3v3_futsal_eu': Object.freeze({
+    profileKey: '3v3_futsal_eu',
+    label: '3v3 Futsal (EU)',
+    physicsSha256: null
+  }),
+  '3v3_futsal_latam': Object.freeze({
+    profileKey: '3v3_futsal_latam',
+    label: '3v3 Futsal (LatAm)',
+    physicsSha256: null
+  }),
   '4v4_futsal_eu': Object.freeze({
     profileKey: '4v4_futsal_eu',
     label: '4v4 Futsal (EU)',
@@ -21,6 +31,8 @@ export const SUPPORTED_RATING_PROFILES = Object.freeze({
 
 export const PROFILE_LABELS = Object.freeze({
   '3v3_big': '3v3 Big',
+  '3v3_futsal_eu': '3v3 Futsal (EU)',
+  '3v3_futsal_latam': '3v3 Futsal (LatAm)',
   '4v4_futsal_eu': '4v4 Futsal (EU)',
   '4v4_futsal_latam': '4v4 Futsal (LatAm)'
 });
@@ -70,9 +82,9 @@ export function isSupportedRatingMatch(match) {
   if (s.physicsSha256 === BIG_3V3_PHYSICS_SHA256) return true;
   if (s.goalCount !== 2) return false;
   if (!Array.isArray(match.redTeam) || !Array.isArray(match.blueTeam)) return false;
-  if (match.redTeam.length < 4 || match.blueTeam.length < 4) return false;
-  if (!Number.isFinite(s.width) || s.width < 550 || s.width > 950) return false;
-  if (!Number.isFinite(s.height) || s.height < 240 || s.height > 450) return false;
+  if (match.redTeam.length < 3 || match.blueTeam.length < 3) return false;
+  if (!Number.isFinite(s.width) || s.width < 540 || s.width > 950) return false;
+  if (!Number.isFinite(s.height) || s.height < 230 || s.height > 450) return false;
   if (!Number.isFinite(s.ballRadius) || s.ballRadius < 5.0 || s.ballRadius > 7.2) return false;
   return true;
 }
