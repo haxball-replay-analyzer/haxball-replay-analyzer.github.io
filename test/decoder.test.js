@@ -132,6 +132,14 @@ function invariantErrors(r) {
       if (m.kicks.length === 0 && m.possRed + m.possBlue > 0) errors.push(`${at}: posiadanie bez kopnięcia`);
     }
     if (m.possRed + m.possBlue > m.gameTicks + 1) errors.push(`${at}: posiadanie dłuższe niż mecz`);
+    // statsVersion 4 (U2): obrony zgodne z licznikami, oś czasu po ticku, gol samobójczy = przyrostek nicku
+    if (m.saves) {
+      if (m.savesRed + m.savesBlue !== m.saves.length) errors.push(`${at}: savesRed + savesBlue != saves.length`);
+      for (const p of m.player) if ((p.saves || 0) !== m.saves.filter((x) => x.player === p.nick).length) errors.push(`${at}: ${p.nick}: saves gracza != lista obron`);
+      for (const x of m.saves) if (x.player === x.shooter) errors.push(`${at}: obrona własnego strzału`);
+    }
+    if (m.timeline) for (let j = 1; j < m.timeline.length; j++) if (m.timeline[j].tick < m.timeline[j - 1].tick) { errors.push(`${at}: timeline nie po ticku`); break; }
+    for (const g of m.goals) if ('ownGoal' in g && g.ownGoal !== (typeof g.scorer === 'string' && g.scorer.endsWith(' (own goal)'))) errors.push(`${at}: ownGoal niezgodny ze strzelcem`);
     // B-59: czas gry w drużynie mieści się w meczu, a gracz z wpisem jest w składzie tej drużyny
     for (const t of m.playerTime || []) {
       if (!(t.from >= 0 && t.from <= t.to && t.to <= m.gameTicks)) errors.push(`${at}: ${t.nick}: czas gry ${t.from}–${t.to} poza meczem`);
