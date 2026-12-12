@@ -3689,7 +3689,40 @@ da.prototype = C(m.prototype, {
   f: nb
 }; Fa.b = !0; Fa.Rd = [
   Ta
-]; Fa.qd = function (a, b) {
+];
+// HBRA: listy kolizji świata przefiltrowane po maskach dysku (cGroup v, cMask h).
+// Płaszczyzny, odcinki i wierzchołki stadionu nie zmieniają masek ani położenia w trakcie gry,
+// więc lista dla pary masek jest stała; klucz to tożsamość i długość tablic świata (nowy stadion = nowe tablice).
+var hbraColCacheByU = new WeakMap();
+function hbraColCache(w) {
+  var cc = hbraColCacheByU.get(w.U);
+  if (undefined === cc || cc.qa !== w.qa || cc.J !== w.J || cc.nU !== w.U.length || cc.nqa !== w.qa.length || cc.nJ !== w.J.length) {
+    cc = { qa: w.qa, U: w.U, J: w.J, nqa: w.qa.length, nU: w.U.length, nJ: w.J.length, byV: new Map() };
+    hbraColCacheByU.set(w.U, cc);
+  }
+  return cc;
+}
+function hbraColLists(cc, v, h) {
+  var byH = cc.byV.get(v);
+  undefined === byH && (byH = new Map(), cc.byV.set(v, byH));
+  var lists = byH.get(h);
+  if (undefined === lists) {
+    var pick = function (arr) { var out = []; for (var i = 0; i < arr.length; i++) { var f = arr[i]; 0 != (f.h & v) && 0 != (f.v & h) && out.push(f) } return out };
+    lists = { qa: pick(cc.qa), U: pick(cc.U), J: pick(cc.J), Ubox: null };
+    // prostokąt odcinka powiększony o |bias| + 1: dalej od niego Qn niczego nie zmienia (d >= Z albo d < -bias)
+    var box = new Float64Array(4 * lists.U.length);
+    for (var i = 0; i < lists.U.length; i++) {
+      var s = lists.U[i], m = (s.Cc < 0 ? -s.Cc : s.Cc) + 1, x0, x1, y0, y1;
+      if (0 != 0 * s.vb) { var p = s.W.a, q = s.ca.a; x0 = p.x < q.x ? p.x : q.x; x1 = p.x < q.x ? q.x : p.x; y0 = p.y < q.y ? p.y : q.y; y1 = p.y < q.y ? q.y : p.y }
+      else { var r = s.Yj < 0 ? -s.Yj : s.Yj; x0 = s.Xd.x - r; x1 = s.Xd.x + r; y0 = s.Xd.y - r; y1 = s.Xd.y + r }
+      box[4 * i] = x0 - m; box[4 * i + 1] = x1 + m; box[4 * i + 2] = y0 - m; box[4 * i + 3] = y1 + m
+    }
+    lists.Ubox = box;
+    byH.set(h, lists)
+  }
+  return lists
+}
+Fa.qd = function (a, b) {
   a.replayVersion = b.replayVersion;
   if (null == b.F) a.F = null;
   else {
@@ -3739,16 +3772,19 @@ da.prototype = C(m.prototype, {
       d = d.Ca;
       null != this.replayVersion && 3 > this.replayVersion ? (e.x = f.x * d, e.y = f.y * d) : (e.x = (f.x + g.x) * d, e.y = (f.y + g.y) * d)
     }
+    var cc = hbraColCache(this), lists, zz, bx, bo, px, py; // HBRA: listy kolizji po maskach
     a = 0;
     for (b = this.F.length; a < b;) {
       d = a++;
       c = this.F[d];
       d += 1;
+      // HBRA: para dalej niż suma promieni + 1 w osi x albo y nie zderza się (Pn i jego nakładki nic nie robią)
       for (e = this.F.length; d < e;) f = this.F[d++],
-        0 != (f.h & c.v) && 0 != (f.v & c.h) && c.Pn(f);
+        0 != (f.h & c.v) && 0 != (f.v & c.h) && ((zz = f.Z + c.Z, zz < 0 && (zz = -zz), zz += 1, px = c.a.x - f.a.x, py = c.a.y - f.a.y, px > zz || px < -zz || py > zz || py < -zz) || c.Pn(f));
       if (0 != c.aa) {
+        lists = hbraColLists(cc, c.v, c.h);
         d = 0;
-        for (e = this.qa; d < e.length;) if (f = e[d], ++d, 0 != (f.h & c.v) && 0 != (f.v & c.h)) {
+        for (e = lists.qa; d < e.length;) if (f = e[d], ++d, !0) {
           var g = f.wa,
             k = c.a,
             g = f.Ua - (g.x * k.x + g.y * k.y) + c.Z;
@@ -3764,11 +3800,11 @@ da.prototype = C(m.prototype, {
           }
         }
         d = 0;
-        for (e = this.U; d < e.length;) f = e[d],
+        for (e = lists.U; d < e.length;) f = e[d],
           ++d,
-          0 != (f.h & c.v) && 0 != (f.v & c.h) && c.Qn(f);
+          (zz = c.Z < 0 ? -c.Z : c.Z, bx = lists.Ubox, bo = (d - 1) * 4, px = c.a.x, py = c.a.y, px + zz < bx[bo] || px - zz > bx[bo + 1] || py + zz < bx[bo + 2] || py - zz > bx[bo + 3]) || c.Qn(f);
         d = 0;
-        for (e = this.J; d < e.length;) if (f = e[d], ++d, 0 != (f.h & c.v) && 0 != (f.v & c.h) && (k = c.a, l = f.a, g = k.x - l.x, k = k.y - l.y, l = g * g + k * k, 0 < l && l <= c.Z * c.Z)) {
+        for (e = lists.J; d < e.length;) if (f = e[d], ++d, (k = c.a, l = f.a, g = k.x - l.x, k = k.y - l.y, l = g * g + k * k, 0 < l && l <= c.Z * c.Z)) {
           var l = Math.sqrt(l),
             g = g / l,
             k = k / l,
