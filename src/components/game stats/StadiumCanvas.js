@@ -267,7 +267,7 @@ export function PitchView({ stadium, label, maxHeightRatio = 0.8, children }) {
     const canvas = canvasRef.current;
     if (!canvas || !pxW) return;
     drawStadium(canvas.getContext('2d'), st, pxW / size.width);
-  }, [st, pxW, pxH, size.width]);
+  }); // po każdym renderze, jak inne płótna: kafle trawy/lodu ładują się asynchronicznie
 
   return (
     <div ref={frameRef} className="v4s-canvas-frame" style={css ? { height: css.height } : { aspectRatio: `${size.width} / ${size.height}` }}>
