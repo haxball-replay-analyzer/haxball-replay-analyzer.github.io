@@ -1,16 +1,18 @@
 import { useSelector, useDispatch } from "react-redux";
 import { selectStat, selectPlayer, selectHeatmap, selectRatingPlayer } from "../../slices/gameStatsSlice";
 import { setRatingsInfoOpen } from "../../slices/mainModeSlice";
-import React from "react";
 import {
   RATING_COMPONENTS,
   componentBarGeometry,
   findMatchRating,
   formatRatingScore,
   formatRoleWeights,
+  ineligibleReasonLabel,
+  isSupportedRatingMatch,
   matchPlayerRatings,
   ratingTier,
-  resolveMatchProfileLabel
+  resolveMatchProfileLabel,
+  shouldShowIneligibleBanner
 } from "../../ratings/client";
 
 const ROLE_COLORS = {
@@ -20,14 +22,201 @@ const ROLE_COLORS = {
   ATT: '#34d399'
 };
 
-function PlayerStats() {
+// Kolumny liczb w tabeli; `layer` = warstwa mapy gracza po kliknięciu liczby.
+const STAT_COLUMNS = [
+  { key: 'goals', label: 'Goals', layer: 'Goals' },
+  { key: 'assists', label: 'Assists', layer: 'Assists' },
+  { key: 'kicks', label: 'Kicks', layer: 'Kicks' },
+  { key: 'passes', label: 'Passes', layer: 'Passes' },
+  { key: 'shots', label: 'On goal', title: 'Shots on goal', layer: 'Shots' }
+];
+const SPACE_COLUMNS = [
+  { key: 'bumps', label: 'Bumps' },
+  { key: 'touches', label: 'Touches' }
+];
 
+// Gracze meczu w kolejności drużyn: najpierw Red, potem Blue (kolejność z `match.player`).
+export function matchPlayers(match) {
+  const out = [];
+  const byNick = new Map((match.player || []).map((p) => [p.nick, p]));
+  const seen = new Set();
+  for (const team of ['red', 'blue']) {
+    const list = team === 'red' ? match.redTeam || [] : match.blueTeam || [];
+    const ordered = (match.player || []).filter((p) => list.includes(p.nick)).map((p) => p.nick);
+    for (const nick of list) if (!ordered.includes(nick)) ordered.push(nick);
+    for (const nick of ordered) {
+      if (seen.has(nick)) continue;
+      seen.add(nick);
+      out.push({ nick, team, nation: byNick.get(nick)?.nation || null });
+    }
+  }
+  return out;
+}
+
+// Liczby gracza z tablic meczu (jak dawny widok: asysta liczy się, gdy gracz nie jest strzelcem).
+export function playerCounts(match) {
+  const counts = new Map();
+  const get = (nick) => {
+    let c = counts.get(nick);
+    if (!c) {
+      c = { goals: 0, assists: 0, kicks: 0, passes: 0, shots: 0, bumps: 0, touches: 0 };
+      counts.set(nick, c);
+    }
+    return c;
+  };
+  for (const g of match.goals || []) {
+    if (g.scorer != null) get(g.scorer).goals++;
+    if (g.assist?.player != null && g.assist.player !== g.scorer) get(g.assist.player).assists++;
+  }
+  for (const k of match.kicks || []) get(k.player).kicks++;
+  for (const p of match.passes || []) get(p.player).passes++;
+  for (const s of match.shots || []) get(s.player).shots++;
+  if (match.spaceMode) {
+    for (const nick of match.bumps || []) get(nick).bumps++;
+    for (const nick of match.touches || []) get(nick).touches++;
+  }
+  return { get };
+}
+
+// Gracz mapy: wybrany, gdy grał w meczu; inaczej pierwszy gracz Red (albo Blue).
+export function resolveMapPlayer(match, selectedPlayer) {
+  const red = match.redTeam || [], blue = match.blueTeam || [];
+  if (selectedPlayer !== -1 && (red.includes(selectedPlayer) || blue.includes(selectedPlayer))) return selectedPlayer;
+  return red[0] ?? blue[0] ?? null;
+}
+
+function tierClass(score) {
+  const t = ratingTier(score);
+  if (t === 'elite' || t === 'good') return ' good';
+  if (t === 'below' || t === 'low') return ' low';
+  return '';
+}
+
+function sortRows(rows, sort) {
+  if (sort === 'rating') {
+    return rows.slice().sort((a, b) => {
+      const sa = a.rating && Number.isFinite(a.rating.ratingOverall) ? a.rating.ratingOverall : -Infinity;
+      const sb = b.rating && Number.isFinite(b.rating.ratingOverall) ? b.rating.ratingOverall : -Infinity;
+      return sb - sa;
+    });
+  }
+  if (typeof sort === 'string' && sort !== 'team') {
+    return rows.slice().sort((a, b) => (b.counts[sort] || 0) - (a.counts[sort] || 0));
+  }
+  return rows;
+}
+
+function RatingBanners({ match, mtc, onRetry }) {
+  const dispatch = useDispatch();
+  const ratings = useSelector((state) => state.gameStats.ratings);
+  const connectedHalves = useSelector((state) => state.gameStats.connectedHalves);
+  const isCandidate = !connectedHalves && isSupportedRatingMatch(match);
+  if (!isCandidate) return null;
+  const matchRating = ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
+  const infoLink = (
+    <button type="button" className="v4s-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>How ratings work</button>
+  );
+
+  if (ratings?.status === 'loading' || ratings?.status === 'queued' || ratings?.status === 'processing') {
+    return (
+      <div className="v4s-banner pending" role="status">
+        <span className="v4s-banner-text">
+          <span className="rating-spinner" aria-hidden="true" />
+          Calculating match ratings…
+          {ratings.status === 'queued' && ratings.position > 1 ? ` (queue #${ratings.position})` : ''}
+        </span>
+        {infoLink}
+      </div>
+    );
+  }
+  if (ratings?.status === 'timeout') {
+    return (
+      <div className="v4s-banner muted">
+        <span className="v4s-banner-text">Ratings are still calculating.</span>
+        <span className="v4s-banner-text">
+          {typeof onRetry === 'function' && (
+            <button type="button" className="v4s-btn ghost small" onClick={onRetry}>Retry</button>
+          )}
+          {infoLink}
+        </span>
+      </div>
+    );
+  }
+  if (ratings?.status === 'ready' && shouldShowIneligibleBanner(matchRating)) {
+    return (
+      <div className="v4s-banner muted">
+        <span className="v4s-banner-text">{ineligibleReasonLabel(matchRating.ineligibleReason)}</span>
+        {infoLink}
+      </div>
+    );
+  }
+  return null;
+}
+
+function RatingBreakdown({ row, isBest, profileLabel, version, onClose }) {
+  const dispatch = useDispatch();
+  const pr = row.rating;
+  const roleMix = formatRoleWeights(pr.roleWeights);
+  return (
+    <div className="v4s-card v4s-breakdown" aria-label={'Rating breakdown of ' + row.nick}>
+      <div className="v4s-breakdown-head">
+        <div className="v4s-breakdown-title">
+          <strong>{row.nick}</strong>
+          <span className={'v4s-rate static' + tierClass(pr.ratingOverall) + (isBest ? ' best' : '')}>
+            {isBest ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)} / 10
+          </span>
+          {isBest && <span className="v4s-best-tag">Best in match</span>}
+          {pr.isAnomaly && <span className="v4s-anomaly-tag">Unusual match profile</span>}
+        </div>
+        <div className="v4s-breakdown-meta">
+          <span>
+            {profileLabel ? profileLabel + ' · ' : ''}{Number(pr.minutesPlayed || 0).toFixed(1)} min · v{version}
+          </span>
+          <button type="button" className="v4s-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>How ratings work</button>
+          <button type="button" className="v4s-ibtn small" aria-label="Close rating breakdown" onClick={onClose}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      </div>
+      <div className="v4s-comps">
+        {RATING_COMPONENTS.map(({ key, label }) => {
+          const bar = componentBarGeometry(pr.components ? pr.components[key] : 0);
+          return (
+            <div className="v4s-comp" key={key}>
+              <span className="v4s-comp-label">{label}</span>
+              <div className="v4s-comp-track" aria-hidden="true">
+                <div className="neg">{bar.side === 'negative' && <span style={{ width: bar.widthPct + '%' }} />}</div>
+                <span className="zero" />
+                <div className="pos">{bar.side === 'positive' && <span style={{ width: bar.widthPct + '%' }} />}</div>
+              </div>
+              <span className={'v4s-comp-value ' + bar.side}>{bar.formatted}</span>
+            </div>
+          );
+        })}
+      </div>
+      {roleMix.length > 0 && (
+        <div className="v4s-mix">
+          <span className="v4s-muted">Role mix: {roleMix.map((rm) => `${rm.role} ${rm.pct}%`).join(', ')}</span>
+          <div className="v4s-mix-bar" aria-hidden="true">
+            {roleMix.map((rm) => (
+              <span key={rm.role} title={`${rm.role}: ${rm.pct}%`} style={{ flexGrow: rm.pct, backgroundColor: ROLE_COLORS[rm.role] || '#64748b' }} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlayerStats({ onRetryRatings }) {
   const match = useSelector((state) => state.gameStats.matches);
   const mtc = useSelector((state) => state.gameStats.selectedMatch);
-  const par = useSelector((state) => state.gameStats.selectedStat);
+  const sortState = useSelector((state) => state.gameStats.selectedStat);
   const ratings = useSelector((state) => state.gameStats.ratings);
   const connectedHalves = useSelector((state) => state.gameStats.connectedHalves);
   const selectedRatingPlayer = useSelector((state) => state.gameStats.selectedRatingPlayer);
+  const selectedPlayer = useSelector((state) => state.gameStats.selectedPlayer);
+  const selectedHeatmap = useSelector((state) => state.gameStats.selectedHeatmap);
   const dispatch = useDispatch();
 
   const currentMatch = match[mtc];
@@ -37,278 +226,156 @@ function PlayerStats() {
   const ratedByNick = hasRatings
     ? matchPlayerRatings(currentMatch.player, currentMatch.redTeam, currentMatch.blueTeam, matchRating.players)
     : new Map();
+  const ratingVersion = matchRating?.ratingVersion || ratings?.ratingVersion || 1;
 
   let bestRating = -Infinity;
-  if (hasRatings) {
-    for (const pr of ratedByNick.values()) {
-      if (Number.isFinite(pr.ratingOverall) && pr.ratingOverall > bestRating) {
-        bestRating = pr.ratingOverall;
-      }
+  for (const pr of ratedByNick.values()) {
+    if (Number.isFinite(pr.ratingOverall) && pr.ratingOverall > bestRating) bestRating = pr.ratingOverall;
+  }
+  const isBest = (pr) => Boolean(pr && Number.isFinite(bestRating) && Math.abs(pr.ratingOverall - bestRating) < 1e-9);
+
+  const counts = playerCounts(currentMatch);
+  const baseRows = matchPlayers(currentMatch).map((p) => ({
+    ...p,
+    counts: counts.get(p.nick),
+    rating: ratedByNick.get(p.nick) || null
+  }));
+  const sort = typeof sortState === 'string' && (sortState !== 'rating' || hasRatings) ? sortState : 'team';
+  const rows = sortRows(baseRows, sort);
+  const mapPlayer = resolveMapPlayer(currentMatch, selectedPlayer);
+  const columns = currentMatch.spaceMode ? [...STAT_COLUMNS, ...SPACE_COLUMNS] : STAT_COLUMNS;
+  const breakdownRow = hasRatings ? rows.find((r) => r.nick === selectedRatingPlayer && r.rating) : null;
+
+  function showOnMap(nick, layer) {
+    dispatch(selectPlayer(nick));
+    dispatch(selectHeatmap(layer));
+    // Na wąskim ekranie mapa jest pod tabelą: przewiń do niej, żeby było widać zmianę.
+    if (window.matchMedia && window.matchMedia('(max-width: 899px)').matches) {
+      const el = document.getElementById('v4s-map');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
-  let rows = [];
-  for (let i = 0; i < currentMatch.player.length; i++) {
-    const pr = currentMatch.player[i];
-    let prGoals = 0, prAssists = 0, prKicks = 0, prPasses = 0, prShots = 0, prBumps = 0, prTouches = 0;
-    for (let j = 0; j < currentMatch.goals.length; j++) {
-      if (currentMatch.goals[j].scorer === pr.nick) prGoals++;
-      else if (currentMatch.goals[j].assist?.player === pr.nick) prAssists++;
-    }
-    for (let j = 0; j < currentMatch.kicks.length; j++) if (currentMatch.kicks[j].player === pr.nick) prKicks++;
-    for (let j = 0; j < currentMatch.passes.length; j++) if (currentMatch.passes[j].player === pr.nick) prPasses++;
-    for (let j = 0; j < currentMatch.shots.length; j++) if (currentMatch.shots[j].player === pr.nick) prShots++;
-    if (currentMatch.spaceMode) {
-      for (let j = 0; j < currentMatch.bumps.length; j++) if (currentMatch.bumps[j] === pr.nick) prBumps++;
-      for (let j = 0; j < currentMatch.touches.length; j++) if (currentMatch.touches[j] === pr.nick) prTouches++;
-    }
-    const cols = currentMatch.spaceMode
-      ? [pr.nick, pr.nation, prGoals, prAssists, prKicks, prPasses, prShots, prBumps, prTouches]
-      : [pr.nick, pr.nation, prGoals, prAssists, prKicks, prPasses, prShots];
-    rows.push({
-      nick: pr.nick,
-      nation: pr.nation,
-      cols,
-      rating: ratedByNick.get(pr.nick) || null
-    });
+  function header(key, label, title) {
+    const on = sort === key;
+    return (
+      <button
+        type="button"
+        className={'v4s-sort' + (on ? ' on' : '') + (key === 'team' ? ' left' : '')}
+        aria-pressed={on}
+        title={title ? 'Sort by ' + title.toLowerCase() : key === 'team' ? 'Sort by team' : 'Sort by ' + label.toLowerCase()}
+        onClick={() => dispatch(selectStat(key))}
+      >
+        {label}{on && key !== 'team' ? ' ▾' : ''}
+      </button>
+    );
   }
-
-  if (par === 'rating' && hasRatings) {
-    rows = rows
-      .filter((r) => currentMatch.redTeam.includes(r.nick) || currentMatch.blueTeam.includes(r.nick))
-      .sort((a, b) => {
-        const sa = a.rating ? a.rating.ratingOverall : -Infinity;
-        const sb = b.rating ? b.rating.ratingOverall : -Infinity;
-        return sb - sa;
-      });
-  } else if (typeof par === 'number' && par > 0) {
-    const sorted = [];
-    for (const r of rows) {
-      if (!currentMatch.redTeam.includes(r.nick) && !currentMatch.blueTeam.includes(r.nick)) continue;
-      const idx = sorted.findIndex((other) => r.cols[par] >= other.cols[par]);
-      if (idx === -1) sorted.push(r);
-      else sorted.splice(idx, 0, r);
-    }
-    rows = sorted;
-  } else {
-    const ordered = [];
-    for (const r of rows) {
-      if (currentMatch.redTeam.includes(r.nick)) ordered.splice(0, 0, r);
-      else if (currentMatch.blueTeam.includes(r.nick)) ordered.push(r);
-    }
-    rows = ordered;
-  }
-
-  function handleHeaderSort(statKey) {
-    dispatch(selectStat(statKey));
-  }
-
-  function handleMouseOver(e) {
-    e.target.style.cursor = 'pointer';
-    e.target.bgColor = 'darkgrey';
-  }
-
-  function handleMouseOut(e) {
-    e.target.bgColor = '';
-  }
-
-  function showHeatMap(e) {
-    e.target.style.cursor = 'pointer';
-    e.target.bgColor = 'darkgrey';
-    if (e.target.className === 'leftStat') {
-      dispatch(selectHeatmap('Heatmap'));
-      dispatch(selectPlayer(e.target.textContent.substring(1)));
-    }
-  }
-
-  function changeHeatmap(e) {
-    dispatch(selectPlayer(e.target.attributes.player.value));
-    dispatch(selectHeatmap(e.target.attributes.stat.value));
-  }
-
-  function toggleBreakdown(nick) {
-    dispatch(selectRatingPlayer(selectedRatingPlayer === nick ? null : nick));
-  }
-
-  const colCount = 6 + (currentMatch.spaceMode ? 2 : 0) + (hasRatings ? 2 : 0);
 
   return (
-    <tbody>
-      <tr style={{ height: 10 }}>
-        <td> </td>
-      </tr>
-      <tr>
-        <td className="leftStat" style={{ width: '25%' }} onClick={() => handleHeaderSort(0)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Players</td>
-        <td className="centerStat" onClick={() => handleHeaderSort(2)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Goals</td>
-        <td className="centerStat" onClick={() => handleHeaderSort(3)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Assists</td>
-        <td className="centerStat" onClick={() => handleHeaderSort(4)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Kicks</td>
-        <td className="centerStat" onClick={() => handleHeaderSort(5)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Passes</td>
-        <td className="centerStat" onClick={() => handleHeaderSort(6)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Shots On Goal</td>
-        {currentMatch.spaceMode && (
-          <>
-            <td className="centerStat" onClick={() => handleHeaderSort(7)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Bumps</td>
-            <td className="centerStat" onClick={() => handleHeaderSort(8)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut}>Touches</td>
-          </>
-        )}
+    <section className="v4s-section" aria-labelledby="v4s-players-h">
+      <div className="v4s-section-head">
+        <h2 id="v4s-players-h" className="v4s-h2">Players</h2>
         {hasRatings && (
-          <>
-            <td className="centerStat rating-header-role">Role</td>
-            <td
-              className={`centerStat rating-header-sort${par === 'rating' ? ' active' : ''}`}
-              onClick={() => handleHeaderSort('rating')}
-              onMouseOver={handleMouseOver}
-              onMouseOut={handleMouseOut}
-              title="Sort by match rating"
-            >
-              Rating{par === 'rating' ? ' ▼' : ''}
-            </td>
-          </>
+          <span className="v4s-muted">
+            {profileLabel ? `${profileLabel} ratings` : 'Match ratings'}, v{ratingVersion} ·{' '}
+            <button type="button" className="v4s-link" onClick={() => dispatch(setRatingsInfoOpen(true))}>How ratings work</button>
+          </span>
         )}
-      </tr>
-      {rows.map((row, index) => {
-        const stat = row.cols;
-        const pr = row.rating;
-        const isBest = pr && Number.isFinite(bestRating) && Math.abs(pr.ratingOverall - bestRating) < 1e-9;
-        const isExpanded = Boolean(hasRatings && pr && selectedRatingPlayer === row.nick);
-        const roleMix = pr ? formatRoleWeights(pr.roleWeights) : [];
-
-        return (
-          <React.Fragment key={row.nick + '-' + index}>
-            <tr style={{ height: 5 }}></tr>
-            <tr style={{ backgroundColor: currentMatch.redTeam.includes(row.nick) ? '#9c0603' : '#244a67' }}>
-              <td className="leftStat" onMouseOver={showHeatMap} onMouseOut={handleMouseOut}>
-                <div className={"flagico f-" + stat[1]} /> {stat[0]}
-              </td>
-              <td className="centerStat" onClick={changeHeatmap} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} stat={"Goals"} player={stat[0]}>{stat[2]}</td>
-              <td className="centerStat" onClick={changeHeatmap} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} stat={"Assists"} player={stat[0]}>{stat[3]}</td>
-              <td className="centerStat" onClick={changeHeatmap} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} stat={"Kicks"} player={stat[0]}>{stat[4]}</td>
-              <td className="centerStat" onClick={changeHeatmap} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} stat={"Passes"} player={stat[0]}>{stat[5]}</td>
-              <td className="centerStat" onClick={changeHeatmap} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} stat={"Shots"} player={stat[0]}>{stat[6]}</td>
-              {currentMatch.spaceMode && (
-                <>
-                  <td className="centerStat">{stat[7]}</td>
-                  <td className="centerStat">{stat[8]}</td>
-                </>
-              )}
-              {hasRatings && (
-                <>
-                  <td className="centerStat">
-                    {pr ? (
-                      <span className={`rating-role-pill rating-role-pill--${String(pr.role || '').toLowerCase()}`}>
-                        {pr.role}
-                      </span>
-                    ) : (
-                      <span className="rating-empty-cell">—</span>
-                    )}
-                  </td>
-                  <td className="centerStat">
-                    {pr ? (
+      </div>
+      <RatingBanners match={currentMatch} mtc={mtc} onRetry={onRetryRatings} />
+      <p className="v4s-hint">
+        Click a number to see it on the player map.{hasRatings ? ' Click a rating for its breakdown.' : ''} Click a column to sort.
+      </p>
+      <div className="v4s-card v4s-table-wrap">
+        <table className={'v4s-table' + (hasRatings ? ' rated' : '')}>
+          <thead>
+            <tr>
+              <th scope="col" className="v4s-col-player" aria-sort={sort === 'team' ? 'other' : 'none'}>{header('team', 'Player')}</th>
+              {columns.map((c) => (
+                <th scope="col" key={c.key} aria-sort={sort === c.key ? 'descending' : 'none'}>{header(c.key, c.label, c.title)}</th>
+              ))}
+              {hasRatings && <th scope="col"><span className="v4s-th-static">Role</span></th>}
+              {hasRatings && <th scope="col" aria-sort={sort === 'rating' ? 'descending' : 'none'}>{header('rating', 'Rating', 'Match rating')}</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const pr = row.rating;
+              const best = isBest(pr);
+              const open = Boolean(breakdownRow && breakdownRow.nick === row.nick);
+              return (
+                <tr key={row.team + '|' + row.nick}>
+                  <th scope="row" className="v4s-col-player">
+                    <span className="v4s-player">
+                      <span className={'v4s-team-dot ' + row.team} aria-hidden="true" />
+                      {row.nation ? <span className={'flagico f-' + row.nation} aria-hidden="true" /> : <span className="v4s-flag-empty" aria-hidden="true" />}
                       <button
                         type="button"
-                        className={`rating-badge rating-badge--${ratingTier(pr.ratingOverall)}${isBest ? ' rating-badge--best' : ''}`}
-                        aria-expanded={isExpanded}
-                        onClick={() => toggleBreakdown(row.nick)}
-                        title="Show rating breakdown"
+                        className={'v4s-nick' + (mapPlayer === row.nick && selectedHeatmap === 'Heatmap' ? ' on' : '')}
+                        title={'Show heatmap of ' + row.nick}
+                        onClick={() => showOnMap(row.nick, 'Heatmap')}
                       >
-                        {isBest ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)}
+                        {row.nick}
                       </button>
-                    ) : (
-                      <span className="rating-empty-cell">—</span>
-                    )}
-                  </td>
-                </>
-              )}
-            </tr>
-            {isExpanded && (
-              <tr className="rating-breakdown-row">
-                <td colSpan={colCount}>
-                  <div className="rating-breakdown">
-                    <div className="rating-breakdown-header">
-                      <div className="rating-breakdown-title">
-                        <strong>{row.nick}</strong>
-                        <span className={`rating-badge rating-badge--${ratingTier(pr.ratingOverall)}${isBest ? ' rating-badge--best' : ''}`}>
-                          {isBest ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)} / 10
-                        </span>
-                        {isBest && <span className="rating-mvp-tag">Best in match</span>}
-                        {pr.isAnomaly && <span className="rating-anomaly-tag">Unusual match profile</span>}
-                      </div>
-                      <div className="rating-breakdown-meta">
-                        {profileLabel && (
-                          <>
-                            <span>{profileLabel}</span>
-                            <span>·</span>
-                          </>
-                        )}
-                        <span>{Number(pr.minutesPlayed || 0).toFixed(1)} min</span>
-                        <span>·</span>
-                        <span>v{matchRating?.ratingVersion || ratings.ratingVersion || 1}</span>
+                      <span className="v4s-sr">{row.team === 'red' ? 'Red team' : 'Blue team'}</span>
+                    </span>
+                  </th>
+                  {columns.map((c) => {
+                    const v = row.counts[c.key] || 0;
+                    if (!c.layer) return <td key={c.key}><span className={'v4s-num' + (v === 0 ? ' zero' : '')}>{v}</span></td>;
+                    const on = mapPlayer === row.nick && selectedHeatmap === c.layer;
+                    return (
+                      <td key={c.key}>
                         <button
                           type="button"
-                          className="rating-info-link"
-                          onClick={() => dispatch(setRatingsInfoOpen(true))}
+                          className={'v4s-cell' + (v === 0 ? ' zero' : '') + (on ? ' on' : '')}
+                          aria-pressed={on}
+                          aria-label={`${v} ${(c.title || c.label).toLowerCase()} by ${row.nick}, show on map`}
+                          onClick={() => showOnMap(row.nick, c.layer)}
                         >
-                          How ratings work
+                          {v}
                         </button>
-                      </div>
-                    </div>
-
-                    <div className="rating-comp-list">
-                      {RATING_COMPONENTS.map(({ key, label }) => {
-                        const val = pr.components ? pr.components[key] : 0;
-                        const bar = componentBarGeometry(val);
-                        return (
-                          <div className="rating-comp-row" key={key}>
-                            <span className="rating-comp-label">{label}</span>
-                            <div className="rating-comp-track" aria-hidden="true">
-                              <div className="rating-comp-half rating-comp-half--neg">
-                                {bar.side === 'negative' && (
-                                  <div className="rating-comp-fill rating-comp-fill--negative" style={{ width: `${bar.widthPct}%` }} />
-                                )}
-                              </div>
-                              <div className="rating-comp-zero" />
-                              <div className="rating-comp-half rating-comp-half--pos">
-                                {bar.side === 'positive' && (
-                                  <div className="rating-comp-fill rating-comp-fill--positive" style={{ width: `${bar.widthPct}%` }} />
-                                )}
-                              </div>
-                            </div>
-                            <span className={`rating-comp-value rating-comp-value--${bar.side}`}>
-                              {bar.formatted}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {roleMix.length > 0 && (
-                      <div className="rating-role-mix">
-                        <div className="rating-role-mix-label">
-                          Role mix:{' '}
-                          {roleMix.map((rm) => `${rm.role} ${rm.pct}%`).join(' · ')}
-                        </div>
-                        <div className="rating-role-bar" aria-hidden="true">
-                          {roleMix.map((rm) => (
-                            <div
-                              key={rm.role}
-                              className="rating-role-segment"
-                              style={{
-                                width: `${rm.pct}%`,
-                                backgroundColor: ROLE_COLORS[rm.role] || '#64748b'
-                              }}
-                              title={`${rm.role}: ${rm.pct}%`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            )}
-          </React.Fragment>
-        );
-      })}
-    </tbody>
+                      </td>
+                    );
+                  })}
+                  {hasRatings && (
+                    <td>
+                      {pr ? (
+                        <span className={'v4s-role ' + String(pr.role || '').toLowerCase()}>{pr.role}</span>
+                      ) : <span className="v4s-muted">—</span>}
+                    </td>
+                  )}
+                  {hasRatings && (
+                    <td>
+                      {pr ? (
+                        <button
+                          type="button"
+                          className={'v4s-rate' + tierClass(pr.ratingOverall) + (best ? ' best' : '') + (open ? ' open' : '')}
+                          aria-expanded={open}
+                          title="Show rating breakdown"
+                          onClick={() => dispatch(selectRatingPlayer(open ? null : row.nick))}
+                        >
+                          {best ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)}
+                        </button>
+                      ) : <span className="v4s-muted">—</span>}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {breakdownRow && (
+        <RatingBreakdown
+          row={breakdownRow}
+          isBest={isBest(breakdownRow.rating)}
+          profileLabel={profileLabel}
+          version={ratingVersion}
+          onClose={() => dispatch(selectRatingPlayer(null))}
+        />
+      )}
+    </section>
   );
 }
 

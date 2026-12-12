@@ -1,11 +1,27 @@
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useRef, useEffect } from 'react';
-import { drawStadium, stadiumSize, fitSize } from './StadiumCanvas';
+import { drawStadium, stadiumSize, fitSize, useElementWidth, redAttacksRight } from './StadiumCanvas';
+import { matchPlayers, playerCounts, resolveMapPlayer } from './PlayerStats';
+import { selectHeatmap, selectPlayer } from '../../slices/gameStatsSlice';
 
-// Ramka podglądu na stronie (px CSS). Mapa mieści się w niej w swoich proporcjach.
-const PREVIEW_W = 500, PREVIEW_H = 250;
 // Limit płótna eksportu: przeglądarki mają ok. 32767 px na bok i 268 Mpx powierzchni.
 const EXPORT_MAX_SIDE = 16384, EXPORT_MAX_AREA = 200e6;
+
+// Warstwy mapy gracza: wartość w stanie (`selectedHeatmap`), etykieta, klucz liczby gracza, rzeczownik.
+const LAYERS = [
+  { id: 'Heatmap', label: 'Heatmap' },
+  { id: 'Goals', label: 'Goals', key: 'goals', noun: ['goal', 'goals'] },
+  { id: 'Assists', label: 'Assists', key: 'assists', noun: ['assist', 'assists'] },
+  { id: 'Kicks', label: 'Kicks', key: 'kicks', noun: ['kick', 'kicks'] },
+  { id: 'Passes', label: 'Passes', key: 'passes', noun: ['pass', 'passes'] },
+  { id: 'Shots', label: 'Shots', key: 'shots', noun: ['shot on goal', 'shots on goal'] }
+];
+
+const TEAM_COLORS = {
+  red: { solid: '#ff6b62', rgb: '255, 92, 84' },
+  blue: { solid: '#6d9eff', rgb: '96, 146, 255' }
+};
+const HALO = 'rgba(20, 27, 31, 0.6)';
 
 function useHeatmapData() {
   const match = useSelector(state => state.gameStats.matches)
@@ -14,158 +30,249 @@ function useHeatmapData() {
   const playerList = useSelector(state => state.gameStats.playerList)
   const selectedPlayer = useSelector(state => state.gameStats.selectedPlayer)
   const selectedHeatmap = useSelector(state => state.gameStats.selectedHeatmap)
-  return { match, mtc, playerPos, playerList, selectedPlayer, selectedHeatmap };
+  const m = match[mtc];
+  const player = resolveMapPlayer(m, selectedPlayer);
+  const team = (m.blueTeam || []).includes(player) && !(m.redTeam || []).includes(player) ? 'blue' : 'red';
+  const layer = LAYERS.find((l) => l.id === selectedHeatmap) || LAYERS[0];
+  return { match, mtc, playerPos, playerList, player, team, layer };
 }
 
-function drawArrow(ctx, from, to) {
-  var headlen = 15; // długość grotu w jednostkach gry
-  var dx = to.x - from.x;
-  var dy = to.y - from.y;
-  var angle = Math.atan2(dy, dx);
+function playerPositions({ playerPos, playerList, mtc, player }) {
+  const idx = playerList.indexOf(player);
+  if (idx < 0 || !playerPos[mtc]) return undefined;
+  return playerPos[mtc][idx];
+}
+
+// Linia z ciemną obwódką: znaczniki w kolorze drużyny są widoczne na każdym tle mapy.
+function strokeHalo(ctx, path, color, width) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.lineTo(to.x, to.y);
-  ctx.lineTo(to.x - headlen * Math.cos(angle - Math.PI / 6), to.y - headlen * Math.sin(angle - Math.PI / 6));
-  ctx.moveTo(to.x, to.y);
-  ctx.lineTo(to.x - headlen * Math.cos(angle + Math.PI / 6), to.y - headlen * Math.sin(angle + Math.PI / 6));
+  path();
+  ctx.strokeStyle = HALO;
+  ctx.lineWidth = width + 3;
+  ctx.stroke();
+  ctx.beginPath();
+  path();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
   ctx.stroke();
 }
 
-// Rysuje mapę i heatmapę w skali `scale` (piksele płótna na jednostkę gry).
+function dot(ctx, x, y, r, fill, ring) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = ring;
+  ctx.stroke();
+}
+
+function arrowPath(ctx, from, to) {
+  const headlen = 15; // długość grotu w jednostkach gry
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  return () => {
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.lineTo(to.x - headlen * Math.cos(angle - Math.PI / 6), to.y - headlen * Math.sin(angle - Math.PI / 6));
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - headlen * Math.cos(angle + Math.PI / 6), to.y - headlen * Math.sin(angle + Math.PI / 6));
+  };
+}
+
+// Rysuje mapę i warstwę gracza w skali `scale` (piksele płótna na jednostkę gry).
 // Wszystkie rozmiary (linie, kółka, przezroczystość) są w jednostkach gry, więc obraz wygląda tak samo w każdej skali.
-function drawHeatmap(ctx, scale, { match, mtc, playerPos, playerList, selectedPlayer, selectedHeatmap }) {
-  drawStadium(ctx, match[mtc].stadium, scale);
+function drawHeatmap(ctx, scale, data) {
+  const { match, mtc, player, team, layer } = data;
+  const m = match[mtc];
+  drawStadium(ctx, m.stadium, scale);
+  if (player == null) return;
+  const col = TEAM_COLORS[team];
 
-  var player = selectedPlayer;
-  if (player === -1) player = match[mtc].redTeam[0];
-
-  if (selectedHeatmap === 'Heatmap') {
-    ctx.fillStyle = "rgba(255, 0, 0, 0.006)";
-    const pos = playerPos[mtc][playerList.indexOf(player)];
-    if (pos === undefined) return;
-    for (var i = 0; i < pos.length; i++) {
+  if (layer.id === 'Heatmap') {
+    const pos = playerPositions(data);
+    if (!pos) return;
+    ctx.fillStyle = `rgba(${col.rgb}, 0.006)`;
+    for (let i = 0; i < pos.length; i++) {
       ctx.beginPath();
       ctx.arc(pos[i].x, pos[i].y, 15, 0, 2 * Math.PI);
       ctx.fill();
     }
-  } else {
-    const stat = selectedHeatmap.split(' ')[0];
-    if (stat === 'Goals') {
-      for (let goal of match[mtc].goals) {
-        // w trybie „space” gol nie ma współrzędnych strzału
-        if (goal.scorer === player && goal.shot && goal.ballCoord) {
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 5;
-          ctx.moveTo(goal.shot.x, goal.shot.y);
-          ctx.lineTo(goal.ballCoord.x, goal.ballCoord.y);
-          ctx.stroke();
-        }
+  } else if (layer.id === 'Goals') {
+    for (const goal of m.goals) {
+      // w trybie „space” gol nie ma współrzędnych strzału
+      if (goal.scorer === player && goal.shot && goal.ballCoord) {
+        strokeHalo(ctx, () => { ctx.moveTo(goal.shot.x, goal.shot.y); ctx.lineTo(goal.ballCoord.x, goal.ballCoord.y); }, col.solid, 5);
+        dot(ctx, goal.shot.x, goal.shot.y, 9, '#ffffff', col.solid);
       }
-    } else if (stat === 'Assists') {
-      for (let goal of match[mtc].goals) {
-        if (goal.assist?.player === player && goal.assist.shot && goal.shot && goal.ballCoord) {
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 5;
+    }
+  } else if (layer.id === 'Assists') {
+    for (const goal of m.goals) {
+      if (goal.assist?.player === player && goal.assist.player !== goal.scorer && goal.assist.shot && goal.shot && goal.ballCoord) {
+        strokeHalo(ctx, () => {
           ctx.moveTo(goal.assist.shot.x, goal.assist.shot.y);
           ctx.lineTo(goal.shot.x, goal.shot.y);
           ctx.lineTo(goal.ballCoord.x, goal.ballCoord.y);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(goal.shot.x, goal.shot.y, 10, 0, 2 * Math.PI)
-          ctx.fillStyle = 'red'
-          ctx.fill();
-        }
+        }, col.solid, 5);
+        dot(ctx, goal.assist.shot.x, goal.assist.shot.y, 9, '#ffffff', col.solid);
+        dot(ctx, goal.shot.x, goal.shot.y, 7, col.solid, HALO);
       }
-    } else if (stat === 'Kicks') {
-      for (let kick of match[mtc].kicks) {
-        if (kick.player === player) {
-          ctx.beginPath();
-          ctx.fillStyle = 'red'
-          ctx.arc(kick.x, kick.y, 5, 0, 2 * Math.PI)
-          ctx.fill();
-        }
+    }
+  } else if (layer.id === 'Kicks') {
+    for (const kick of m.kicks) {
+      if (kick.player === player) dot(ctx, kick.x, kick.y, 6, col.solid, HALO);
+    }
+  } else if (layer.id === 'Passes') {
+    for (const pass of m.passes) {
+      // podanie bez początku (dawniej TD-044) pomijamy, zamiast rzucać wyjątek (TD-045)
+      if (pass.player === player && pass.lastShot && pass.shot) {
+        strokeHalo(ctx, arrowPath(ctx, pass.lastShot, pass.shot), col.solid, 4);
       }
-    } else if (stat === 'Passes') {
-      for (let pass of match[mtc].passes) {
-        // podanie bez początku (dawniej TD-044) pomijamy, zamiast rzucać wyjątek (TD-045)
-        if (pass.player === player && pass.lastShot && pass.shot) {
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 5;
-          drawArrow(ctx, pass.lastShot, pass.shot)
-        }
-      }
-    } else if (stat === 'Shots') {
-      for (let shot of match[mtc].shots) {
-        if (shot.player === player) {
-          ctx.beginPath();
-          ctx.strokeStyle = 'red';
-          ctx.lineWidth = 5;
-          drawArrow(ctx, shot.from, shot.to)
-        }
+    }
+  } else if (layer.id === 'Shots') {
+    for (const shot of m.shots) {
+      if (shot.player === player && shot.from && shot.to) {
+        strokeHalo(ctx, arrowPath(ctx, shot.from, shot.to), col.solid, 5);
       }
     }
   }
 }
 
-function HeatMap() {
+function downloadPng(data) {
+  const { match, mtc, player, layer } = data;
+  const size = stadiumSize(match[mtc].stadium);
+  const scale = Math.min(1, EXPORT_MAX_SIDE / size.width, EXPORT_MAX_SIDE / size.height,
+    Math.sqrt(EXPORT_MAX_AREA / (size.width * size.height)));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(size.width * scale);
+  canvas.height = Math.ceil(size.height * scale);
+  // Znaki zabronione w nazwach plików, także sterujące \x00-\x1f.
+  const name = [match[mtc].stadium ? match[mtc].stadium.name : 'Classic', layer.id, player]
+    // eslint-disable-next-line no-control-regex
+    .filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') + '.png';
+  try {
+    drawHeatmap(canvas.getContext('2d'), scale, data);
+    canvas.toBlob(blob => {
+      if (!blob) { alert('The image is too large to export.'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
+  } catch (e) {
+    alert('The image could not be exported: ' + e.message);
+  }
+}
 
-  const data = useHeatmapData();
-  const stadium = data.match[data.mtc].stadium
+function minutesOnPitch(m, player, team) {
+  if (!Array.isArray(m.playerTime)) return null;
+  let ticks = 0, found = false;
+  for (const e of m.playerTime) {
+    if (e && e.nick === player && e.team === team) { ticks += e.ticks || 0; found = true; }
+  }
+  return found ? ticks / 3600 : null;
+}
+
+// Płótno mapy w szerokości kolumny; `ErrorBoundary` (z GameStats) chroni resztę widoku przed błędem rysowania.
+function MapCanvas({ data, label }) {
+  const frameRef = useRef(null);
   const canvasRef = useRef(null);
-  const css = fitSize(stadium, PREVIEW_W, PREVIEW_H);
-  // płótno w pikselach ekranu (ostre na ekranach z powiększeniem), na stronie w wymiarach CSS
+  const stadium = data.match[data.mtc].stadium;
+  const size = stadiumSize(stadium);
+  const width = useElementWidth(frameRef);
+  const css = width > 0 ? fitSize(stadium, width, Math.max(160, width * 0.8)) : null;
   const dpr = window.devicePixelRatio || 1;
-  const pxW = Math.round(css.width * dpr), pxH = Math.round(css.height * dpr);
+  const pxW = css ? Math.max(1, Math.round(css.width * dpr)) : 0;
+  const pxH = css ? Math.max(1, Math.round(css.height * dpr)) : 0;
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    const context = canvas.getContext('2d')
-    drawHeatmap(context, pxW / stadiumSize(stadium).width, data)
-  })
+    const canvas = canvasRef.current;
+    if (!canvas || !pxW) return;
+    drawHeatmap(canvas.getContext('2d'), pxW / size.width, data);
+  });
 
   return (
-    <canvas ref={canvasRef} width={pxW} height={pxH} style={{ width: css.width, height: css.height, margin: 'auto', display: 'block', position: 'absolute', top: '50%', bottom: 0, left: 0, right: 0 }} ></canvas>
+    <div ref={frameRef} className="v4s-canvas-frame" style={css ? { height: css.height } : { aspectRatio: `${size.width} / ${size.height}` }}>
+      {css && (
+        <canvas ref={canvasRef} width={pxW} height={pxH} role="img" aria-label={label} style={{ width: css.width, height: css.height }} />
+      )}
+    </div>
   );
 }
 
-// Przycisk pobierający heatmapę w rozmiarze mapy 1:1 (1 jednostka gry = 1 px, jak w grze przy zoomie 1).
-export function HeatMapDownload() {
-
+function PlayerMap({ ErrorBoundary }) {
+  const dispatch = useDispatch();
   const data = useHeatmapData();
+  const { match, mtc, player, team, layer } = data;
+  const m = match[mtc];
+  const players = matchPlayers(m);
 
-  function download() {
-    const { match, mtc, selectedPlayer, selectedHeatmap } = data;
-    const size = stadiumSize(match[mtc].stadium);
-    const scale = Math.min(1, EXPORT_MAX_SIDE / size.width, EXPORT_MAX_SIDE / size.height,
-      Math.sqrt(EXPORT_MAX_AREA / (size.width * size.height)));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(size.width * scale);
-    canvas.height = Math.ceil(size.height * scale);
-    const player = selectedPlayer === -1 ? match[mtc].redTeam[0] : selectedPlayer;
-    // Znaki zabronione w nazwach plików, także sterujące \x00-\x1f.
-    const name = [match[mtc].stadium ? match[mtc].stadium.name : 'Classic', selectedHeatmap.split(' ')[0], player]
-      // eslint-disable-next-line no-control-regex
-      .filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') + '.png';
-    try {
-      drawHeatmap(canvas.getContext('2d'), scale, data);
-      canvas.toBlob(blob => {
-        if (!blob) { alert('The image is too large to export.'); return; }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }, 'image/png');
-    } catch (e) {
-      alert('The image could not be exported: ' + e.message);
-    }
+  if (player == null) {
+    return (
+      <section id="v4s-map" className="v4s-card v4s-section" aria-labelledby="v4s-map-h">
+        <h2 id="v4s-map-h" className="v4s-h2">Player map</h2>
+        <p className="v4s-muted">No players in this match.</p>
+      </section>
+    );
   }
 
-  return <button onClick={download} style={{ marginLeft: 10 }}>Download PNG</button>;
+  const count = layer.key ? playerCounts(m).get(player)[layer.key] : null;
+  let caption, emptyText = null;
+  if (layer.id === 'Heatmap') {
+    const min = minutesOnPitch(m, player, team);
+    caption = `Heatmap of ${player}` + (min != null ? `, ${min.toFixed(1)} min on the pitch` : '');
+    if (!playerPositions(data)) emptyText = `No position data for ${player}`;
+  } else {
+    caption = `${count} ${count === 1 ? layer.noun[0] : layer.noun[1]} by ${player}`;
+    if (count === 0) emptyText = `${player} had no ${layer.noun[1]} in this match`;
+  }
+  const rightward = redAttacksRight(m.stadium);
+  const side = rightward == null ? null
+    : team === 'red' ? `Red attacks to the ${rightward ? 'right' : 'left'}` : `Blue attacks to the ${rightward ? 'left' : 'right'}`;
+
+  const canvas = <MapCanvas data={data} label={caption} />;
+
+  return (
+    <section id="v4s-map" className="v4s-card v4s-section" aria-labelledby="v4s-map-h">
+      <div className="v4s-section-head">
+        <h2 id="v4s-map-h" className="v4s-h2">Player map</h2>
+        <button type="button" className="v4s-btn ghost small" onClick={() => downloadPng(data)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+          Download PNG
+        </button>
+      </div>
+      <div className="v4s-map-controls">
+        <label className="v4s-sr" htmlFor="v4s-map-player">Player</label>
+        <select id="v4s-map-player" className="v4s-select" value={player} onChange={(e) => dispatch(selectPlayer(e.target.value))}>
+          {players.map((p) => (
+            <option key={p.team + '|' + p.nick} value={p.nick}>{p.nick} ({p.team === 'red' ? 'Red' : 'Blue'})</option>
+          ))}
+        </select>
+        <div className="v4s-seg" role="group" aria-label="Map layer">
+          {LAYERS.map((l) => (
+            <button key={l.id} type="button" className={l.id === layer.id ? 'on' : ''} aria-pressed={l.id === layer.id} onClick={() => dispatch(selectHeatmap(l.id))}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="v4s-map-stage">
+        {ErrorBoundary ? (
+          <ErrorBoundary key={mtc + '|' + player + '|' + layer.id} fallback={() => <p className="v4s-muted">This map could not be drawn.</p>}>
+            {canvas}
+          </ErrorBoundary>
+        ) : canvas}
+        {emptyText && <div className="v4s-map-empty"><span>{emptyText}</span></div>}
+      </div>
+      <div className="v4s-map-caption">
+        <span className="v4s-map-caption-main"><span className={'v4s-dot ' + team} aria-hidden="true" />{caption}</span>
+        {side && <span className="v4s-muted">{side}</span>}
+      </div>
+    </section>
+  );
 }
 
-export default HeatMap;
+export default PlayerMap;

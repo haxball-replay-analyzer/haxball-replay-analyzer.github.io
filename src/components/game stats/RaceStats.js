@@ -48,7 +48,8 @@ function sessionLabel(session, index) {
   return `${index + 1}: ${typeLabel} (${driversCount} ${driversCount === 1 ? 'driver' : 'drivers'})`;
 }
 
-export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }) {
+// B-31: nagłówek (tytuł, sesje, akcje, zamknięcie) rysuje GameStats przez `renderHeader`, wspólny z widokiem meczu.
+export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary, renderHeader, modeSwitch, onPrevSession, onNextSession }) {
   const dispatch = useDispatch();
   const race = useSelector((state) => state.gameStats.race);
   const matches = useSelector((state) => state.gameStats.matches);
@@ -117,34 +118,33 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
     );
   };
 
+  const downloadButton = stadium && stadium.canBeStored ? (
+    <button type="button" className="v4s-btn" onClick={downloadMap} title="Download the map as a .hbs file">Download map</button>
+  ) : null;
+
   if (!session) {
     return (
-      <div className="race-stats-root">
-        <div className="title race-stats-header">
-          <div className="race-header-main">
-            <span className="race-track-title">Race stats: {trackName}</span>
-            <span className="race-badge">Finish line: {finishSource}</span>
-          </div>
-          <div className="race-header-actions">
-            {stadium && stadium.canBeStored && (
-              <button type="button" onClick={downloadMap}>Download map (.hbs)</button>
-            )}
-            <div className="stats-mode-switch" role="group" aria-label="Stats view mode">
-              <button type="button" onClick={onSwitchToFootball}>Match</button>
-              <button type="button" className="active" disabled>Racing</button>
-            </div>
-          </div>
+      <>
+        {renderHeader({
+          title: 'Race stats',
+          actions: <>{downloadButton}{modeSwitch}</>
+        })}
+        <div className="v4s-body race-stats-root">
+        <div className="race-track-line">
+          <span className="race-track-title">{trackName}</span>
+          <span className="race-badge">Finish line: {finishSource}</span>
         </div>
         <div className="race-stats-empty">
           <p>No racing sessions were detected in this replay.</p>
-          <button type="button" onClick={onSwitchToFootball}>Switch to Match stats</button>
+          <button type="button" className="v4s-btn" onClick={onSwitchToFootball}>Switch to Match stats</button>
           {stadium && (
             <div style={{ maxWidth: 540, margin: '20px auto 0' }}>
               {renderTrackPreview()}
             </div>
           )}
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
@@ -166,31 +166,30 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
     }
   }
 
+  const sessionSelect = (
+    <select
+      className="v4s-select"
+      aria-label="Select race session"
+      value={safeIdx}
+      onChange={(e) => dispatch(selectRaceSession(e.target.value))}
+    >
+      {sessions.map((s, idx) => (
+        <option key={idx} value={idx}>{sessionLabel(s, idx)}</option>
+      ))}
+    </select>
+  );
+
   return (
-    <div className="race-stats-root">
-      <div className="title race-stats-header">
-        <div className="race-header-main">
-          <span className="race-track-title">{trackName}</span>
-          <span className="race-badge">Line: {finishSource}</span>
-          <select
-            aria-label="Select race session"
-            value={safeIdx}
-            onChange={(e) => dispatch(selectRaceSession(e.target.value))}
-          >
-            {sessions.map((s, idx) => (
-              <option key={idx} value={idx}>{sessionLabel(s, idx)}</option>
-            ))}
-          </select>
-        </div>
-        <div className="race-header-actions">
-          {stadium && stadium.canBeStored && (
-            <button type="button" onClick={downloadMap}>Download map (.hbs)</button>
-          )}
-          <div className="stats-mode-switch" role="group" aria-label="Stats view mode">
-            <button type="button" onClick={onSwitchToFootball}>Match</button>
-            <button type="button" className="active" disabled>Racing</button>
-          </div>
-        </div>
+    <>
+      {renderHeader({
+        title: 'Race stats',
+        nav: { label: 'session', index: safeIdx, total: sessions.length, onPrev: onPrevSession, onNext: onNextSession, select: sessionSelect },
+        actions: <>{downloadButton}{modeSwitch}</>
+      })}
+      <div className="v4s-body race-stats-root">
+      <div className="race-track-line">
+        <span className="race-track-title">{trackName}</span>
+        <span className="race-badge">Finish line: {finishSource}</span>
       </div>
 
       <div className="race-stats-body">
@@ -447,6 +446,7 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary }
           />
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

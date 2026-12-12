@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from "react";
 import { classic } from "../../vendor/classic";
 
 var bg_patterns = {};
@@ -196,4 +197,51 @@ export function drawStadium(ctx, stadium, scale) {
     }
     ctx.stroke();
   }
+}
+
+// B-31: szerokość elementu w px CSS (płótna w widoku statystyk dopasowują się do kolumny i telefonu).
+export function useElementWidth(ref) {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => setWidth(Math.floor(el.clientWidth));
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
+}
+
+// Środek bramki drużyny ('red' / 'blue') na osi x albo null, gdy mapa nie ma bramek.
+export function goalX(stadium, team) {
+  const st = stadium == false ? classic : stadium;
+  const goal = (st.goals || []).find((g) => g && g.team === team && g.p0 && g.p1);
+  return goal ? (goal.p0[0] + goal.p1[0]) / 2 : null;
+}
+
+// Czy Red broni lewej bramki (atakuje w prawo). null, gdy nie wiadomo.
+export function redAttacksRight(stadium) {
+  const red = goalX(stadium, 'red'), blue = goalX(stadium, 'blue');
+  if (red == null || blue == null || red === blue) return null;
+  return red < blue;
+}
+
+// Granice tercji jako ułamki szerokości płótna mapy [0..1]. Ta sama reguła co `thirds` w football.js:
+// tercja Red to x < x bramki Red / 3, tercja Blue to x >= x bramki Blue / 3 (x bramki z jej słupka `p0`).
+export function thirdsBounds(stadium) {
+  const st = stadium == false ? classic : stadium;
+  const red = (st.goals || []).find((g) => g && g.team === 'red' && g.p0);
+  const blue = (st.goals || []).find((g) => g && g.team === 'blue' && g.p0);
+  const w = st.width;
+  if (!red || !blue || !(w > 0)) return [1 / 3, 2 / 3];
+  const a = (w + red.p0[0] / 3) / (2 * w);
+  const b = (w + blue.p0[0] / 3) / (2 * w);
+  if (!(a > 0 && a < b && b < 1)) return [1 / 3, 2 / 3];
+  return [a, b];
 }

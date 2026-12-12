@@ -19,7 +19,8 @@ export const gameStatsSlice = createSlice({
     playerPos: [],
     playerList: [],
     selectedMatch: 0,
-    selectedStat: -1,
+    // B-31: klucz sortowania tabeli graczy ('team', 'goals', 'assists', 'kicks', 'passes', 'shots', 'bumps', 'touches', 'rating')
+    selectedStat: 'team',
     selectedPlayer: -1,
     selectedHeatmap: 'Heatmap',
     connectHalves: false,
@@ -45,16 +46,17 @@ export const gameStatsSlice = createSlice({
       state.matches = matches;
       state.selectedMatch = 0;
       state.selectedPlayer = -1;
-      state.selectedStat = -1;
+      state.selectedStat = 'team';
       state.selectedHeatmap = 'Heatmap';
       state.selectedRatingPlayer = null;
     },
+    // Wybrany gracz mapy zostaje; widok bierze domyślnego, gdy nick nie grał w nowym meczu.
     showNextMatch: (state) => {
-      state.selectedMatch++;
+      if (state.selectedMatch < state.matches.length - 1) state.selectedMatch++;
       state.selectedRatingPlayer = null;
     },
     showPreviousMatch: (state) => {
-      state.selectedMatch--;
+      if (state.selectedMatch > 0) state.selectedMatch--;
       state.selectedRatingPlayer = null;
     },
     selectMatch: (state, action) => {
@@ -90,7 +92,7 @@ export const gameStatsSlice = createSlice({
         playerPos: [],
         playerList: [],
         selectedMatch: 0,
-        selectedStat: -1,
+        selectedStat: 'team',
         selectedPlayer: -1,
         selectedHeatmap: 'Heatmap',
         race: null,
