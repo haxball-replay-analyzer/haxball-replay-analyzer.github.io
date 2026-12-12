@@ -16,7 +16,10 @@ import { buildPassNetwork } from './passNetwork.js';
 //   3: match[].player: goals, assists i kicks osobno dla każdego meczu (dawniej wspólne obiekty
 //      z licznikami ostatniego meczu); kicks liczy kopnięcia gracza (dawniej zawsze 0) (TD-028)
 //   (bez zmiany wersji) nowe pole match[].scoreAtStart: wynik z gry na starcie meczu (decyzja 41)
-//   4: tryb „space”: dotknięcie gracza z tej samej drużyny po dotknięciu A to podanie A (TD-069)
+//   4: tryb „space”: dotknięcie gracza z tej samej drużyny po dotknięciu A to podanie A (TD-069);
+//      strzelec = ostatni dotykający piłki, także ciałem (TD-046; dawny wynik w goals[].lastKicker);
+//      nowe pola: tick i gameTicks zdarzeń, odbiorca podania, passNetwork, obrony (saves), timeline,
+//      heatmapGrid (B-23, B-25, B-27)
 var STATS_VERSION = 4;
 
 // Ile ticków lotu piłki sprawdza celny strzał: 20 s gry. Piłka bez grawitacji kończy wcześniej,
