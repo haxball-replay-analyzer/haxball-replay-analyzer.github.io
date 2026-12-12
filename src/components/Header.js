@@ -15,6 +15,14 @@ function Header() {
     dispatch(setPrivacyOpen(true));
   }
 
+  // Adres z #privacy albo #ratings otwiera okno od razu (mainModeSlice); po zamknięciu kotwica znika,
+  // żeby odświeżenie go nie otwierało.
+  function clearHash(hash) {
+    if (window.location.hash === hash) {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }
+
   function openRatingsInfo(ev) {
     ev.preventDefault();
     dispatch(setRatingsInfoOpen(true));
@@ -45,8 +53,8 @@ function Header() {
         <a href="#ratings" onClick={openRatingsInfo}>Ratings</a>
         <a href="#privacy" onClick={openPrivacy}>Privacy</a>
       </div >
-      {ratingsInfoOpen && <RatingsInfo onClose={() => dispatch(setRatingsInfoOpen(false))} />}
-      {privacyOpen && <PrivacyInfo onClose={() => dispatch(setPrivacyOpen(false))} />}
+      {ratingsInfoOpen && <RatingsInfo onClose={() => { dispatch(setRatingsInfoOpen(false)); clearHash('#ratings'); }} />}
+      {privacyOpen && <PrivacyInfo onClose={() => { dispatch(setPrivacyOpen(false)); clearHash('#privacy'); }} />}
     </>
   );
 }

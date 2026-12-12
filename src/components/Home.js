@@ -210,6 +210,12 @@ function Home() {
   // `.container` w bok (overflow: hidden); po zmianie trybu wracamy do zera, inaczej strona główna jest przesunięta.
   useEffect(() => {
     document.querySelectorAll('.container').forEach((el) => { if (el.scrollLeft !== 0) el.scrollLeft = 0; });
+    // Adres pokazuje podstronę (#racing, #api), żeby link i odświeżenie otwierały ten sam widok (mainModeSlice).
+    const hash = window.location.hash;
+    const wanted = mainMode === 'racing' || mainMode === 'api' ? `#${mainMode}` : '';
+    if (hash !== wanted && (wanted || hash === '#racing' || hash === '#api')) {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${wanted}`);
+    }
   }, [mainMode]);
   const serverStatus = useServerStatus();
   const serverOnline = SOCKET_URL !== null && serverStatus.online;

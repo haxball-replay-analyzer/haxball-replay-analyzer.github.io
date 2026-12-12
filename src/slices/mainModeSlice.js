@@ -4,14 +4,19 @@ import { createSlice } from '@reduxjs/toolkit'
 // 'racing' (tory i rekordy, B-41, U4), 'api' (podstrona API, B-16).
 export const MAIN_MODES = ['home', 'stats', 'replays', 'racing', 'api'];
 
+// Adres z `#racing`, `#api`, `#privacy` albo `#ratings` otwiera ten widok od razu (linki z paska mają te same kotwice).
+// Pozostałe tryby wymagają danych (powtórki, serwer), więc z adresu ich nie otwieramy.
+const HASH_MODES = ['racing', 'api'];
+const initialHash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '').toLowerCase() : '';
+
 export const mainModeSlice = createSlice({
   name: 'mainMode',
   initialState: {
-    value: 'home',
+    value: HASH_MODES.includes(initialHash) ? initialHash : 'home',
     version: '2.0.0',
     userUploaded: false,
-    ratingsInfoOpen: false,
-    privacyOpen: false // okno „Privacy” (decyzja 4): z górnego paska i z informacji przy wczytaniu pliku (B-13)
+    ratingsInfoOpen: initialHash === 'ratings',
+    privacyOpen: initialHash === 'privacy', // okno „Privacy” (decyzja 4): z górnego paska i z informacji przy wczytaniu pliku (B-13)
   },
   reducers: {
     setMainMode: (state, action) => {
