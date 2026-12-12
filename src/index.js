@@ -22,3 +22,4 @@ export {
 export { STADIUM_SUMMARY_VERSION, stadiumSummary } from './stadiumFamily.js';
 export { toStatsV1, STATS_V1_SCHEMA_VERSION, ANALYZER_VERSION, RACE_V1_MAX_DRIVERS } from './stats/v1.js';
 export { packAnalysis, unpackAnalysis, packPlayerPos, unpackPlayerPos } from './transfer.js';
+export { trimReplay, readReplayContainer, writeReplayContainer } from './trim.js';
