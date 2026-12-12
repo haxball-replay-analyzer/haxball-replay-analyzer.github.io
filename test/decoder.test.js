@@ -632,6 +632,30 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(countersOf(m), [['A', 1, 0, 1], ['B', 0, 0, 0]]);
   });
 
+  // B-12: pełny plik (nie sam nagłówek) z wersją 4: dekoder odrzuca go po numerze wersji, a Web Worker
+  // strony (src/analysis/analysis.worker.js) zamienia błąd na wiadomość, z której UI robi komunikat
+  it('unknown-version: plik w wersji 4 daje unsupported_version w rdzeniu i { kind: "version" } w Workerze (B-12)', async () => {
+    const { analyzeReplay, createReplay, readReplayHeader } = await loadCore();
+    const { Kb, q } = await import('@hbra/replay-core/haxball');
+    const bytes = bytesOf('unknown-version');
+    assert.equal(readReplayHeader(new Uint8Array(bytes)).version, 4);
+    const isVersionError = (e) => e instanceof q && e.Ta instanceof Kb && e.Ta.Id === 4 && e.code === 'unsupported_version' && e.version === 4;
+    for (const fn of [() => analyzeReplay(bytes), () => analyzeReplay(bytes, { simulate: false }), () => createReplay(bytes)]) {
+      assert.throws(fn, isVersionError);
+    }
+    // Worker bez przeglądarki: self z postMessage, potem wiadomość z bajtami jak z src/analysis/client.js
+    const sent = [];
+    const prevSelf = globalThis.self;
+    globalThis.self = { postMessage: (m) => sent.push(m) };
+    try {
+      await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'src', 'analysis', 'analysis.worker.js')).href);
+      const copy = new Uint8Array(bytes).slice();
+      globalThis.self.onmessage({ data: { bytes: copy.buffer, progressEvery: 2000 } });
+    } finally {
+      globalThis.self = prevSelf;
+    }
+    assert.deepEqual(sent, [{ type: 'error', kind: 'version', version: 4 }]);
+  });
 });
 
 describe('celny strzał (shotTarget)', () => {

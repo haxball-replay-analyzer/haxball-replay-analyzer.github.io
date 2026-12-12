@@ -118,13 +118,15 @@ async function main() {
       ball(x, y, more) { return r.disc(false, 0, { x, y, xspeed: 0, yspeed: 0, ...more }); },
       // klawisz kopnięcia w chwili t, puszczony w chwili t + 1: kopnięcie w ticku t + 1
       kick(id, t) { return r.to(t).input(id, KICK).to(t + 1).input(id, 0); },
-      finish() {
+      // version: numer wersji w nagłówku (zapis zawsze w układzie wersji 3; inna liczba tylko dla
+      // próbki nieobsługiwanej wersji, B-12)
+      finish(version = 3) {
         mk.o.setUint16(0, markers, mk.Sa);
         mk.Vb(ev.Sb());
         const z = pako.deflateRaw(mk.Sb());
         const out = w.ha(z.byteLength + 32);
         out.Og('HBR2');
-        out.tb(3);
+        out.tb(version);
         out.tb(tick);
         out.Vb(z);
         return Buffer.from(out.Sb());
@@ -271,6 +273,19 @@ async function main() {
       r.kick(1, 601);
       r.to(750).stop();
       return r.to(760);
+    },
+
+    // B-12: plik z wersją 4 w nagłówku (HaxBall zna dziś wersje 1–3). Treść jak w wersji 3: krótki mecz
+    // z jednym kopnięciem; dekoder ma odrzucić plik po samym numerze wersji (kod 'unsupported_version').
+    'unknown-version'() {
+      const r = record(newRoom(stadium('Synthetic Classic')));
+      r.join(1, 'A').join(2, 'B');
+      r.team(1, RED).team(2, BLUE).start();
+      r.to(10).player(2, 300, 150).player(1, -27, 0);
+      r.kick(1, 11);
+      r.to(60).stop();
+      r.to(70);
+      return { finish: () => r.finish(4) };
     },
   };
 
