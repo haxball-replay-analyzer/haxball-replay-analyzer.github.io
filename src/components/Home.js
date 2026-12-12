@@ -875,7 +875,8 @@ function Home() {
 
   return (
     <>
-      <div className='roomlist-view v4-home' style={{ zIndex: 5 }}>
+      {/* Podstrony Racing i API zakrywają stronę główną (bez tła), więc ją chowamy; stan strony zostaje. */}
+      <div className='roomlist-view v4-home' style={{ zIndex: 5, visibility: mainMode === 'racing' || mainMode === 'api' ? 'hidden' : undefined }}>
         <HomePage
           onFileInput={handleChange}
           offline={!online}
