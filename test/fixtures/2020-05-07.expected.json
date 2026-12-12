@@ -1,5 +1,5 @@
 {
- "statsVersion": 3,
+ "statsVersion": 4,
  "header": {
   "magic": "0x48425232 (HBR2)",
   "version": 3,
@@ -37,9 +37,9 @@
   "stadium": "[FHHB.PL] Official Handball 4v4  v1.1",
   "players": 13
  },
- "events": 46776,
+ "events": 46777,
  "eventsByClass": {
-  "la": 577,
+  "la": 578,
   "Ua": 173,
   "na": 568,
   "Na": 228,

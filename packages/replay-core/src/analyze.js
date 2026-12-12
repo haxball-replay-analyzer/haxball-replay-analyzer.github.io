@@ -138,13 +138,18 @@ function analyze(bytes, options) {
   L2.a = L.a;
   var events = 0,
     eventsByClass = {};
+  function countEvent(ev) {
+    var name = ev.f && ev.f.name || '?'; // nazwa klasy po minifikacji (np. Ga); w buildzie strony inna
+    eventsByClass[name] = (eventsByClass[name] || 0) + 1;
+    events++
+  }
+  // TD-070: konstruktor Jb (ui → Dl) przeczytał już pierwsze zdarzenie do rep.gg, a kopia czytnika
+  // zaczyna za nim
+  null != rep.gg && countEvent(rep.gg);
   while (0 < L2.o.byteLength - L2.a) {
     L2.Ab();
     L2.Ob();
-    var ev = m.fh(L2, rep.replayVersion),
-      name = ev.f && ev.f.name || '?'; // nazwa klasy po minifikacji (np. Ga); w buildzie strony inna
-    eventsByClass[name] = (eventsByClass[name] || 0) + 1;
-    events++
+    countEvent(m.fh(L2, rep.replayVersion))
   }
   var result = {
     header: header,

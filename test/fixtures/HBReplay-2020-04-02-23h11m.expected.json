@@ -1,5 +1,5 @@
 {
- "statsVersion": 3,
+ "statsVersion": 4,
  "header": {
   "magic": "0x48425232 (HBR2)",
   "version": 3,
@@ -25,9 +25,9 @@
   "stadium": "Big",
   "players": 9
  },
- "events": 9349,
+ "events": 9350,
  "eventsByClass": {
-  "na": 109,
+  "na": 110,
   "Na": 55,
   "Ua": 35,
   "S": 2,

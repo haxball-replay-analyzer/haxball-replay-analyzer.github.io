@@ -3,7 +3,7 @@
   "analyzer": {
     "name": "hbra",
     "version": "3.5.2",
-    "statsVersion": 3
+    "statsVersion": 4
   },
   "replay": {
     "sha256": "fc9462da21877a8e976ccc2975c8196b4d889c637f487d7c74a33b7d7deaeab8",

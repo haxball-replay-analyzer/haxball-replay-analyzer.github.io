@@ -103,7 +103,8 @@ function invariantErrors(r) {
       if (g.assist && !team[g.for].includes(g.assist.player)) errors.push(`${at}, gol ${j + 1}: asystent spoza drużyny ${g.for}`);
     });
     if (m.passesRed + m.passesBlue !== m.passes.length) errors.push(`${at}: passesRed + passesBlue != passes.length`);
-    if (m.passes.length > m.kicks.length) errors.push(`${at}: więcej podań niż kopnięć`);
+    // w trybie „space” podanie kończy dotknięcie (TD-069), a touches ma też kopnięcia
+    if (m.passes.length > (m.spaceMode ? m.touches.length : m.kicks.length)) errors.push(`${at}: więcej podań niż ${m.spaceMode ? 'dotknięć' : 'kopnięć'}`);
     if (m.shotsRed + m.shotsBlue !== m.shots.length) errors.push(`${at}: shotsRed + shotsBlue != shots.length`);
     if (m.shots.length > m.kicks.length) errors.push(`${at}: więcej strzałów niż kopnięć`);
     if (m.stadium) {
@@ -492,9 +493,13 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(r.goalTimes.map((g) => g.replayTick), [59, 356]);
   });
 
-  it('classic: zdarzenia w pliku policzone wszystkie (3 wejścia graczy)', { todo: 'TD-070: analyzeReplay pomija w events i eventsByClass pierwsze zdarzenie' }, async () => {
+  it('classic: zdarzenia w pliku policzone wszystkie, z pierwszym (TD-070)', async () => {
     const r = await load('classic');
-    assert.equal(r.eventsByClass.oa, 3);
+    assert.equal(r.eventsByClass.oa, 3); // 3 wejścia graczy; pierwsze zdarzenie pliku to wejście Red1
+    assert.equal(r.events, 43);
+    // to samo bez symulacji: liczba zdarzeń nie zależy od opcji
+    const { analyzeReplay } = await loadCore();
+    assert.deepEqual(pick(analyzeReplay(bytesOf('classic'), { simulate: false }), ['events', 'eventsByClass']), pick(r, ['events', 'eventsByClass']));
   });
 
   it('space: tryb „space”, dotknięcia, gol z asystą i gol samobójczy', async () => {
@@ -521,7 +526,7 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(m.bumps, []); // gracze nigdy bliżej niż 30 px od siebie
   });
 
-  it('space: dotknięcie A2 po dotknięciu A1 to podanie A1', { todo: 'TD-069: w trybie „space” podanie liczy tylko kopnięcie, nie dotknięcie' }, async () => {
+  it('space: dotknięcie A2 po dotknięciu A1 to podanie A1 (TD-069)', async () => {
     const m = (await load('space')).matches[0];
     assert.deepEqual(pick(m, ['passesRed', 'passesBlue']), { passesRed: 1, passesBlue: 0 });
     assert.deepEqual(m.passes, ['A1']);
@@ -626,6 +631,7 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual([m.redTeam, m.blueTeam], [['A'], ['B']]);
     assert.deepEqual(countersOf(m), [['A', 1, 0, 1], ['B', 0, 0, 0]]);
   });
+
 });
 
 describe('celny strzał (shotTarget)', () => {

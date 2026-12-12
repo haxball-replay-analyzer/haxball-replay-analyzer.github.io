@@ -14,7 +14,8 @@ import { stadiumSummary } from '../stadiumFamily.js';
 //   3: match[].player: goals, assists i kicks osobno dla każdego meczu (dawniej wspólne obiekty
 //      z licznikami ostatniego meczu); kicks liczy kopnięcia gracza (dawniej zawsze 0) (TD-028)
 //   (bez zmiany wersji) nowe pole match[].scoreAtStart: wynik z gry na starcie meczu (decyzja 41)
-var STATS_VERSION = 3;
+//   4: tryb „space”: dotknięcie gracza z tej samej drużyny po dotknięciu A to podanie A (TD-069)
+var STATS_VERSION = 4;
 
 // Ile ticków lotu piłki sprawdza celny strzał: 20 s gry. Piłka bez grawitacji kończy wcześniej,
 // gdy jej prędkość spadnie poniżej SHOT_MIN_SPEED (dalej przy tłumieniu 0,99 przeleci < 1 px).
@@ -472,6 +473,13 @@ function createFootballStats(options) {
             lastToucher = toucher;
             toucher = { name: label(b[i]), team: b[i].ea.w };
             match[match.length - 1].touches.push(label(b[i]));
+            // TD-069: dotknięcie gracza z tej samej drużyny po dotknięciu A to podanie A (jak w onKick);
+            // kopnięcie w tym samym ticku ustawiło już toucher, więc nie liczy się drugi raz
+            if (lastToucher.name !== "" && lastToucher.team == toucher.team) {
+              match[match.length - 1].passes.push(lastToucher.name);
+              if (lastToucher.team == "Red") match[match.length - 1].passesRed++;
+              else match[match.length - 1].passesBlue++;
+            }
           }
         }
         for (var j = i + 1; j < b.length; j++) {
