@@ -204,6 +204,11 @@ function Home() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
   // B-15: stan serwera jeden dla listy, Racing i strony głównej (src/components/replays/ServerStatus.js)
   useEffect(() => reportServerConnection(readyState), [readyState]);
+  // Ekrany ładowania czekają poza prawą krawędzią (left: 100%). Klik na podstronie (API, Racing) potrafi przewinąć
+  // `.container` w bok (overflow: hidden); po zmianie trybu wracamy do zera, inaczej strona główna jest przesunięta.
+  useEffect(() => {
+    document.querySelectorAll('.container').forEach((el) => { if (el.scrollLeft !== 0) el.scrollLeft = 0; });
+  }, [mainMode]);
   const serverStatus = useServerStatus();
   const serverOnline = SOCKET_URL !== null && serverStatus.online;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).

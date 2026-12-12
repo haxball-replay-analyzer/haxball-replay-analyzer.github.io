@@ -760,3 +760,9 @@ $v4-link: #8fb4f5;
   border: 1px solid darkgoldenrod;
   font-size: 13px;
 }
+
+// Etykieta stanu serwera (ServerStatus variant="badge") w panelu „Public replays”: szerokość treści, nie panelu.
+.v4-public .serverBadge {
+  align-self: flex-start;
+  width: fit-content;
+}
