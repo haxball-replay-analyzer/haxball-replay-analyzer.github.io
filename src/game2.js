@@ -19,7 +19,10 @@ import $ from 'jquery';
 import './vendor/pako-jszip.min.js'; // tylko JSZip (window.JSZip) dla UI; pako niżej z npm
 import pako from 'pako';
 import { analyzeInWorker, cancelAnalysis } from './analysis/client.js';
-import { createReplayScan, matchPlayerNick, uniqueNicks } from './player/TimingTower.js';
+import {
+  TimingTower, buildTrackLine, createReplayScan, findRoomPlayer, isRaceResult, matchPlayerNick, referenceLap,
+  towerRows, towerSession, uniqueNicks
+} from './player/TimingTower.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
 import {
@@ -236,6 +239,7 @@ function leaveReplayer() {
   playerToFollow = 0;
   followNick = null;
   stopReplayScan();
+  removeTimingTower();
   cameraPoint = null;
   followView.room = null;
   followView.toWorld = null;
@@ -968,12 +972,104 @@ function startReplayScan(bytes) {
   replayScanTimer = window.setTimeout(slice, 0);
 }
 
-// odcinki pozycji do zebrania w przebiegu (B-42: ślad okrążenia do tabeli wyścigu)
+// odcinki pozycji do zebrania w przebiegu (B-42: ślad najlepszego okrążenia sesji do linii toru)
 function raceTraceRequests() {
-  return [];
+  var race = lastAnalysis ? lastAnalysis.race : null;
+  if (!isRaceResult(race)) return [];
+  var out = [];
+  for (var i = 0; i < race.sessions.length; i++) {
+    var ref = referenceLap(race.sessions[i]);
+    ref && out.push({ id: i, driverKey: ref.driverKey, fromTick: ref.startTick, toTick: ref.endTick });
+  }
+  return out;
 }
 
 function onReplayScanned(result) {
+  var race = lastAnalysis ? lastAnalysis.race : null;
+  if (!isRaceResult(race) || null == tower.view) return;
+  var finish = race.track ? race.track.finishLine : null;
+  for (var i = 0; i < race.sessions.length; i++) {
+    var tr = result.traces[i];
+    tower.lines[i] = tr ? buildTrackLine(tr.points, finish) : null;
+  }
+  tower.lastUpdate = 0;
+}
+
+// B-42: tabela kolejności wyścigu (src/player/TimingTower.js); tylko gdy analiza wykryła wyścig
+var tower = { view: null, lines: [], hints: new Map(), lastTick: -1, lastUpdate: 0 };
+
+function removeTimingTower() {
+  null != tower.view && tower.view.g.remove();
+  tower = { view: null, lines: [], hints: new Map(), lastTick: -1, lastUpdate: 0 };
+}
+
+function createTimingTower(b) {
+  removeTimingTower();
+  var race = lastAnalysis ? lastAnalysis.race : null;
+  if (!isRaceResult(race)) return;
+  tower.view = new TimingTower({
+    onSelect: function (driverKey) {
+      followDriverKey(driverKey);
+      tower.lastUpdate = 0;
+    }
+  });
+  // w górnej części widoku: wjeżdża i zjeżdża razem z boiskiem
+  (b.j.g.querySelector('.top-section') || b.j.g).appendChild(tower.view.g);
+}
+
+// klik w wiersz tabeli: Player To Follow na tym kierowcy (klucz z rdzenia: nick albo „nick (2)”)
+function followDriverKey(driverKey) {
+  var rep = activeReplayer && activeReplayer.ya ? activeReplayer.ya : null;
+  var pl = rep ? findRoomPlayer(rep.T.I, driverKey) : null;
+  if (null != pl) {
+    setPlayerToFollow(pl.V);
+    followNick = pl.w;
+    return;
+  }
+  var id = resolveDriverId(driverKey, rep ? rep.T : null);
+  if (0 !== id) setPlayerToFollow(id);
+  else followPlayer(driverKey.replace(/ \(\d+\)$/, ''));
+}
+
+// odświeżenie tabeli po narysowaniu klatki: najwyżej 10 razy na sekundę, nie w trakcie skoku
+function updateTimingTower(b) {
+  if (null == tower.view) return;
+  var rep = b.ya;
+  if (0 < rep.Fd) return;
+  var now = window.performance.now();
+  if (now - tower.lastUpdate < (rep.Y === tower.lastTick ? 1000 : 100)) return;
+  tower.lastUpdate = now;
+  if (Math.abs(rep.Y - tower.lastTick) > 120) tower.hints.clear();
+  tower.lastTick = rep.Y;
+  var race = lastAnalysis ? lastAnalysis.race : null;
+  var session = towerSession(race, rep.Y);
+  if (null == session) {
+    tower.view.update(null, []);
+    return;
+  }
+  var line = tower.lines[race.sessions.indexOf(session)] || null;
+  var room = rep.T;
+  var live = null;
+  if (null != line) live = {
+    length: line.length,
+    progress: function (key) {
+      var pl = findRoomPlayer(room.I, key);
+      if (null == pl || null == pl.H || pl.H.a.x != pl.H.a.x) return null;
+      var h = tower.hints.has(key) ? tower.hints.get(key) : null;
+      var pr = line.project(pl.H.a.x, pl.H.a.y, h, 200, 80, pl.H.D.x, pl.H.D.y);
+      tower.hints.set(key, pr.s);
+      return pr.s;
+    }
+  };
+  var rows = towerRows(session, rep.Y, live);
+  var followedKey = null;
+  if (null == cameraPoint && 0 != playerToFollow) {
+    for (var i = 0; i < rows.length; i++) {
+      var p = findRoomPlayer(room.I, rows[i].driverKey);
+      if (null != p && p.V == playerToFollow) followedKey = rows[i].driverKey;
+    }
+  }
+  tower.view.update(session, rows, followedKey);
 }
 
 function hc() {
@@ -5221,6 +5317,7 @@ u.openPlayer = function (a) {
     x.La(b.j.g);
     bringReplayer();
     playedSinceOpen = !1;
+    createTimingTower(b);
     replayerHooks.onPlayerOpened();
     startReplayScan(a)
   } catch (e) {
@@ -5502,7 +5599,8 @@ Vb.prototype = {
   Kc: function () {
     this.je.C();
     var a = window.performance.now();
-    1 == n.A.Fh.L() && 28.333333333333336 > a - this.$c || (this.$c = a, this.sd++, this.uf(n.A.Tb.L()), 0 < this.ya.Fd || this.j.C(this.ya))
+    1 == n.A.Fh.L() && 28.333333333333336 > a - this.$c || (this.$c = a, this.sd++, this.uf(n.A.Tb.L()), 0 < this.ya.Fd || this.j.C(this.ya));
+    updateTimingTower(this)
   },
   Bd: function (a) {
     // skróty odtwarzacza (B-36): bez otwartego okna (ustawienia, statystyki, nagrywanie)

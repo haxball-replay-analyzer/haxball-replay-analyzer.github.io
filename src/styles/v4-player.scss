@@ -5,3 +5,100 @@
   white-space: nowrap;
   line-height: 1.4;
 }
+
+// tabela kolejności wyścigu (B-42), w lewym górnym rogu boiska
+.hbra-timing-tower {
+  position: absolute;
+  top: 44px;
+  left: 10px;
+  z-index: 3;
+  min-width: 190px;
+  max-width: 260px;
+  max-height: calc(100% - 90px);
+  overflow-y: auto;
+  background: rgba(16, 22, 26, 0.82);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #e8e8e8;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+
+  &.empty {
+    display: none;
+  }
+
+  .tt-head,
+  .tt-row {
+    display: grid;
+    grid-template-columns: 22px 1fr 34px 58px;
+    align-items: center;
+    column-gap: 6px;
+    padding: 3px 8px;
+  }
+
+  .tt-head {
+    grid-template-columns: 1fr 34px 58px;
+    cursor: pointer;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: .04em;
+    color: #9fb4c4;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  &.collapsed .tt-row {
+    display: none;
+  }
+
+  &.collapsed .tt-head {
+    border-bottom: 0;
+  }
+
+  .tt-row {
+    cursor: pointer;
+
+    &:nth-child(even) {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    &:hover {
+      background: rgba(86, 137, 229, 0.25);
+    }
+
+    &.followed {
+      background: rgba(86, 137, 229, 0.45);
+      font-weight: 600;
+    }
+
+    &.finished .tt-lap {
+      color: #f0d264;
+    }
+  }
+
+  .tt-pos {
+    text-align: right;
+    color: #9fb4c4;
+  }
+
+  .tt-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tt-lap,
+  .tt-gap {
+    text-align: right;
+  }
+}
+
+@media (max-width: 600px) {
+  .hbra-timing-tower {
+    min-width: 150px;
+    font-size: 11px;
+    top: 40px;
+    left: 4px;
+  }
+}
