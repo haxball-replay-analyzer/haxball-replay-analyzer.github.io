@@ -490,9 +490,8 @@ const changelog = [
   }
 ];
 
-const newChanges = changelog.map(change => <Changes key={change.version} change={change} />)
-
-function Changelog() {
+// Strona główna (makieta A2): `versions` najnowszych wersji, w każdej najwyżej `items` zmian; bez własnego suwaka.
+function Changelog({ versions = changelog.length, items = Infinity }) {
 
   const dispatch = useDispatch();
 
@@ -501,9 +500,8 @@ function Changelog() {
   }, [dispatch])
 
   return (
-    <div id="changelist" style={{ fontFamily: 'roboto', fontSize: '110%', overflowY: 'scroll' }}>
-      {newChanges}
-
+    <div id="changelist">
+      {changelog.slice(0, versions).map(change => <Changes key={change.version} change={change} items={items} />)}
     </div >
   );
 }

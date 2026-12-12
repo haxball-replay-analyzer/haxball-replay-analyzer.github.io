@@ -159,7 +159,7 @@ function Home() {
   const ratingsAbortRef = useRef(null);
   const lastRatingsRequestRef = useRef(null);
   const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
-  const highlightsPendingRef = useRef(false); // B-14: następna odpowiedź `top10 stats` jest dla „Highlights”
+  const highlightsPendingRef = useRef(null); // B-14: następna odpowiedź `top10 stats` jest dla strony głównej: 'latest' albo 'mostViewed'
   const highlightsRequestedRef = useRef(false);
   const STATIC_OPTIONS = {
     onOpen: () => {
@@ -200,7 +200,8 @@ function Home() {
   const replays = useSelector(state => state.replays.replays);
   const replaysQty = replays.replays?.length;
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
-  const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej
+  const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej (też tabela „Public replays”)
+  const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
@@ -349,9 +350,11 @@ function Home() {
       cancelRatingsFetch();
       openModal(UPLOAD_REJECTED_MESSAGES[x.reason] || 'The replay was not uploaded to the server.', 'darkgoldenrod', 6)
     } else if (x.header === 'top10 stats' && highlightsPendingRef.current) {
-      // B-14: lista dla „Highlights”, bez przejścia do widoku list
-      highlightsPendingRef.current = false;
-      setHighlights(highlightsFromList(x.replays));
+      // B-14: lista dla strony głównej („Highlights”, tabela „Public replays”), bez przejścia do widoku list
+      const kind = highlightsPendingRef.current;
+      highlightsPendingRef.current = null;
+      if (kind === 'mostViewed') setMostViewed(highlightsFromList(x.replays));
+      else setHighlights(highlightsFromList(x.replays));
     } else if (x.header === 'top10 stats') {
       for (let i = 0; i < x.replays.replays.length; i++) {
         if (x.replays.replays[i].ConnectedHalves) {
@@ -920,9 +923,15 @@ function Home() {
   useEffect(() => {
     if (!serverOnline || highlightsRequestedRef.current) return;
     highlightsRequestedRef.current = true;
-    highlightsPendingRef.current = true;
+    highlightsPendingRef.current = 'latest';
     sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
   }, [serverOnline, sendMessage]);
+
+  function loadMostViewed() {
+    if (!serverOnline || highlightsPendingRef.current) return;
+    highlightsPendingRef.current = 'mostViewed';
+    sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'mostViewed' }));
+  }
 
   // Tylko raz, przy wejściu na stronę.
   useEffect(() => {
@@ -947,6 +956,8 @@ function Home() {
           serverOnline={serverOnline}
           highlights={highlights}
           onWatchHighlight={watchHighlight}
+          mostViewed={mostViewed}
+          onLoadMostViewed={loadMostViewed}
           onShowReplays={showReplays}
           onOpenLink={openLink}
           onOpenApi={() => dispatch(setMainMode('api'))}

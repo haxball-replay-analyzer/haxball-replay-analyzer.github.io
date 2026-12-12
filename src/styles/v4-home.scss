@@ -303,34 +303,65 @@ $v4-link: #8fb4f5;
   padding: 0;
   border: 0;
   border-radius: 3px;
+  overflow: hidden;
   background-color: rgba(13, 17, 19, 0.6);
   cursor: pointer;
+}
 
-  &.v4-hl-dot-on {
-    background-color: #fff;
+.v4-hl-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background-color: #fff;
+
+  &.v4-hl-done {
+    width: 100%;
   }
+
+  &.v4-hl-run {
+    animation-name: v4-hl-grow;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+}
+
+.v4-hl-paused .v4-hl-fill.v4-hl-run {
+  animation-play-state: paused;
+}
+
+@keyframes v4-hl-grow {
+  from { width: 0; }
+  to { width: 100%; }
 }
 
 .v4-hl-slide {
   position: absolute;
   inset: 0;
-  animation: v4-hl-in 0.5s ease-out;
+
+  &.v4-hl-in {
+    animation: v4-hl-from-right 0.8s ease-in-out both;
+  }
+
+  &.v4-hl-out {
+    animation: v4-hl-to-left 0.8s ease-in-out both;
+    pointer-events: none;
+  }
 }
 
-@keyframes v4-hl-in {
-  from {
-    transform: translateX(6%);
-    opacity: 0;
-  }
+@keyframes v4-hl-from-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
 
-  to {
-    transform: none;
-    opacity: 1;
-  }
+@keyframes v4-hl-to-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v4-hl-slide {
+  .v4-hl-slide.v4-hl-in,
+  .v4-hl-slide.v4-hl-out,
+  .v4-hl-fill.v4-hl-run {
     animation: none;
   }
 }
@@ -428,22 +459,125 @@ $v4-link: #8fb4f5;
   flex: 2 1 520px;
 }
 
-.v4-public-buttons {
+// „Public replays” jak w makiecie A2: zakładki, tabela 5 ostatnich, link do pełnej listy.
+.v4-public-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.v4-tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: #11171a;
+
+  button {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #c9d2cd;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+      background: $v4-blue;
+      color: #fff;
+      font-weight: 600;
+    }
+  }
+}
+
+.v4-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: $v4-link;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: flex-start;
+
+  &:hover {
+    color: #bcd2fb;
+  }
+}
+
+.v4-public-head .v4-link-btn {
+  margin-left: auto;
+  align-self: center;
+}
+
+.v4-public-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th {
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: $v4-muted;
+  }
+
+  td {
+    padding: 10px;
+    border-top: 1px solid $v4-line;
+    vertical-align: middle;
+  }
+
+  tbody tr:hover {
+    background: #222c32;
+  }
+
+  .v4-num {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.v4-row-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.v4-small {
+  margin-top: 2px;
+  font-size: 12px;
 }
 
 .v4-news {
   flex: 1 1 300px;
 }
 
-.v4-changelog {
-  max-height: 260px;
-  overflow-y: auto;
+// Bez własnego suwaka (makieta A2): 3 ostatnie wersje, pełna lista po kliknięciu „Full changelog”.
+.v4-changelog #changelist {
+  overflow: visible;
+  font-size: 100%;
 
-  #changelist {
-    font-size: 100% !important;
+  .changelog-more {
+    list-style: none;
+    color: $v4-muted;
   }
 }
 

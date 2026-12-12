@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Changelog from "../changelog/Changelog";
 import PrivacyNote from "./PrivacyNote";
 import ApiTile from "./ApiTile";
-import Highlights from "./Highlights";
+import Highlights, { timeAgo } from "./Highlights";
 import ServerStatus from "../replays/ServerStatus";
 import AboutTips from "./AboutTips";
 
@@ -64,16 +64,25 @@ export function ModeSegment({ modes, override, onOverride, onAction }) {
 //   uploads             plik pójdzie na serwer (PrivacyNote)
 //   unlisted, onUnlistedChange   pole „Don't add this replay to the public list” (B-13)
 //   serverOnline        serwer powtórek działa (listy, „Highlights”)
-//   highlights, onWatchHighlight  karty „Highlights” i otwarcie powtórki
+//   highlights, onWatchHighlight  karty „Highlights” i otwarcie powtórki (też wiersza tabeli „Public replays”)
+//   mostViewed          najczęściej oglądane (null: jeszcze nie pobrane); onLoadMostViewed() pobiera
 //   onShowReplays(type) 'latest' albo 'mostViewed'
 //   onOpenLink(text)    wklejony link albo identyfikator; zwraca false, gdy tekst nie jest linkiem do powtórki
 //   onOpenApi()         podstrona API (B-16)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
   onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, onWatchHighlight,
-  onShowReplays, onOpenLink, onOpenApi, segment
+  onShowReplays, onOpenLink, onOpenApi, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
+  const [listTab, setListTab] = useState('latest');
+  const [fullChangelog, setFullChangelog] = useState(false);
+
+  // „Most viewed” pobieramy przy pierwszym wyborze zakładki (ponowna próba, gdy wcześniej czekała lista „Latest”).
+  useEffect(() => {
+    if (serverOnline && listTab === 'mostViewed' && mostViewed == null) onLoadMostViewed();
+  }, [serverOnline, listTab, mostViewed, highlights]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = (listTab === 'latest' ? highlights : mostViewed) || null;
   const [linkError, setLinkError] = useState(false);
 
   function submitLink(ev) {
@@ -123,23 +132,61 @@ function HomePage({
 
       <div className='v4-row v4-row-top'>
         <section className='v4-panel v4-public' aria-labelledby='v4-public-title'>
-          <h2 id='v4-public-title' className='v4-panel-title'>Public replays</h2>
-          <ServerStatus variant='badge' />
-          {serverOnline ? (
-            <p className='v4-muted'>Replays uploaded by players. Watch any of them with stats, or search by nick and map.</p>
-          ) : (
-            <p className='v4-muted'>The replay server is offline for now. Loading your own files works as usual.</p>
-          )}
-          <div className='v4-public-buttons'>
-            <button type='button' className='v4-btn v4-btn-primary' onClick={() => onShowReplays('latest')}>Latest replays</button>
-            <button type='button' className='v4-btn' onClick={() => onShowReplays('mostViewed')}>Most viewed replays</button>
+          <div className='v4-public-head'>
+            <h2 id='v4-public-title' className='v4-panel-title'>Public replays</h2>
+            {serverOnline && (
+              <div className='v4-tabs' role='tablist' aria-label='Sort public replays'>
+                <button type='button' role='tab' aria-selected={listTab === 'latest'} onClick={() => setListTab('latest')}>Latest</button>
+                <button type='button' role='tab' aria-selected={listTab === 'mostViewed'} onClick={() => setListTab('mostViewed')}>Most viewed</button>
+              </div>
+            )}
+            {serverOnline && (
+              <button type='button' className='v4-link-btn' onClick={() => onShowReplays(listTab)}>Browse all replays →</button>
+            )}
           </div>
+          {!serverOnline ? (
+            <>
+              <ServerStatus variant='badge' />
+              <p className='v4-muted'>The replay server is offline for now. Loading your own files works as usual.</p>
+            </>
+          ) : rows === null ? (
+            <p className='v4-muted'>Loading…</p>
+          ) : rows.length === 0 ? (
+            <p className='v4-muted'>No public replays this week yet.</p>
+          ) : (
+            <table className='v4-public-table'>
+              <thead>
+                <tr><th scope='col'>Replay</th><th scope='col'>Score</th><th scope='col' className='v4-num'>Uploaded</th></tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, 5).map(r => (
+                  <tr key={r.key}>
+                    <td>
+                      <button type='button' className='v4-row-link' onClick={() => onWatchHighlight(r)}>{r.name}</button>
+                      <div className='v4-muted v4-small'>
+                        {[r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null].filter(Boolean).join(' · ')}
+                      </div>
+                    </td>
+                    <td>
+                      {r.red != null && r.blue != null ? (
+                        <span className='v4-score'><span className='v4-score-red'>{r.red}</span> : <span className='v4-score-blue'>{r.blue}</span></span>
+                      ) : <span className='v4-muted'>–</span>}
+                    </td>
+                    <td className='v4-num v4-muted'>{timeAgo(r.sentDate) || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
         <section className='v4-panel v4-news' aria-labelledby='v4-news-title'>
           <h2 id='v4-news-title' className='v4-panel-title'>What's new</h2>
           <div className='v4-changelog'>
-            <Changelog />
+            {fullChangelog ? <Changelog /> : <Changelog versions={3} items={2} />}
           </div>
+          <button type='button' className='v4-link-btn' aria-expanded={fullChangelog} onClick={() => setFullChangelog(v => !v)}>
+            {fullChangelog ? 'Show less' : 'Full changelog →'}
+          </button>
           <p className='v4-contact'>
             Contact: Discord falafel96, you can find me at <a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>, or turbofalafel@gmail.com.
             Found a bug? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Report it on GitHub</a>.

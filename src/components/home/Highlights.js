@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 // B-14 (makieta A2, decyzja 19): „Highlights” na całą szerokość, jedna powtórka po drugiej z listy publicznej.
 // Pokazuje się tylko, gdy serwer działa (HomePage). Etap 1: karta z wynikiem i przycisk „Watch full replay”
@@ -37,7 +37,7 @@ function reducedMotion() {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function timeAgo(date) {
+export function timeAgo(date) {
   const t = Date.parse(date);
   if (!isFinite(t)) return null;
   const min = Math.round((Date.now() - t) / 60000);
@@ -45,7 +45,9 @@ function timeAgo(date) {
   if (min < 60) return min + ' min ago';
   const h = Math.round(min / 60);
   if (h < 48) return h + ' h ago';
-  return Math.round(h / 24) + ' days ago';
+  const d = Math.round(h / 24);
+  if (d < 30) return d + ' days ago';
+  return new Date(t).toISOString().slice(0, 10);
 }
 
 function Pitch({ race }) {
@@ -71,20 +73,54 @@ function Pitch({ race }) {
   );
 }
 
+// Przejścia jak w makiecie A2: slajd wyjeżdża w lewo, następny wjeżdża z prawej; paski u góry wypełniają się
+// przez ROTATE_MS (koniec animacji paska = następny slajd), więc pauza pod kursorem zatrzymuje też pasek.
 function Highlights({ items, onWatch }) {
   const [index, setIndex] = useState(0);
+  const [prev, setPrev] = useState(null);
   const [paused, setPaused] = useState(false);
   const count = items.length;
+  const still = reducedMotion();
 
-  useEffect(() => {
-    if (count < 2 || paused || reducedMotion()) return undefined;
-    const id = setInterval(() => setIndex(i => (i + 1) % count), ROTATE_MS);
-    return () => clearInterval(id);
-  }, [count, paused]);
+  function go(next) {
+    if (next === index) return;
+    setPrev(index);
+    setIndex(next);
+  }
 
   if (count === 0) return null;
-  const current = items[Math.min(index, count - 1)];
-  const ago = timeAgo(current.sentDate);
+  const at = Math.min(index, count - 1);
+
+  function slide(i, cls) {
+    const it = items[i];
+    const ago = timeAgo(it.sentDate);
+    return (
+      <article key={cls === 'v4-hl-out' ? it.key + '-out' : it.key} className={'v4-hl-slide ' + cls} aria-label={cls === 'v4-hl-out' ? undefined : `Replay ${i + 1} of ${count}`}
+        aria-hidden={cls === 'v4-hl-out' ? true : undefined}
+        onAnimationEnd={cls === 'v4-hl-out' ? () => setPrev(null) : undefined}>
+        <Pitch race={it.race} />
+        <div className='v4-hl-caption'>
+          <div className='v4-hl-text'>
+            <h3>
+              <span className='v4-hl-name'>{it.name}</span>
+              {it.red != null && it.blue != null && (
+                <span className='v4-score'>
+                  <span className='v4-score-red'>{it.red}</span> : <span className='v4-score-blue'>{it.blue}</span>
+                </span>
+              )}
+            </h3>
+            <p className='v4-muted'>
+              {[it.race ? 'Race' : it.stadium, it.moreMatches > 0 ? `+${it.moreMatches} more` : null, ago ? 'uploaded ' + ago : null]
+                .filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          <button type='button' className='v4-btn v4-btn-primary' tabIndex={cls === 'v4-hl-out' ? -1 : undefined} onClick={() => onWatch(it)}>
+            Watch full replay →
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <section className='v4-panel v4-highlights' aria-labelledby='v4-hl-title'>
@@ -92,38 +128,21 @@ function Highlights({ items, onWatch }) {
         <h2 id='v4-hl-title' className='v4-panel-title'>Highlights</h2>
         <p className='v4-muted'>Latest public replays, one after another. Hover to pause.</p>
       </div>
-      <div className='v4-hl-player'
+      <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}
         onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+        {prev !== null && prev < count && !still && slide(prev, 'v4-hl-out')}
+        {slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')}
         <div className='v4-hl-progress' aria-hidden='true'>
           {items.map((it, i) => (
-            <button type='button' key={it.key} tabIndex={-1}
-              className={i === index ? 'v4-hl-dot v4-hl-dot-on' : 'v4-hl-dot'}
-              onClick={() => setIndex(i)} />
+            <button type='button' key={it.key} tabIndex={-1} className='v4-hl-dot' onClick={() => go(i)}>
+              <span key={i === at ? 'run-' + at : 'bar'}
+                className={i < at ? 'v4-hl-fill v4-hl-done' : i === at && count > 1 && !still ? 'v4-hl-fill v4-hl-run' : i === at ? 'v4-hl-fill v4-hl-done' : 'v4-hl-fill'}
+                style={{ animationDuration: ROTATE_MS + 'ms' }}
+                onAnimationEnd={i === at ? () => go((at + 1) % count) : undefined} />
+            </button>
           ))}
         </div>
-        <article key={current.key} className='v4-hl-slide' aria-label={`Replay ${index + 1} of ${count}`}>
-          <Pitch race={current.race} />
-          <div className='v4-hl-caption'>
-            <div className='v4-hl-text'>
-              <h3>
-                <span className='v4-hl-name'>{current.name}</span>
-                {current.red != null && current.blue != null && (
-                  <span className='v4-score'>
-                    <span className='v4-score-red'>{current.red}</span> : <span className='v4-score-blue'>{current.blue}</span>
-                  </span>
-                )}
-              </h3>
-              <p className='v4-muted'>
-                {[current.race ? 'Race' : current.stadium, current.moreMatches > 0 ? `+${current.moreMatches} more` : null, ago ? 'uploaded ' + ago : null]
-                  .filter(Boolean).join(' · ')}
-              </p>
-            </div>
-            <button type='button' className='v4-btn v4-btn-primary' onClick={() => onWatch(current)}>
-              Watch full replay →
-            </button>
-          </div>
-        </article>
       </div>
     </section>
   );
