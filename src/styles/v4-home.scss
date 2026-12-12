@@ -714,6 +714,19 @@ $v4-link: #8fb4f5;
   color: #9be29b;
 }
 
+// Pasek ma stałą wysokość: linki, które się nie mieszczą (telefon, wąskie okno), przewijają się w poziomie
+// zamiast spadać do ukrytej drugiej linii (Racing, API, Privacy były na telefonie niedostępne).
+.header {
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .header a.v4-nav-active {
   text-decoration: underline;
   text-decoration-color: $v4-red;

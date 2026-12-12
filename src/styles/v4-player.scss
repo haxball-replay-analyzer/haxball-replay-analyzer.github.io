@@ -95,6 +95,29 @@
 }
 
 @media (max-width: 600px) {
+  // Telefon: z przyciskiem „Clip” pasek odtwarzacza nie mieścił się w 375 px („Leave” poza ekranem,
+  // pasek czasu o szerokości 0). Pasek czasu idzie na górę na całą szerokość, przyciski niżej, węższe.
+  .replay-controls-view {
+    flex-wrap: wrap;
+    height: auto;
+    padding-bottom: 4px;
+
+    >:not(:last-child) {
+      margin-right: 4px;
+    }
+
+    button {
+      padding: 5px 8px;
+    }
+
+    .timebar {
+      order: -1;
+      flex: 0 0 100%;
+      height: 24px;
+      margin-right: 0;
+    }
+  }
+
   .hbra-timing-tower {
     min-width: 150px;
     font-size: 11px;
