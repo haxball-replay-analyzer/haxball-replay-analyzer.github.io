@@ -173,7 +173,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 32,
-     "saves": 5
+     "saves": 5,
+     "xg": 0
     },
     {
      "id": 0,
@@ -182,7 +183,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 1,
@@ -191,7 +193,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 60,
-     "saves": 1
+     "saves": 1,
+     "xg": 0.254
     },
     {
      "id": 3,
@@ -200,7 +203,8 @@
      "goals": 1,
      "assists": 0,
      "kicks": 65,
-     "saves": 6
+     "saves": 6,
+     "xg": 0
     },
     {
      "id": 2,
@@ -209,7 +213,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 5,
@@ -218,7 +223,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 9,
@@ -227,7 +233,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 6,
@@ -236,7 +243,8 @@
      "goals": 2,
      "assists": 0,
      "kicks": 117,
-     "saves": 0
+     "saves": 0,
+     "xg": 1.589
     },
     {
      "id": 7,
@@ -245,7 +253,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 45,
-     "saves": 2
+     "saves": 2,
+     "xg": 0.033
     },
     {
      "id": 8,
@@ -254,7 +263,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 34,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.069
     }
    ],
    "started": true,
@@ -2755,7 +2765,8 @@
      "team": "Blue",
      "speed": 7.662165356535042,
      "tick": 3993,
-     "gameTicks": 2442
+     "gameTicks": 2442,
+     "xg": 0.024
     },
     {
      "player": "kasia",
@@ -2770,7 +2781,8 @@
      "team": "Blue",
      "speed": 5.655584052956674,
      "tick": 4000,
-     "gameTicks": 2449
+     "gameTicks": 2449,
+     "xg": 0.041
     },
     {
      "player": "kasia",
@@ -2785,7 +2797,8 @@
      "team": "Blue",
      "speed": 5.2142257407411625,
      "tick": 4206,
-     "gameTicks": 2655
+     "gameTicks": 2655,
+     "xg": 0.004
     },
     {
      "player": "#Nike#",
@@ -2800,7 +2813,8 @@
      "team": "Red",
      "speed": 5.987604650883746,
      "tick": 5411,
-     "gameTicks": 3860
+     "gameTicks": 3860,
+     "xg": 0.042
     },
     {
      "player": "kasia",
@@ -2815,7 +2829,8 @@
      "team": "Blue",
      "speed": 6.704749351752245,
      "tick": 5683,
-     "gameTicks": 4132
+     "gameTicks": 4132,
+     "xg": 0.026
     },
     {
      "player": "#Nike#",
@@ -2830,7 +2845,8 @@
      "team": "Red",
      "speed": 6.893115046963173,
      "tick": 6123,
-     "gameTicks": 4572
+     "gameTicks": 4572,
+     "xg": 0.212
     },
     {
      "player": "Reszka#18",
@@ -2845,7 +2861,8 @@
      "team": "Blue",
      "speed": 5.91211494110832,
      "tick": 7309,
-     "gameTicks": 5758
+     "gameTicks": 5758,
+     "xg": 0.069
     },
     {
      "player": "ElSiete",
@@ -2860,7 +2877,8 @@
      "team": "Blue",
      "speed": 5.353162186204708,
      "tick": 8594,
-     "gameTicks": 7043
+     "gameTicks": 7043,
+     "xg": 0.013
     },
     {
      "player": "kasia",
@@ -2875,7 +2893,8 @@
      "team": "Blue",
      "speed": 5.961587056495629,
      "tick": 10369,
-     "gameTicks": 8818
+     "gameTicks": 8818,
+     "xg": 0.021
     },
     {
      "player": "ElSiete",
@@ -2890,7 +2909,8 @@
      "team": "Blue",
      "speed": 6.140997005013906,
      "tick": 11327,
-     "gameTicks": 9776
+     "gameTicks": 9776,
+     "xg": 0.013
     },
     {
      "player": "kasia",
@@ -2905,7 +2925,8 @@
      "team": "Blue",
      "speed": 6.947760662423241,
      "tick": 11503,
-     "gameTicks": 9952
+     "gameTicks": 9952,
+     "xg": 0.365
     },
     {
      "player": "kasia",
@@ -2920,7 +2941,8 @@
      "team": "Blue",
      "speed": 6.802380726754085,
      "tick": 12649,
-     "gameTicks": 10684
+     "gameTicks": 10684,
+     "xg": 0.541
     },
     {
      "player": "ElSiete",
@@ -2935,7 +2957,8 @@
      "team": "Blue",
      "speed": 6.272340964397046,
      "tick": 13329,
-     "gameTicks": 11364
+     "gameTicks": 11364,
+     "xg": 0.003
     },
     {
      "player": "ElSiete",
@@ -2950,7 +2973,8 @@
      "team": "Blue",
      "speed": 6.382728031964536,
      "tick": 14651,
-     "gameTicks": 12686
+     "gameTicks": 12686,
+     "xg": 0.004
     },
     {
      "player": "kasia",
@@ -2965,7 +2989,8 @@
      "team": "Blue",
      "speed": 4.444310848042685,
      "tick": 14791,
-     "gameTicks": 12826
+     "gameTicks": 12826,
+     "xg": 0.052
     },
     {
      "player": "kasia",
@@ -2980,7 +3005,8 @@
      "team": "Blue",
      "speed": 5.110692588529427,
      "tick": 20301,
-     "gameTicks": 18336
+     "gameTicks": 18336,
+     "xg": 0.515
     }
    ],
    "shotsRed": 2,
@@ -4360,7 +4386,10 @@
       "count": 3
      }
     ]
-   }
+   },
+   "xgRed": 0.254,
+   "xgBlue": 1.691,
+   "xgModel": "hbra-xg-1"
   }
  ],
  "positionsEvery": 3600,

@@ -6,6 +6,7 @@ import { addRoomListener, p, removeRoomListener } from '../haxball.js';
 import { stadiumSummary } from '../stadiumFamily.js';
 import { createHeatmapGrid, createHeatmapSampler, HEATMAP_SAMPLE_EVERY } from './heatmapGrid.js';
 import { buildPassNetwork } from './passNetwork.js';
+import { applyMatchXg, shotFeatures, xgFromFeatures } from './xg.js';
 
 // Wersja definicji statystyk (TD-049). Podnieś o 1 przy każdej zmianie, która zmienia liczby dla tej
 // samej powtórki (podanie, asysta, posiadanie, strzał, gol, klucz gracza). Wynik analizy niesie ją
@@ -95,12 +96,15 @@ function distanceBetween(a, b) {
 // kolejności działań z O.prototype.C i Gb.ri; O.C woła beforeTick, onKick i onPlayingTick w tych
 // samych miejscach pętli, w których stał. attach(room) podpina też wywołania zwrotne pokoju.
 //   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM).
+//   options.xgFeatures (domyślnie false): strzał dostaje też surowe cechy modelu xG (shots[k].xgFeatures;
+//     trening modelu w hbra-ai).
 //   options.replay: odtwarzana powtórka (Jb); jej licznik ticków (Y) trafia do pól `tick` zdarzeń
 //     (bez niej `tick` = null, np. w testach na atrapie pokoju).
 // Po symulacji finish() domyka pola liczone na końcu: timeline (sortowanie), passNetwork, heatmapGrid.
 function createFootballStats(options) {
   var collectPlayerPos = !options || false !== options.collectPlayerPos;
   var replay = options && options.replay || null;
+  var keepXgFeatures = !!(options && options.xgFeatures);
   function newMatch() {
     return { stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], saves: [], savesRed: 0, savesBlue: 0, timeline: [], player: [], goals: [] };
   }
@@ -295,6 +299,7 @@ function createFootballStats(options) {
         tick: tick,
         gameTicks: gt
       });
+      shotXg(m.shots[m.shots.length - 1], d, ball, disc, phys, to, team);
       if (team == "Red") m.shotsRed++;
       else m.shotsBlue++;
       shotBy = nick; // B-27: obrona = pierwsze dotknięcie rywala po tym strzale
@@ -353,6 +358,32 @@ function createFootballStats(options) {
     }
   }
 
+  // B-21: xG strzału z chwili kopnięcia (xg.js). Bramka = bramka rywala najbliższa punktowi `to`;
+  // rywale = dyski graczy drugiej drużyny; największa prędkość gracza ze stadionu (przyspieszenie a,
+  // tłumienie d: v = a d / (1 - d)).
+  function shotXg(shot, d, ball, disc, phys, to, team) {
+    var goal = null, best = Infinity;
+    for (var i = 0; i < goals.length; i++) {
+      var g = goals[i];
+      if (g.team == team) continue;
+      var gx = g.x1 - g.x0, gy = g.y1 - g.y0, l2 = gx * gx + gy * gy;
+      var u = l2 > 0 ? Math.max(0, Math.min(1, ((to.x - g.x0) * gx + (to.y - g.y0) * gy) / l2)) : 0;
+      var dd = Math.hypot(to.x - g.x0 - u * gx, to.y - g.y0 - u * gy);
+      if (dd < best) { best = dd; goal = g }
+    }
+    if (goal === null) { shot.xg = null; return }
+    var opp = [], li = room ? room.I : [];
+    for (var i = 0; i < li.length; i++) {
+      var w = li[i].ea && li[i].ea.w, h = li[i].H;
+      if (h == null || li[i] === d || w == team || (w !== "Red" && w !== "Blue")) continue;
+      opp.push({ x: h.a.x, y: h.a.y, r: h.Z });
+    }
+    var ge = goalsStadium && goalsStadium.ge, vmax = ge && ge.Ca < 1 ? ge.Ce * ge.Ca / (1 - ge.Ca) : 0;
+    var f = shotFeatures(ball, to, goal, phys.damping, disc ? disc.Z : ballRadius, opp, vmax);
+    shot.xg = xgFromFeatures(f);
+    if (keepXgFeatures) shot.xgFeatures = f;
+  }
+
   // B-23: siatka heatmapy meczu (heatmapGrid.js): boisko z tła (bgWidth, bgHeight ze stadiumSummary),
   // a bez tła wymiary stadionu; próbka co HEATMAP_SAMPLE_EVERY ticków meczu w toku.
   function newHeat(m, st) {
@@ -377,6 +408,7 @@ function createFootballStats(options) {
       syncPlayers(m);
       m.timeline.sort(function (a, b) { return (a.tick - b.tick) || 0 });
       m.passNetwork = buildPassNetwork(m.passes);
+      applyMatchXg(m); // B-21: xgRed, xgBlue, player[i].xg, xgModel (null, gdy xG nie ma sensu)
       if (m.heatmapGrid) {
         for (var p = 0; p < m.heatmapGrid.players.length; p++) {
           var hp = m.heatmapGrid.players[p];

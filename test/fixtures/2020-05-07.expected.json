@@ -261,7 +261,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 58,
-     "saves": 2
+     "saves": 2,
+     "xg": 0.004
     },
     {
      "id": 0,
@@ -270,7 +271,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 589,
@@ -279,7 +281,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 591,
@@ -288,7 +291,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 590,
@@ -297,7 +301,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 595,
@@ -306,7 +311,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 588,
@@ -315,7 +321,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 17,
-     "saves": 5
+     "saves": 5,
+     "xg": 0
     },
     {
      "id": 592,
@@ -324,7 +331,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 82,
-     "saves": 2
+     "saves": 2,
+     "xg": 0.11
     },
     {
      "id": 598,
@@ -333,7 +341,8 @@
      "goals": 1,
      "assists": 0,
      "kicks": 55,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.392
     },
     {
      "id": 585,
@@ -342,7 +351,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 91,
-     "saves": 1
+     "saves": 1,
+     "xg": 0.697
     },
     {
      "id": 594,
@@ -351,7 +361,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 71,
-     "saves": 4
+     "saves": 4,
+     "xg": 0.016
     },
     {
      "id": 597,
@@ -360,7 +371,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 31,
-     "saves": 7
+     "saves": 7,
+     "xg": 0
     },
     {
      "id": 596,
@@ -369,7 +381,8 @@
      "goals": 3,
      "assists": 0,
      "kicks": 43,
-     "saves": 0
+     "saves": 0,
+     "xg": 1.065
     },
     {
      "id": 603,
@@ -378,7 +391,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 604,
@@ -387,7 +401,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     }
    ],
    "started": true,
@@ -3553,7 +3568,8 @@
      "team": "Red",
      "speed": 5.538019021223468,
      "tick": 21196,
-     "gameTicks": 1019
+     "gameTicks": 1019,
+     "xg": 0.007
     },
     {
      "player": "Neymar",
@@ -3568,7 +3584,8 @@
      "team": "Red",
      "speed": 5.051991467534914,
      "tick": 21286,
-     "gameTicks": 1109
+     "gameTicks": 1109,
+     "xg": 0.005
     },
     {
      "player": "sarah walker",
@@ -3583,7 +3600,8 @@
      "team": "Red",
      "speed": 5.170848826326142,
      "tick": 21868,
-     "gameTicks": 1691
+     "gameTicks": 1691,
+     "xg": 0.002
     },
     {
      "player": "Alvaro",
@@ -3598,7 +3616,8 @@
      "team": "Blue",
      "speed": 7.889752758769896,
      "tick": 22254,
-     "gameTicks": 2077
+     "gameTicks": 2077,
+     "xg": 0.148
     },
     {
      "player": "insane",
@@ -3613,7 +3632,8 @@
      "team": "Blue",
      "speed": 5.2894343910800385,
      "tick": 24631,
-     "gameTicks": 4454
+     "gameTicks": 4454,
+     "xg": 0.016
     },
     {
      "player": "Neymar",
@@ -3628,7 +3648,8 @@
      "team": "Red",
      "speed": 7.565877016637751,
      "tick": 24899,
-     "gameTicks": 4722
+     "gameTicks": 4722,
+     "xg": 0.148
     },
     {
      "player": "Alvaro",
@@ -3643,7 +3664,8 @@
      "team": "Blue",
      "speed": 7.663408188821406,
      "tick": 27845,
-     "gameTicks": 7243
+     "gameTicks": 7243,
+     "xg": 0.358
     },
     {
      "player": "Neymar",
@@ -3658,7 +3680,8 @@
      "team": "Red",
      "speed": 7.957978414206764,
      "tick": 28646,
-     "gameTicks": 7512
+     "gameTicks": 7512,
+     "xg": 0.022
     },
     {
      "player": "Marco Asensio",
@@ -3673,7 +3696,8 @@
      "team": "Red",
      "speed": 7.308186660094801,
      "tick": 29294,
-     "gameTicks": 8160
+     "gameTicks": 8160,
+     "xg": 0.036
     },
     {
      "player": "Alvaro",
@@ -3688,7 +3712,8 @@
      "team": "Blue",
      "speed": 6.898839414117447,
      "tick": 34569,
-     "gameTicks": 13097
+     "gameTicks": 13097,
+     "xg": 0.012
     },
     {
      "player": "Gregor™🍺💘",
@@ -3703,7 +3728,8 @@
      "team": "Blue",
      "speed": 6.862534103579938,
      "tick": 35812,
-     "gameTicks": 14340
+     "gameTicks": 14340,
+     "xg": 0.004
     },
     {
      "player": "Marco Asensio",
@@ -3718,7 +3744,8 @@
      "team": "Red",
      "speed": 5.1884429334337705,
      "tick": 36727,
-     "gameTicks": 15255
+     "gameTicks": 15255,
+     "xg": 0.037
     },
     {
      "player": "sarah walker",
@@ -3733,7 +3760,8 @@
      "team": "Red",
      "speed": 7.901866590262212,
      "tick": 39868,
-     "gameTicks": 18396
+     "gameTicks": 18396,
+     "xg": 0.048
     },
     {
      "player": "Alvaro",
@@ -3748,7 +3776,8 @@
      "team": "Blue",
      "speed": 7.797193184400236,
      "tick": 40253,
-     "gameTicks": 18781
+     "gameTicks": 18781,
+     "xg": 0.09
     },
     {
      "player": "Marco Asensio",
@@ -3763,7 +3792,8 @@
      "team": "Red",
      "speed": 6.253850942946645,
      "tick": 44993,
-     "gameTicks": 23521
+     "gameTicks": 23521,
+     "xg": 0.083
     },
     {
      "player": "Alvaro",
@@ -3778,7 +3808,8 @@
      "team": "Blue",
      "speed": 7.8810886456331195,
      "tick": 45602,
-     "gameTicks": 24130
+     "gameTicks": 24130,
+     "xg": 0.324
     },
     {
      "player": "Marco Asensio",
@@ -3793,7 +3824,8 @@
      "team": "Red",
      "speed": 7.543406722691321,
      "tick": 48628,
-     "gameTicks": 26784
+     "gameTicks": 26784,
+     "xg": 0.305
     },
     {
      "player": "Marco Asensio",
@@ -3808,7 +3840,8 @@
      "team": "Red",
      "speed": 7.383051867220188,
      "tick": 50821,
-     "gameTicks": 28977
+     "gameTicks": 28977,
+     "xg": 0.013
     },
     {
      "player": "Neymar",
@@ -3823,7 +3856,8 @@
      "team": "Red",
      "speed": 6.686547336892421,
      "tick": 51314,
-     "gameTicks": 29470
+     "gameTicks": 29470,
+     "xg": 0.119
     },
     {
      "player": "Marco Asensio",
@@ -3838,7 +3872,8 @@
      "team": "Red",
      "speed": 6.1438104208291575,
      "tick": 51893,
-     "gameTicks": 30049
+     "gameTicks": 30049,
+     "xg": 0.223
     },
     {
      "player": "Alvaro",
@@ -3853,7 +3888,8 @@
      "team": "Blue",
      "speed": 7.55205025779812,
      "tick": 53471,
-     "gameTicks": 31627
+     "gameTicks": 31627,
+     "xg": 0.133
     },
     {
      "player": "Neymar",
@@ -3868,7 +3904,8 @@
      "team": "Red",
      "speed": 6.665653196797469,
      "tick": 54547,
-     "gameTicks": 32324
+     "gameTicks": 32324,
+     "xg": 0.091
     },
     {
      "player": "sarah walker",
@@ -3883,7 +3920,8 @@
      "team": "Red",
      "speed": 8.019727481824324,
      "tick": 58462,
-     "gameTicks": 36001
+     "gameTicks": 36001,
+     "xg": 0.06
     }
    ],
    "shotsRed": 15,
@@ -7418,7 +7456,10 @@
       "count": 3
      }
     ]
-   }
+   },
+   "xgRed": 1.199,
+   "xgBlue": 1.085,
+   "xgModel": "hbra-xg-1"
   },
   {
    "stadium": {
@@ -7494,7 +7535,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 42,
-     "saves": 3
+     "saves": 3,
+     "xg": 0
     },
     {
      "id": 0,
@@ -7503,7 +7545,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 589,
@@ -7512,7 +7555,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 49,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.518
     },
     {
      "id": 591,
@@ -7521,7 +7565,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 34,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.081
     },
     {
      "id": 590,
@@ -7530,7 +7575,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 52,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.71
     },
     {
      "id": 595,
@@ -7539,7 +7585,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 588,
@@ -7548,7 +7595,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 6,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 592,
@@ -7557,7 +7605,8 @@
      "goals": 0,
      "assists": 1,
      "kicks": 97,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.076
     },
     {
      "id": 598,
@@ -7566,7 +7615,8 @@
      "goals": 1,
      "assists": 0,
      "kicks": 9,
-     "saves": 0
+     "saves": 0,
+     "xg": 0.004
     },
     {
      "id": 585,
@@ -7575,7 +7625,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 594,
@@ -7584,7 +7635,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 48,
-     "saves": 8
+     "saves": 8,
+     "xg": 0
     },
     {
      "id": 597,
@@ -7593,7 +7645,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 27,
-     "saves": 7
+     "saves": 7,
+     "xg": 0
     },
     {
      "id": 596,
@@ -7602,7 +7655,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 50,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 603,
@@ -7611,7 +7665,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     },
     {
      "id": 604,
@@ -7620,7 +7675,8 @@
      "goals": 0,
      "assists": 0,
      "kicks": 0,
-     "saves": 0
+     "saves": 0,
+     "xg": 0
     }
    ],
    "started": true,
@@ -10574,7 +10630,8 @@
      "team": "Blue",
      "speed": 5.19931235264077,
      "tick": 63248,
-     "gameTicks": 653
+     "gameTicks": 653,
+     "xg": 0.004
     },
     {
      "player": "thenotorious",
@@ -10589,7 +10646,8 @@
      "team": "Blue",
      "speed": 7.25859271010338,
      "tick": 65938,
-     "gameTicks": 3343
+     "gameTicks": 3343,
+     "xg": 0.007
     },
     {
      "player": "thenotorious",
@@ -10604,7 +10662,8 @@
      "team": "Blue",
      "speed": 7.821388676300797,
      "tick": 69190,
-     "gameTicks": 5236
+     "gameTicks": 5236,
+     "xg": 0.049
     },
     {
      "player": "Tasio",
@@ -10619,7 +10678,8 @@
      "team": "Blue",
      "speed": 7.690318541229344,
      "tick": 70212,
-     "gameTicks": 6258
+     "gameTicks": 6258,
+     "xg": 0.342
     },
     {
      "player": "thenotorious",
@@ -10634,7 +10694,8 @@
      "team": "Blue",
      "speed": 6.153858297596521,
      "tick": 72287,
-     "gameTicks": 8333
+     "gameTicks": 8333,
+     "xg": 0.015
     },
     {
      "player": "Tasio",
@@ -10649,7 +10710,8 @@
      "team": "Blue",
      "speed": 4.969843616855323,
      "tick": 73339,
-     "gameTicks": 9385
+     "gameTicks": 9385,
+     "xg": 0.05
     },
     {
      "player": "thenotorious",
@@ -10664,7 +10726,8 @@
      "team": "Blue",
      "speed": 7.442071123320133,
      "tick": 75302,
-     "gameTicks": 11348
+     "gameTicks": 11348,
+     "xg": 0.042
     },
     {
      "player": "thenotorious",
@@ -10679,7 +10742,8 @@
      "team": "Blue",
      "speed": 6.195898509882883,
      "tick": 76072,
-     "gameTicks": 12118
+     "gameTicks": 12118,
+     "xg": 0.027
     },
     {
      "player": "Tasio",
@@ -10694,7 +10758,8 @@
      "team": "Blue",
      "speed": 6.7288821617568955,
      "tick": 80723,
-     "gameTicks": 16769
+     "gameTicks": 16769,
+     "xg": 0.079
     },
     {
      "player": "thenotorious",
@@ -10709,7 +10774,8 @@
      "team": "Blue",
      "speed": 4.996082545036518,
      "tick": 81041,
-     "gameTicks": 17087
+     "gameTicks": 17087,
+     "xg": 0.321
     },
     {
      "player": "Tasio",
@@ -10724,7 +10790,8 @@
      "team": "Blue",
      "speed": 8.346351070608183,
      "tick": 83792,
-     "gameTicks": 19277
+     "gameTicks": 19277,
+     "xg": 0.043
     },
     {
      "player": "thenotorious",
@@ -10739,7 +10806,8 @@
      "team": "Blue",
      "speed": 6.334124425469978,
      "tick": 88466,
-     "gameTicks": 23513
+     "gameTicks": 23513,
+     "xg": 0.156
     },
     {
      "player": "thenotorious",
@@ -10754,7 +10822,8 @@
      "team": "Blue",
      "speed": 6.83953825469656,
      "tick": 89109,
-     "gameTicks": 24156
+     "gameTicks": 24156,
+     "xg": 0.093
     },
     {
      "player": "sarah walker",
@@ -10769,7 +10838,8 @@
      "team": "Blue",
      "speed": 7.237478622684365,
      "tick": 89585,
-     "gameTicks": 24632
+     "gameTicks": 24632,
+     "xg": 0.032
     },
     {
      "player": "Dele",
@@ -10784,7 +10854,8 @@
      "team": "Blue",
      "speed": 7.851918476395515,
      "tick": 96722,
-     "gameTicks": 29796
+     "gameTicks": 29796,
+     "xg": 0.011
     },
     {
      "player": "Neymar",
@@ -10799,7 +10870,8 @@
      "team": "Blue",
      "speed": 6.698223472514491,
      "tick": 97219,
-     "gameTicks": 30293
+     "gameTicks": 30293,
+     "xg": 0.004
     },
     {
      "player": "Dele",
@@ -10814,7 +10886,8 @@
      "team": "Blue",
      "speed": 5.980031123243772,
      "tick": 98553,
-     "gameTicks": 31255
+     "gameTicks": 31255,
+     "xg": 0.063
     },
     {
      "player": "Dele",
@@ -10829,7 +10902,8 @@
      "team": "Blue",
      "speed": 6.8571662857435385,
      "tick": 98804,
-     "gameTicks": 31506
+     "gameTicks": 31506,
+     "xg": 0.007
     },
     {
      "player": "sarah walker",
@@ -10844,7 +10918,8 @@
      "team": "Blue",
      "speed": 7.636991924687673,
      "tick": 99944,
-     "gameTicks": 32646
+     "gameTicks": 32646,
+     "xg": 0.044
     }
    ],
    "shotsRed": 0,
@@ -14701,7 +14776,10 @@
       "count": 1
      }
     ]
-   }
+   },
+   "xgRed": 0,
+   "xgBlue": 1.389,
+   "xgModel": "hbra-xg-1"
   }
  ],
  "positionsEvery": 3600,

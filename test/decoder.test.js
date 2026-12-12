@@ -22,6 +22,12 @@ const SAMPLES = ['2020-05-07', 'HBReplay-2020-04-02-23h11m'];
 const POSITIONS_EVERY = 3600; // 60 s gry (60 ticków na sekundę)
 const UPDATE = process.env.HBRA_UPDATE_FIXTURES === '1';
 
+// strzały bez xG (B-21; wartość zależy od współczynników modelu, sprawdza ją test/xg.test.js)
+const withoutXg = (list) => list.map((e) => {
+  const o = { ...e };
+  delete o.xg;
+  return o;
+});
 const TEAM_STATS = ['shotsRed', 'shotsBlue', 'passesRed', 'passesBlue', 'kicksRed', 'kicksBlue', 'possRed', 'possBlue', 'thirds'];
 
 // Wynik analizy w postaci do zapisu w JSON: wszystko, co liczy dekoder (bez czatu),
@@ -459,7 +465,7 @@ describe('syntetyczne powtórki (B-19)', () => {
   // liczniki graczy meczu: [nick, gole, asysty, kopnięcia]
   const countersOf = (m) => m.player.map((p) => [p.nick, p.goals, p.assists, p.kicks]);
   // pola bez czasu (U2: tick, gameTicks) i bez cech dodanych w statsVersion 4: do porównań z dawnymi listami
-  const NEW_FIELDS = ['tick', 'gameTicks', 'team', 'speed', 'receiver', 'intercepted'];
+  const NEW_FIELDS = ['tick', 'gameTicks', 'team', 'speed', 'receiver', 'intercepted', 'xg'];
   const old = (list) => list.map((e) => {
     const o = { ...e };
     for (const k of NEW_FIELDS) delete o[k];
@@ -511,7 +517,7 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(m.passNetwork, { Red: [{ from: 'Red1', to: 'Red2', count: 1 }], Blue: [] });
     // celny tylko strzał Red2 (lot wzdłuż y = 0 do bramki Blue); kopnięcia w górę nie przecinają linii bramek,
     // gol samobójczy leci we własną bramkę, a liczą się tylko bramki rywala
-    assert.deepEqual(m.shots, [{ player: 'Red2', from: { x: 250, y: 0 }, to: { x: 370, y: 0 }, team: 'Red', speed: 5, tick: 32, gameTicks: 19 }]);
+    assert.deepEqual(withoutXg(m.shots), [{ player: 'Red2', from: { x: 250, y: 0 }, to: { x: 370, y: 0 }, team: 'Red', speed: 5, tick: 32, gameTicks: 19 }]);
     assert.deepEqual(m.saves, []);
     // oś czasu: wszystkie zdarzenia po ticku (podanie w chwili kopnięcia podającego)
     assert.deepEqual(m.timeline.map((e) => [e.type, e.tick, e.player, e.i]), [
@@ -811,7 +817,8 @@ describe('celny strzał (shotTarget)', () => {
     const [m] = stats.match;
     assert.equal(m.shotsRed, 1);
     // bez powtórki (options.replay) tick jest null; czas gry z meczu (przed startem: -1 + 1)
-    assert.deepEqual(m.shots, [{ player: 'a', from: { x: 0, y: 10 }, to: { x: 450, y: 10 }, team: 'Red', speed: 5, tick: null, gameTicks: 0 }]);
+    assert.ok(m.shots[0].xg >= 0 && m.shots[0].xg <= 1); // B-21: xG z cech strzału (test/xg.test.js)
+    assert.deepEqual(withoutXg(m.shots), [{ player: 'a', from: { x: 0, y: 10 }, to: { x: 450, y: 10 }, team: 'Red', speed: 5, tick: null, gameTicks: 0 }]);
   });
 });
 
