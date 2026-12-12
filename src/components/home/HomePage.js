@@ -3,6 +3,7 @@ import Changelog from "../changelog/Changelog";
 import PrivacyNote from "./PrivacyNote";
 import ApiTile from "./ApiTile";
 import Highlights from "./Highlights";
+import ServerStatus from "../replays/ServerStatus";
 import AboutTips from "./AboutTips";
 
 // B-44: segment strony wg trybu gracza (playerMode.js). Pokazuje się, gdy jest tryb główny albo wybór ręczny.
@@ -55,7 +56,7 @@ export function ModeSegment({ modes, override, onOverride, onAction }) {
 // B-14: strona główna według propozycji A2 (decyzje 19 i 20). Kod HBRA, MIT.
 // Układ: [wczytanie pliku + informacja o prywatności + pole na link] [kafelek API]; „Highlights” (tylko gdy
 // serwer działa); [listy publiczne] [What's new + kontakt]; segment wg trybu gracza (B-44); „Did you know?”.
-// Stan serwera: `serverOnline` z Home.js (// v4: ServerStatus — przy scalaniu z pakietem LISTA tu trafia
+// Stan serwera: `serverOnline` z Home.js (z src/components/replays/ServerStatus.js, B-15; etykieta niżej
 // stan z src/components/replays/ServerStatus.js).
 //
 //   onFileInput(ev)     zmiana <input type=file> (ten sam plik wybrany drugi raz też działa: Home czyści value)
@@ -123,7 +124,7 @@ function HomePage({
       <div className='v4-row v4-row-top'>
         <section className='v4-panel v4-public' aria-labelledby='v4-public-title'>
           <h2 id='v4-public-title' className='v4-panel-title'>Public replays</h2>
-          {/* v4: ServerStatus — komponent stanu serwera z pakietu LISTA (B-15) w tym miejscu */}
+          <ServerStatus variant='badge' />
           {serverOnline ? (
             <p className='v4-muted'>Replays uploaded by players. Watch any of them with stats, or search by nick and map.</p>
           ) : (

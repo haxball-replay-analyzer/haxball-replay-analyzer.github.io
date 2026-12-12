@@ -11,7 +11,9 @@ import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
 import ReplaysList from "./replays/ReplaysList";
-import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage } from "../slices/replaysSlice";
+import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage, racingMessageAction } from "../slices/replaysSlice";
+import RacingPage from "./racing/RacingPage";
+import { reportServerConnection, useServerStatus } from "./replays/ServerStatus";
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
@@ -200,8 +202,10 @@ function Home() {
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
-  // v4: ServerStatus — przy scalaniu z pakietem LISTA stan serwera z src/components/replays/ServerStatus.js
-  const serverOnline = SOCKET_URL !== null && readyState === ReadyState.OPEN;
+  // B-15: stan serwera jeden dla listy, Racing i strony głównej (src/components/replays/ServerStatus.js)
+  useEffect(() => reportServerConnection(readyState), [readyState]);
+  const serverStatus = useServerStatus();
+  const serverOnline = SOCKET_URL !== null && serverStatus.online;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).
   const uploadsPossible = SOCKET_URL !== null && (readyState === ReadyState.OPEN || readyState === ReadyState.CONNECTING);
   const readyStateRef = useRef(readyState);
@@ -357,6 +361,9 @@ function Home() {
       }
       if (x.replays.replays.length > 0) dispatch(addMoreReplays(x.replays));
       dispatch(setLoadingMore(false))
+    } else {
+      const racing = racingMessageAction(x); // B-41: `tracks`, `trackRecords` (zakładka Racing)
+      if (racing) dispatch(racing);
     }
   }
 
@@ -908,14 +915,7 @@ function Home() {
       )}
       {mainMode === 'replays' && <ReplaysList />}
       {mainMode === 'racing' && (
-        // v4: RacingPage — przy scalaniu z pakietem LISTA tu <RacingPage /> (U4, src/components/racing/RacingPage.js)
-        <div className='v4-mode-page'>
-          <section className='v4-panel'>
-            <h2 className='v4-panel-title'>Racing</h2>
-            <p className='v4-muted'>Tracks and lap records are coming soon.</p>
-            <button type='button' className='v4-btn' onClick={() => dispatch(setMainMode('home'))}>Back</button>
-          </section>
-        </div>
+        <RacingPage />
       )}
       {mainMode === 'api' && <ApiPage apiUrl={API_URL} onBack={() => dispatch(setMainMode('home'))} />}
     </>
