@@ -306,8 +306,24 @@ export const STADIUM_SUMMARY_VERSION = 1;
  * Odczyt stadionu klienta (`game.S`) do wysłania w `setStats`; null, gdy stadionu nie da się odczytać.
  * Pola liczbowe: liczba albo null. Nazwa do 100 znaków.
  */
+// Stadion klienta (game.S) nie zmienia się po wczytaniu (dyski gry to kopie rp()),
+// więc odczyt liczymy raz na obiekt stadionu; zwracamy kopię, żeby mecze nie dzieliły obiektu.
+const summaryCache = new WeakMap();
 export function stadiumSummary(rawSt) {
   if (!rawSt || !rawSt.ge) return null;
+  let cached = summaryCache.get(rawSt);
+  if (cached === undefined) { cached = stadiumSummaryUncached(rawSt); summaryCache.set(rawSt, cached); }
+  return cached === null ? null : cloneData(cached);
+}
+// Kopia danych odczytu (obiekty, tablice, liczby, napisy, null); rdzeń nie używa structuredClone (ES2022).
+function cloneData(v) {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(cloneData);
+  const out = {};
+  for (const k of Object.keys(v)) out[k] = cloneData(v[k]);
+  return out;
+}
+function stadiumSummaryUncached(rawSt) {
   const hbs = buildHbsObject(rawSt);
   const phys = buildPhysicsObject(rawSt);
 

@@ -238,17 +238,21 @@ function createFootballStats(options) {
   // B-59, decyzja 54: czas gry gracza w drużynie. Jeden wpis na nick i drużynę: pierwszy i ostatni tick
   // meczu (`gameTicks`) w tej drużynie i liczba ticków. Liczone z graczy w drużynie w każdym ticku gry,
   // więc widać też wyjście z pokoju (`changes` go nie widzi). Przerwy po golu i pauza się nie liczą.
-  var ptMatch = null, ptIndex = {};
+  var ptMatch = null, ptIndex = {}, ptById = new Map(); // szybki wpis po (id gracza, drużyna)
   function trackPlayerTime(m, b) {
     if (ptMatch !== m) {
       ptMatch = m;
       ptIndex = {};
+      ptById = new Map();
       if (!m.playerTime) m.playerTime = [];
     }
     var t = m.gameTicks;
     for (var i = 0; i < b.length; i++) {
       var w = b[i].ea && b[i].ea.w;
       if (w !== "Red" && w !== "Blue") continue;
+      // nazwa gracza (label) nie zmienia się po nadaniu, więc (id, drużyna) wskazuje zawsze ten sam wpis
+      var idKey = b[i].V * 2 + (w === "Red" ? 0 : 1), hit = ptById.get(idKey);
+      if (hit !== undefined) { hit.to = t; hit.ticks++; continue; }
       var nick = label(b[i]);
       var key = w + "|" + nick;
       var e = ptIndex[key];
@@ -256,6 +260,7 @@ function createFootballStats(options) {
         e = ptIndex[key] = { nick: nick, team: w === "Red" ? "red" : "blue", from: t, to: t, ticks: 0 };
         m.playerTime.push(e);
       }
+      ptById.set(idKey, e);
       e.to = t;
       e.ticks++;
     }
