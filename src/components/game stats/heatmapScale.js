@@ -259,3 +259,37 @@ export function teamXg(match, team) {
   }
   return any ? sum : null;
 }
+
+// Podpisy kropek graczy bez nakładania (sieć podań, średnie pozycje): każdy podpis dostaje pierwsze miejsce
+// z listy (pod kropką, nad nią, linię niżej, linię wyżej…), które nie zasłania innego podpisu ani kropki
+// innego gracza. Gdy takiego nie ma, zostaje pod kropką.
+// nodes: [{ x, y, r, nick }] w jednostkach gry, fs: wysokość czcionki w jednostkach gry.
+// Wynik: przesunięcie linii bazowej podpisu względem środka kropki, w kolejności nodes.
+export function labelOffsets(nodes, fs, maxChars = 10) {
+  const placed = [];
+  const box = (n, dy) => {
+    // pogrubiona czcionka: ok. 0,68 wysokości na znak, plus odstęp między podpisami
+    const w = Math.min(Array.from(String(n.nick)).length, maxChars) * fs * 0.68 + fs * 0.6;
+    return { x0: n.x - w / 2, x1: n.x + w / 2, y0: n.y + dy - fs, y1: n.y + dy + fs * 0.25 };
+  };
+  const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const dots = nodes.map((n) => ({ x0: n.x - n.r, x1: n.x + n.r, y0: n.y - n.r, y1: n.y + n.r }));
+  return nodes.map((n, i) => {
+    // koszt miejsca: zasłonięty podpis liczy się podwójnie, zasłonięta kropka raz; wygrywa najtańsze,
+    // przy remisie wcześniejsze na liście (pod kropką, nad nią, coraz dalej)
+    const cost = (b) => 2 * placed.filter((p) => overlap(b, p)).length + dots.filter((d, j) => j !== i && overlap(b, d)).length;
+    const below = n.r + fs * 1.05;
+    const above = -(n.r + fs * 0.35);
+    const candidates = [below, above];
+    for (let k = 1; k <= 3; k++) candidates.push(below + fs * 1.15 * k, above - fs * 1.15 * k);
+    let dy = below;
+    let best = Infinity;
+    for (const c of candidates) {
+      const v = cost(box(n, c));
+      if (v < best) { best = v; dy = c; }
+      if (v === 0) break;
+    }
+    placed.push(box(n, dy));
+    return dy;
+  });
+}

@@ -183,3 +183,19 @@ describe('goals and xG', () => {
     assert.equal(playerXg({ shots: [], player: [{ nick: 'A', xg: 0.3 }] }, 'A'), 0.3);
   });
 });
+
+describe('player labels on team maps', () => {
+  it('puts a lone label below the dot and moves overlapping labels apart', async () => {
+    const { labelOffsets } = await load();
+    const fs = 10;
+    assert.deepEqual(labelOffsets([{ x: 0, y: 0, r: 5, nick: 'A' }], fs), [5 + fs * 1.05]);
+    const dys = labelOffsets([
+      { x: 0, y: 0, r: 5, nick: 'Neymar' },
+      { x: 4, y: 2, r: 5, nick: 'Marco Asensio' },
+      { x: -3, y: 1, r: 5, nick: 'sarah walker' }
+    ], fs);
+    assert.equal(new Set(dys.map((d, i) => Math.round(d + [0, 2, 1][i]))).size, 3, 'three labels on three lines');
+    const far = labelOffsets([{ x: 0, y: 0, r: 5, nick: 'A' }, { x: 500, y: 0, r: 5, nick: 'B' }], fs);
+    assert.deepEqual(far, [5 + fs * 1.05, 5 + fs * 1.05]);
+  });
+});

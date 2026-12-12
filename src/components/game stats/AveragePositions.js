@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { PitchView } from './StadiumCanvas';
 import { matchPlayers } from './PlayerStats';
-import { gridAverage, playerGridFrom, positionsAverage } from './heatmapScale';
+import { gridAverage, labelOffsets, playerGridFrom, positionsAverage } from './heatmapScale';
 
 export const TEAM_FILL = { red: '#ff6b62', blue: '#6d9eff' };
 
@@ -32,13 +32,16 @@ export function shortNick(nick, max = 10) {
 }
 
 // Kropka gracza z podpisem; rozmiary w px CSS przeliczone na jednostki gry.
-export function PlayerNode({ x, y, r, scale, team, nick, title, faded }) {
-  const fs = 11 / scale;
+// labelDy: przesunięcie podpisu w jednostkach gry (labelOffsets); domyślnie pod kropką.
+export const NODE_FONT_PX = 11;
+
+export function PlayerNode({ x, y, r, scale, team, nick, title, faded, labelDy }) {
+  const fs = NODE_FONT_PX / scale;
   return (
     <g className={'v4s-node' + (faded ? ' faded' : '')}>
       <title>{title || nick}</title>
       <circle cx={x} cy={y} r={r / scale} fill={TEAM_FILL[team]} stroke="#10161a" strokeWidth={2 / scale} />
-      <text x={x} y={y + r / scale + fs * 1.05} fontSize={fs} textAnchor="middle" className="v4s-node-label" strokeWidth={3 / scale}>
+      <text x={x} y={y + (labelDy ?? r / scale + fs * 1.05)} fontSize={fs} textAnchor="middle" className="v4s-node-label" strokeWidth={3 / scale}>
         {shortNick(nick)}
       </text>
     </g>
@@ -53,9 +56,12 @@ export default function AveragePositions({ match, redName, blueName }) {
   return (
     <>
       <PitchView stadium={match.stadium} label={label}>
-        {(scale) => avgs.map((a) => (
-          <PlayerNode key={a.team + '|' + a.nick} x={a.x} y={a.y} r={7} scale={scale} team={a.team} nick={a.nick} />
-        ))}
+        {(scale) => {
+          const dys = labelOffsets(avgs.map((a) => ({ x: a.x, y: a.y, r: 7 / scale, nick: a.nick })), NODE_FONT_PX / scale);
+          return avgs.map((a, i) => (
+            <PlayerNode key={a.team + '|' + a.nick} x={a.x} y={a.y} r={7} scale={scale} team={a.team} nick={a.nick} labelDy={dys[i]} />
+          ));
+        }}
       </PitchView>
       <p className="v4s-map-note v4s-muted">
         {avgs.length === 0 ? 'No position data in this match.' : 'Each dot is the average position of a player in this match.'}
