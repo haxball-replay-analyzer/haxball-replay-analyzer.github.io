@@ -95,12 +95,16 @@ describe('wycinarka .hbr2 (B-34)', () => {
   });
 
   it('bez zakresu daje ten sam plik bajt w bajt (stan, zdarzenia, znaczniki, kompresja)', () => {
-    const files = ['2020-05-07.hbr2', 'HBReplay-2020-04-02-23h11m.hbr2', ...fs.readdirSync(path.join(FIXTURES, 'synthetic')).map((f) => `synthetic/${f}`)];
+    const files = ['2020-05-07.hbr2', 'HBReplay-2020-04-02-23h11m.hbr2', ...fs.readdirSync(path.join(FIXTURES, 'synthetic')).filter((f) => f.endsWith('.hbr2') && f !== 'unknown-version.hbr2').map((f) => `synthetic/${f}`)];
     for (const f of files) {
       const bytes = read(f);
       assert.ok(Buffer.from(core.trimReplay(bytes)).equals(bytes), f);
       assert.ok(Buffer.from(core.trimReplay(bytes, { fromTick: 0, toTick: bytes.readUInt32BE(8) })).equals(bytes), f);
     }
+  });
+
+  it('odrzuca nieznaną wersję powtórki (B-12)', () => {
+    assert.throws(() => core.trimReplay(read('synthetic/unknown-version.hbr2')), { code: 'unsupported_version' });
   });
 
   it('kontener: odczyt → zapis daje ten sam plik', () => {
