@@ -378,12 +378,14 @@ export function extractStadiumData(stadium) {
 
 /**
  * SHA-256 hash of permanent car-stopping walls (ignores redKO/blueKO barriers, camera size, visuals).
+ * A map without such walls has no track geometry: the hash is '' (not sha256("[]")), so all wall-less maps
+ * (training maps, pitches bounded by planes) do not share one "track" key and never match a catalog entry.
  * @param {object} stadium `room.S`, `.hbs` object, or `extractStadiumData` result
- * @returns {string}
+ * @returns {string} hex digest, or '' without stadium or without car-stopping walls
  */
 export function hashTrackGeometry(stadium) {
   const data = stadium && Array.isArray(stadium.permanentWalls) ? stadium : extractStadiumData(stadium);
-  if (!data) return '';
+  if (!data || data.permanentWalls.length === 0) return '';
   const round = (v) => Math.round(v * 10) / 10;
   const pieces = data.permanentWalls.map((w) => {
     let ax = round(w.ax);

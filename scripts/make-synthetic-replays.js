@@ -29,7 +29,10 @@ const pako = require('pako');
 
 const OUT_DIR = path.join(__dirname, '..', 'test', 'fixtures', 'synthetic');
 const KICK = 16;
+const UP = 1;
+const DOWN = 2;
 const LEFT = 4;
+const RIGHT = 8;
 
 async function main() {
   const hx = await import('@hbra/replay-core/haxball');
@@ -341,6 +344,27 @@ async function main() {
       r.kick(2, 81);
       r.to(100).stop();
       return r.to(110);
+    },
+
+    // Mapa treningowa 800 × 500 bez ścian dla aut i bez bramek: jeden gracz jeździ w kółko klawiszami (prostokąt:
+    // 180 ticków w prawo, 120 w dół, 180 w lewo, 120 w górę; 4 okrążenia po 600 ticków = 10 s). Tak wyglądała
+    // jazda solo na mapach treningowych, które rdzeń brał za wyścig (wspólny skrót geometrii sha256("[]")).
+    // Bez setDiscProperties w trakcie jazdy: rdzeń traktuje je jak teleport i przerywa pętlę.
+    'no-walls'() {
+      const r = record(newRoom(stadium('Synthetic Training', (s) => { s.tc = []; }, [800, 500, 750, 450, 64, 75])));
+      r.join(1, 'Solo');
+      r.team(1, RED).start();
+      r.to(10).player(1, 0, -150);
+      let t = 10;
+      for (let lap = 0; lap < 4; lap++) {
+        for (const [bits, len] of [[RIGHT, 180], [DOWN, 120], [LEFT, 180], [UP, 120]]) {
+          r.to(t).input(1, bits);
+          t += len;
+        }
+      }
+      r.to(t).input(1, 0);
+      r.to(t + 60).stop();
+      return r.to(t + 70);
     },
 
     // B-12: plik z wersją 4 w nagłówku (HaxBall zna dziś wersje 1–3). Treść jak w wersji 3: krótki mecz

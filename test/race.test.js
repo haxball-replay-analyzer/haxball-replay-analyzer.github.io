@@ -271,7 +271,13 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
       const withRace = analyzeReplay(bytes, { collectors: [race] });
       assert.equal(race.result.detection.mode, 'football');
       assert.deepEqual(race.result.sessions, []);
-      assert.equal(race.result.track.finishLine, null);
+      // boisko bez ścian dla aut (graczy trzymają płaszczyzny): brak toru; ze ścianami: skrót, bez mety
+      if (race.result.detection.signals.hasWalls) {
+        assert.match(race.result.track.geometryHash, /^[0-9a-f]{64}$/);
+        assert.equal(race.result.track.finishLine, null);
+      } else {
+        assert.equal(race.result.track, null);
+      }
       assert.deepEqual(withRace.matches, base.matches);
       assert.deepEqual(withRace.goalTimes, base.goalTimes);
       assert.deepEqual(withRace.playerList, base.playerList);
@@ -398,6 +404,67 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(training.detection.mode, 'unknown', 'połowa kierowców gra piłką: trening, nie wyścig');
     assert.equal(training.detection.signals.mainGameKickers, 2);
     assert.deepEqual(training.sessions, []);
+  });
+
+  it('mapa bez ścian dla aut to nie tor: pusty skrót, brak track, jazda w kółko solo to nie wyścig', async () => {
+    const { createRaceStats, hashTrackGeometry, extractStadiumData, sha256Hex } = await loadCore();
+    // Ten sam owal, tylko bez ścian zatrzymujących auto (zostaje pas mety: bariera KO, nie ściana).
+    const walled = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const open = { ...walled, name: 'Synthetic Open', segments: walled.segments.filter((s) => s.cGroup.includes('redKO')) };
+    assert.equal(extractStadiumData(open).permanentWalls.length, 0);
+    assert.equal(hashTrackGeometry(open), '', 'bez ścian: pusty skrót, nie sha256("[]")');
+    assert.notEqual(hashTrackGeometry(walled), '');
+
+    // Jeden kierowca, 3 okrążenia po 600 ticków (jak jazda solo na mapie treningowej). `knownTracks` ma wpis
+    // z dawnym skrótem map bez ścian (sha256("[]")): nie może pasować.
+    function run(stadium) {
+      const p1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 1 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } };
+      const room = makeFakeRoom(stadium, [p1]);
+      const race = createRaceStats({ knownTracks: [{ id: 'old-empty', geometryHash: sha256Hex('[]'), direction: 'right' }] });
+      race.attach(room);
+      room.K = { Oa: 0, S: stadium };
+      let theta = -Math.PI / 2;
+      const omega = (2 * Math.PI) / 600;
+      for (let tk = 1; tk <= 1800; tk++) {
+        theta += omega;
+        const pose = ovalPose(theta, omega);
+        p1.H.a.x = pose.x; p1.H.a.y = pose.y;
+        p1.H.D.x = pose.vx; p1.H.D.y = pose.vy;
+        race.onTick(tk, room);
+      }
+      room.K = null;
+      race.detach();
+      return race.result;
+    }
+
+    const onTrack = run(walled);
+    assert.equal(onTrack.detection.mode, 'racing', 'ta sama jazda na torze ze ścianami: wyścig');
+    assert.equal(onTrack.detection.signals.hasWalls, true);
+    assert.ok(onTrack.sessions.length > 0);
+
+    const onOpen = run(open);
+    assert.equal(onOpen.detection.mode, 'unknown', 'mapa bez ścian i bez bramek: nie wyścig');
+    assert.equal(onOpen.detection.signals.hasWalls, false);
+    assert.equal(onOpen.detection.signals.matchedKnownTrack, false);
+    assert.equal(onOpen.detection.signals.loopDetected, false);
+    assert.equal(onOpen.track, null);
+    assert.deepEqual(onOpen.sessions, []);
+  });
+
+  it('syntetyczna powtórka no-walls (mapa treningowa, jazda solo w kółko) nie jest wyścigiem', async () => {
+    const { analyzeReplay, createRaceStats, summarizeRace } = await loadCore();
+    // scripts/make-synthetic-replays.js no-walls: stadion bez bramek i bez ścian dla aut, 4 okrążenia po 10 s.
+    // Przed poprawką: racing, sesja solo z 3 okrążeniami, tor o skrócie sha256("[]").
+    const race = createRaceStats();
+    analyzeReplay(fs.readFileSync(path.join(FIXTURES, 'synthetic', 'no-walls.hbr2')), { collectors: [race] });
+    const r = race.result;
+    assert.equal(r.detection.mode, 'unknown');
+    assert.equal(r.detection.signals.goalsCount, 0);
+    assert.equal(r.detection.signals.hasWalls, false);
+    assert.equal(r.detection.signals.loopDetected, false);
+    assert.equal(r.track, null);
+    assert.deepEqual(r.sessions, []);
+    assert.equal(summarizeRace(r), null);
   });
 
   it('tryb solo (1 auto): poprawne czasy, bestLap, avgLap, consistency i cleanBestLap', async () => {
