@@ -5,7 +5,7 @@ import { handleFile, replayFromSite, configureReplayer } from "../game2.js";
 import * as replayerApi from "../game2.js";
 import LoadingScreen from "./LoadingScreen";
 import { useSelector, useDispatch } from "react-redux";
-import { setMainMode, setUserUploaded } from "../slices/mainModeSlice";
+import { setMainMode, setUserUploaded, setRatingsInfoOpen } from "../slices/mainModeSlice";
 import { setDivStyle, setStats, setRaceStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, setRatings, clearRatings } from "../slices/gameStatsSlice";
 import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
@@ -17,7 +17,8 @@ import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
 import { resolveApiBaseUrl, hasSupportedRatingMatch, pollReplayRatings } from "../ratings/client";
 import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink } from "../urlParams";
-import HomePage from "./home/HomePage";
+import HomePage, { ModeSegment } from "./home/HomePage";
+import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
 import DropZone from "./home/DropZone";
 import { highlightsFromList } from "./home/Highlights";
 import ApiPage from "./ApiPage";
@@ -126,6 +127,15 @@ function unsupportedVersionMessage(version) {
   );
 }
 
+// B-44: localStorage bywa niedostępne (tryb prywatny, blokada ciasteczek): wtedy tryb liczy się tylko w tej karcie.
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 // Plik dla handleFile w game2.js, który czyta `e.target.files` (B-53: ta sama droga dla upuszczonego pliku).
 function fileEvent(file) {
   return { target: { files: { length: 1, item: () => file, 0: file } } };
@@ -188,6 +198,7 @@ function Home() {
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
   const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
+  const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   // v4: ServerStatus — przy scalaniu z pakietem LISTA stan serwera z src/components/replays/ServerStatus.js
   const serverOnline = SOCKET_URL !== null && readyState === ReadyState.OPEN;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).
@@ -549,8 +560,35 @@ function Home() {
     return e ? [Math.floor(e.from / 60), Math.floor(e.to / 60), Math.floor(e.ticks / 60)] : null;
   }
 
+  // B-44: każda wczytana powtórka (plik, serwer, thehax.pl) dopisuje swój tryb do historii w przeglądarce.
+  function rememberReplayMode(validStats, race) {
+    const isRace = Boolean(race && race.detection && race.detection.mode === 'racing');
+    if (!isRace && validStats.length === 0) return;
+    const mode = modeOfReplay({ isRace, stadiumNames: validStats.map(m => m.stadium && m.stadium.name) });
+    setModeState(prev => {
+      const next = recordReplay(prev, mode);
+      saveState(browserStorage(), next);
+      return next;
+    });
+  }
+
+  function changeModeOverride(mode) {
+    setModeState(prev => {
+      const next = setOverride(prev, mode);
+      saveState(browserStorage(), next);
+      return next;
+    });
+  }
+
+  function segmentAction(mode) {
+    if (mode === 'racing') dispatch(setMainMode('racing'));
+    else if (mode === 'futsal') dispatch(setRatingsInfoOpen(true));
+    else showReplays('latest');
+  }
+
   function setGameStatsExp(stats, race) {
     const validStats = (stats || []).filter(match => match && !(match.gameTicks < 0));
+    rememberReplayMode(validStats, race);
     lastValidMatchesRef.current = validStats;
     dispatch(setStats(validStats));
     // Nazwy drużyn: powtórka z serwera HBRA ma swoje (komunikat `replaySent`), plik z dysku i z thehax.pl nie.
@@ -807,6 +845,7 @@ function Home() {
 
   // Upuszczanie pliku (B-53): tylko na stronie głównej, gdy nic się nie wczytuje i odtwarzacz jest zamknięty.
   const homeVisible = mainMode === 'home' && !replayActive;
+  const segmentModes = visibleModes(modeState);
 
   return (
     <>
@@ -822,7 +861,9 @@ function Home() {
           onShowReplays={showReplays}
           onOpenLink={openLink}
           onOpenApi={() => dispatch(setMainMode('api'))}
-          segment={null}
+          segment={segmentModes.length > 0
+            ? <ModeSegment modes={segmentModes} override={modeState.override} onOverride={changeModeOverride} onAction={segmentAction} />
+            : null}
         />
       </div>
       <DropZone enabled={homeVisible} onFile={handleIncomingFile} />

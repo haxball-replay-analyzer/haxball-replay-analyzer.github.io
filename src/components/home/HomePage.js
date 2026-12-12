@@ -5,6 +5,53 @@ import ApiTile from "./ApiTile";
 import Highlights from "./Highlights";
 import AboutTips from "./AboutTips";
 
+// B-44: segment strony wg trybu gracza (playerMode.js). Pokazuje się, gdy jest tryb główny albo wybór ręczny.
+const SEGMENTS = {
+  racing: {
+    title: 'Track records',
+    text: 'Best laps on every track from public race replays, one line per driver.',
+    action: 'Open Racing'
+  },
+  futsal: {
+    title: 'Futsal ratings',
+    text: '3v3 Futsal EU and LatAm matches get player ratings once the replay is on the server.',
+    action: 'How ratings work'
+  },
+  football: {
+    title: 'Public matches',
+    text: 'Watch the latest matches with full stats, or search by nick and map.',
+    action: 'Latest replays'
+  }
+};
+
+export function ModeSegment({ modes, override, onOverride, onAction }) {
+  return (
+    <section className='v4-panel v4-segment' aria-labelledby='v4-segment-title'>
+      <div className='v4-panel-head'>
+        <h2 id='v4-segment-title' className='v4-panel-title'>For you</h2>
+        <label className='v4-muted'>
+          Show:{' '}
+          <select value={override || ''} onChange={ev => onOverride(ev.target.value || null)}>
+            <option value=''>Auto (from your replays)</option>
+            <option value='football'>Football</option>
+            <option value='futsal'>Futsal</option>
+            <option value='racing'>Racing</option>
+          </select>
+        </label>
+      </div>
+      <div className='v4-segment-cards'>
+        {modes.map(mode => (
+          <div key={mode} className='v4-segment-card'>
+            <h3>{SEGMENTS[mode].title}</h3>
+            <p className='v4-muted'>{SEGMENTS[mode].text}</p>
+            <button type='button' className='v4-btn v4-btn-primary' onClick={() => onAction(mode)}>{SEGMENTS[mode].action}</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // B-14: strona główna według propozycji A2 (decyzje 19 i 20). Kod HBRA, MIT.
 // Układ: [wczytanie pliku + informacja o prywatności + pole na link] [kafelek API]; „Highlights” (tylko gdy
 // serwer działa); [listy publiczne] [What's new + kontakt]; segment wg trybu gracza (B-44); „Did you know?”.
