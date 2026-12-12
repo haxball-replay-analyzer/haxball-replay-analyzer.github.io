@@ -1,5 +1,6 @@
 import { useSelector } from "react-redux";
 import { ratingTier, matchCardPlayerRatings, formatRatingScore } from "../../ratings/client";
+import RaceOutline from "./RaceOutline";
 
 // Szablon boiska po rodzinie stadionu (decyzja 30; `matches.StadiumFamily` z migracji 004, B-52).
 // Hala: futsal; hokej do czasu własnego szablonu też hala. Tor rysuje RaceInfo niżej (ReplayInfo wybiera go
@@ -16,6 +17,55 @@ const FAMILY_LABEL = {
 };
 export function familyLabel(family) {
   return FAMILY_LABEL[family] || null;
+}
+
+// B-52: profil meczu na karcie, np. „3v3 Big”, „4v4 Futsal (EU)”. Klucz jak `deriveProfileKey` w hbra-ai
+// (`3v3_big`, nierówne składy `3v4_big_uneven`): te same klucze mają profile ocen (PROFILE_LABELS).
+// Skład drużyny = średnia liczba graczy na boisku: suma czasu gry (`SecondsPlayed`, B-59) / czas meczu,
+// zaokrąglona (hbra-ai bierze najczęstszy skład z ticków; zmiana jednego gracza nie zmienia wyniku).
+// Bez czasu gry (archiwum, stara strona) i przy połączonych połowach: sama rodzina, jak dawniej.
+// Wyścig, `other` i brak rodziny: null.
+export function teamSize(list, end) {
+  if (end === null || !(end > 0) || list.length === 0) return null;
+  let sum = 0;
+  for (const p of list) {
+    if (!Number.isFinite(p.played)) return null;
+    sum += p.played;
+  }
+  const n = Math.round(sum / end);
+  return n > 0 ? n : null;
+}
+
+export function matchProfile(family, red, blue) {
+  const label = family === 'race' || family === 'other' ? null : familyLabel(family);
+  if (label === null) return null;
+  if (red === null || blue === null) return { key: null, label };
+  const key = red === blue
+    ? red + 'v' + blue + '_' + family
+    : Math.min(red, blue) + 'v' + Math.max(red, blue) + '_' + family + '_uneven';
+  return { key, label: red + 'v' + blue + ' ' + label };
+}
+
+// Profil meczu z listy serwera: `match` z `matches[i]`, `players` z `players[i]` (TeamId, Nick, czas gry).
+export function listMatchProfile(match, players, { connectedHalves = false } = {}) {
+  if (!match) return null;
+  if (connectedHalves) return matchProfile(match.StadiumFamily, null, null);
+  const team = (id) => {
+    const seen = new Set();
+    const out = [];
+    for (const p of players || []) {
+      if (p.TeamId !== id || seen.has(p.Nick)) continue;
+      seen.add(p.Nick);
+      out.push({ leave: p.LeaveSec, played: p.SecondsPlayed });
+    }
+    return out;
+  };
+  const red = team(match.RedTeamId);
+  const blue = team(match.BlueTeamId);
+  const end = matchEndSec([...red, ...blue]);
+  const r = teamSize(red, end);
+  const b = teamSize(blue, end);
+  return r === null || b === null ? matchProfile(match.StadiumFamily, null, null) : matchProfile(match.StadiumFamily, r, b);
 }
 
 const OWN_GOAL = '(own goal)';
@@ -240,7 +290,8 @@ const PLACE_CLASS = ['racePos--1', 'racePos--2', 'racePos--3'];
 // Tor wyścigu (decyzja 30, makieta 09): podium z czasami, liczba okrążeń lidera w kole, najszybsze okrążenie.
 // `session`: jedna sesja z `replays.RaceSummary` (migracja 006 na serwerze). Bez podsumowania karta toru się
 // nie pokazuje (ReplayInfo): sama rodzina `race` z serwera to każda mapa z mniej niż 2 bramkami (też gala, trening).
-export function RaceInfo({ session, onNick }) {
+// `outline`: zarys toru z `RaceSummary.outline` (B-56), pod tekstem; brak = karta jak dawniej.
+export function RaceInfo({ session, onNick, outline }) {
   const searched = useSelector(state => state.replays.filters.players)
   const isSearched = searchedTest(searched);
 
@@ -254,6 +305,7 @@ export function RaceInfo({ session, onNick }) {
   const leader = session.podium[0];
   return (
     <div className="pitch pitch--race" data-family="race">
+      <RaceOutline outline={outline} />
       {stripes}
       <div className="pitchTeam">
         <span className="teamTag teamTag--race">{SESSION_TAG[session.type] || 'Podium'}</span>

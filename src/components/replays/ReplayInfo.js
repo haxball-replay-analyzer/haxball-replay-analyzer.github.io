@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import MatchInfo, { familyLabel, RaceInfo } from "./MatchInfo";
+import MatchInfo, { listMatchProfile, RaceInfo } from "./MatchInfo";
+import { PROFILE_LABELS } from "../../ratings/client";
 import { checkParamsExp, search4Replays } from "../Home";
 import $ from 'jquery'
 import { setMainMode } from "../../slices/mainModeSlice";
@@ -33,6 +34,7 @@ function ReplayInfo(props) {
   const i = props.i;
   const replay = useSelector(state => state.replays.replays.replays[i])
   const matches = useSelector(state => state.replays.replays.matches[i]) || []
+  const players = useSelector(state => state.replays.replays.players[i])
   const filters = useSelector(state => state.replays.filters)
   const replaysType = useSelector(state => state.replays.type)
   const [current, setCurrent] = useState(0)
@@ -64,13 +66,16 @@ function ReplayInfo(props) {
   const n = isRace ? sessions.length : matches.length;
   const cur = Math.min(current, Math.max(n - 1, 0));
   const match = isRace ? matches.find(m => m.StadiumFamily === 'race') || matches[0] : matches[cur];
-  const mode = isRace ? 'Racing' : match && match.StadiumFamily !== 'race' ? familyLabel(match.StadiumFamily) : null;
+  // B-52: profil meczu („3v3 Big”); profil z ocenami graczy dostaje podpowiedź.
+  const profile = !isRace && match ? listMatchProfile(match, players, { connectedHalves: Boolean(replay.ConnectedHalves) }) : null;
+  const mode = isRace ? 'Racing' : profile ? profile.label : null;
+  const modeTitle = profile && profile.key && PROFILE_LABELS[profile.key] ? 'Match profile with player ratings' : 'Match profile';
   const unit = isRace ? 'session' : 'match';
   const sent = replay.SentDate ? new Date(replay.SentDate) : null;
   const views = replay.ViewsCount + (replay.ViewsCount === 1 ? ' view' : ' views');
 
   let pitch;
-  if (isRace) pitch = <RaceInfo session={sessions[cur]} onNick={onNick} />;
+  if (isRace) pitch = <RaceInfo session={sessions[cur]} onNick={onNick} outline={replay.RaceSummary.outline} />;
   else if (match) pitch = <MatchInfo match={match} replayIndex={i} onNick={onNick} />;
   else pitch = <div className="pitch pitch--grass pitch--empty"><span>No match data</span></div>;
 
@@ -87,7 +92,7 @@ function ReplayInfo(props) {
                 {match.StadiumName}
               </button>
             )}
-            {mode && <span className="modeLabel">{mode}</span>}
+            {mode && <span className="modeLabel" title={isRace ? undefined : modeTitle}>{mode}</span>}
             {sent && <span title={formatDate(sent)}>{timeAgo(sent)}</span>}
             <span>{views}</span>
           </span>
