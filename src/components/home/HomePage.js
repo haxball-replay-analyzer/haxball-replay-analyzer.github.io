@@ -2,9 +2,60 @@ import { useEffect, useState } from "react";
 import Changelog from "../changelog/Changelog";
 import PrivacyNote from "./PrivacyNote";
 import ApiTile from "./ApiTile";
-import Highlights, { timeAgo } from "./Highlights";
+import Highlights, { timeAgo, TEAM_SHOWN } from "./Highlights";
 import ServerStatus from "../replays/ServerStatus";
 import AboutTips from "./AboutTips";
+
+function Nick({ p }) {
+  return (
+    <span className='v4-pr-nick'>
+      {p.country && <span className={'flagico playerFlag f-' + p.country} role='img' aria-label={p.country.toUpperCase()}></span>}
+      <span className='v4-pr-name'>{p.nick}</span>{p.goals > 0 && <span className='v4-pr-goals' aria-label={p.goals + (p.goals === 1 ? ' goal' : ' goals')}>{p.goals > 1 ? ' ⚽×' + p.goals : ' ⚽'}</span>}
+    </span>
+  );
+}
+
+function Team({ team, side }) {
+  // Strzelcy najpierw (żeby gol nie schował się w „+N”), poza tym kolejność składu.
+  const shown = [...team.filter(p => p.goals > 0), ...team.filter(p => !(p.goals > 0))].slice(0, TEAM_SHOWN);
+  return (
+    <span className={'v4-pr-team v4-pr-' + side}>
+      {shown.map((p, i) => <Nick key={p.nick + i} p={p} />)}
+      {team.length > shown.length && <span className='v4-muted'>+{team.length - shown.length}</span>}
+    </span>
+  );
+}
+
+// Wiersz „Public replays”: składy z nickami i wynik (mecz) albo podium z czasami (wyścig); klik otwiera powtórkę.
+function PublicRow({ r, onOpen }) {
+  const meta = [r.name, r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null, timeAgo(r.sentDate)]
+    .filter(Boolean).join(' · ');
+  return (
+    <li>
+      <button type='button' className='v4-pr-row' onClick={() => onOpen(r)}>
+        {r.race ? (
+          <span className='v4-pr-podium'>
+            {r.podium.length === 0 && <span className='v4-muted'>Race</span>}
+            {r.podium.map((p, i) => (
+              <span key={p.nick + i} className='v4-pr-place'>
+                <span className={'racePos racePos--' + (i + 1)}>{i + 1}</span><Nick p={p} /> <span className='v4-muted'>{p.time}</span>
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className='v4-pr-match'>
+            <Team team={r.redTeam} side='red' />
+            {r.red != null && r.blue != null
+              ? <span className='v4-score'><span className='v4-score-red'>{r.red}</span> : <span className='v4-score-blue'>{r.blue}</span></span>
+              : <span className='v4-muted'>vs</span>}
+            <Team team={r.blueTeam} side='blue' />
+          </span>
+        )}
+        <span className='v4-pr-meta v4-muted'>{meta}</span>
+      </button>
+    </li>
+  );
+}
 
 // B-44: segment strony wg trybu gracza (playerMode.js). Pokazuje się, gdy jest tryb główny albo wybór ręczny.
 const SEGMENTS = {
@@ -69,14 +120,14 @@ export function ModeSegment({ modes, override, onOverride, onAction }) {
 //   onShowReplays(type) 'latest' albo 'mostViewed'
 //   onOpenLink(text)    wklejony link albo identyfikator; zwraca false, gdy tekst nie jest linkiem do powtórki
 //   onOpenApi()         podstrona API (B-16)
+//   onOpenChangelog()   podstrona z pełnym changelogiem (#changelog)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
   onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, onWatchHighlight,
-  onShowReplays, onOpenLink, onOpenApi, segment, mostViewed, onLoadMostViewed
+  onShowReplays, onOpenLink, onOpenApi, onOpenChangelog, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
   const [listTab, setListTab] = useState('latest');
-  const [fullChangelog, setFullChangelog] = useState(false);
 
   // „Most viewed” pobieramy przy pierwszym wyborze zakładki (ponowna próba, gdy wcześniej czekała lista „Latest”).
   useEffect(() => {
@@ -154,39 +205,17 @@ function HomePage({
           ) : rows.length === 0 ? (
             <p className='v4-muted'>No public replays this week yet.</p>
           ) : (
-            <table className='v4-public-table'>
-              <thead>
-                <tr><th scope='col'>Replay</th><th scope='col'>Score</th><th scope='col' className='v4-num'>Uploaded</th></tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, 5).map(r => (
-                  <tr key={r.key}>
-                    <td>
-                      <button type='button' className='v4-row-link' onClick={() => onWatchHighlight(r)}>{r.name}</button>
-                      <div className='v4-muted v4-small'>
-                        {[r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null].filter(Boolean).join(' · ')}
-                      </div>
-                    </td>
-                    <td>
-                      {r.red != null && r.blue != null ? (
-                        <span className='v4-score'><span className='v4-score-red'>{r.red}</span> : <span className='v4-score-blue'>{r.blue}</span></span>
-                      ) : <span className='v4-muted'>–</span>}
-                    </td>
-                    <td className='v4-num v4-muted'>{timeAgo(r.sentDate) || ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className='v4-pr-list'>
+              {rows.slice(0, 6).map(r => <PublicRow key={r.key} r={r} onOpen={onWatchHighlight} />)}
+            </ul>
           )}
         </section>
         <section className='v4-panel v4-news' aria-labelledby='v4-news-title'>
           <h2 id='v4-news-title' className='v4-panel-title'>What's new</h2>
           <div className='v4-changelog'>
-            {fullChangelog ? <Changelog /> : <Changelog versions={3} items={2} />}
+            <Changelog versions={3} items={2} />
           </div>
-          <button type='button' className='v4-link-btn' aria-expanded={fullChangelog} onClick={() => setFullChangelog(v => !v)}>
-            {fullChangelog ? 'Show less' : 'Full changelog →'}
-          </button>
+          <a href='#changelog' className='v4-link-btn' onClick={ev => { ev.preventDefault(); onOpenChangelog(); }}>Full changelog →</a>
           <p className='v4-contact'>
             Contact: Discord falafel96, you can find me at <a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>, or turbofalafel@gmail.com.
             Found a bug? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Report it on GitHub</a>.

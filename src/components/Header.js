@@ -39,7 +39,7 @@ function Header() {
   return (
     <>
       <div className="header">
-        <span className="title">Haxball Replay Analyzer v{version}</span>
+        <span className="title">Haxball Replay Analyzer <a href="#changelog" className="v4-version" title="Changelog" onClick={toggleMode('changelog')}>v{version}</a></span>
         <a href="#racing" className={mainMode === 'racing' ? 'v4-nav-active' : undefined} onClick={toggleMode('racing')}>Racing</a>
         <a href="#api" className={mainMode === 'api' ? 'v4-nav-active' : undefined} onClick={toggleMode('api')}>API</a>
         <a href="http://blog.haxball.com" target="_blank" rel='noreferrer'>News</a>

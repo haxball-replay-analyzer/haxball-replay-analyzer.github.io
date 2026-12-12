@@ -514,51 +514,135 @@ $v4-link: #8fb4f5;
   align-self: center;
 }
 
-.v4-public-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
+.v4-pr-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 
-  th {
-    padding: 8px 10px;
-    text-align: left;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: $v4-muted;
-  }
-
-  td {
-    padding: 10px;
+  li + li {
     border-top: 1px solid $v4-line;
-    vertical-align: middle;
-  }
-
-  tbody tr:hover {
-    background: #222c32;
-  }
-
-  .v4-num {
-    text-align: right;
-    white-space: nowrap;
   }
 }
 
-.v4-row-link {
-  padding: 0;
+.v4-pr-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 10px;
   border: 0;
+  border-radius: 8px;
   background: none;
-  color: #fff;
+  color: $v4-text;
   font: inherit;
-  font-weight: 600;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
-  overflow-wrap: anywhere;
 
   &:hover {
-    text-decoration: underline;
+    background: #222c32;
   }
+}
+
+// Mecz: [czerwoni] wynik [niebiescy], jak wynik w telewizji
+.v4-pr-match {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+
+  .v4-score {
+    font-size: 15px;
+  }
+}
+
+.v4-pr-team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+
+  &.v4-pr-red {
+    justify-content: flex-end;
+    text-align: right;
+  }
+}
+
+.v4-pr-red .v4-pr-nick {
+  color: #f3a08f;
+}
+
+.v4-pr-blue .v4-pr-nick {
+  color: #a9c4f5;
+}
+
+.v4-pr-nick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+
+  .playerFlag {
+    flex: none;
+  }
+}
+
+.v4-pr-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Telefon: nick w jednej linii (z wielokropkiem), jeden pod drugim, zamiast łamania w środku słowa.
+@media (max-width: 599px) {
+  .v4-pr-match {
+    gap: 8px;
+  }
+
+  .v4-pr-team {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+    align-items: flex-start;
+
+    &.v4-pr-red {
+      align-items: flex-end;
+    }
+  }
+
+  .v4-pr-nick {
+    max-width: 100%;
+    overflow-wrap: normal;
+  }
+}
+
+.v4-pr-goals {
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.v4-pr-podium {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.v4-pr-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v4-pr-meta {
+  font-size: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.v4-pr-podium + .v4-pr-meta {
+  text-align: left;
 }
 
 .v4-small {
@@ -578,6 +662,60 @@ $v4-link: #8fb4f5;
   .changelog-more {
     list-style: none;
     color: $v4-muted;
+  }
+}
+
+// Podstrona #changelog
+.v4-cl-inner {
+  max-width: 920px;
+}
+
+.v4-cl-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v4-cl-version {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 4px 24px;
+  padding: 16px 0;
+  border-top: 1px solid $v4-line;
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: #f39a8b;
+
+    span {
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 500;
+      color: $v4-muted;
+    }
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: $v4-text;
+    li {
+      list-style: disc;
+    }
+  }
+}
+
+@media (max-width: 599px) {
+  .v4-cl-version {
+    grid-template-columns: 1fr;
   }
 }
 

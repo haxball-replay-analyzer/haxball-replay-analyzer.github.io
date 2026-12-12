@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { podiumTime } from "../replays/MatchInfo";
 
 // B-14 (makieta A2, decyzja 19): „Highlights” na całą szerokość, jedna powtórka po drugiej z listy publicznej.
 // Pokazuje się tylko, gdy serwer działa (HomePage). Etap 1: karta z wynikiem i przycisk „Watch full replay”
@@ -8,7 +9,31 @@ import { useState } from "react";
 const ROTATE_MS = 6000;
 const MAX_ITEMS = 6;
 
-// Lista z serwera (`top10 stats`: replays.replays[i], replays.matches[i]) → karty. Bez nicków i czatu.
+const TEAM_SHOWN = 4; // tyle nicków na drużynę w wierszu „Public replays”, reszta jako „+N”
+const OWN_GOAL = '(own goal)';
+
+function countryOf(value) {
+  return typeof value === 'string' && /^[a-z]{2,3}$/.test(value) ? value : null;
+}
+
+// Skład drużyny pierwszego meczu: nick, kraj, gole (bez samobójów), w kolejności z serwera, bez powtórzeń.
+function lineup(players, goals, teamId, matchId) {
+  const seen = new Set();
+  const out = [];
+  for (const p of players) {
+    if (p.TeamId !== teamId || seen.has(p.Nick)) continue;
+    seen.add(p.Nick);
+    out.push({
+      nick: p.Nick,
+      country: countryOf(p.Country),
+      goals: goals.filter(g => g.MatchId === matchId && g.Nick === p.Nick && !String(g.Nick).endsWith(OWN_GOAL)).length
+    });
+  }
+  return out;
+}
+
+// Lista z serwera (`top10 stats`: replays.replays[i], .matches[i], .players[i], .goals[i]) → karty „Highlights”
+// i wiersze „Public replays” (składy z nickami, podium wyścigu). Bez czatu.
 export function highlightsFromList(list) {
   const replays = (list && list.replays) || [];
   const out = [];
@@ -26,11 +51,23 @@ export function highlightsFromList(list) {
       blue: !race && first ? first.BlueScore : null,
       race: race,
       moreMatches: Math.max(0, matches.length - 1),
-      sentDate: r.SentDate || null
+      sentDate: r.SentDate || null,
+      redTeam: !race && first ? lineup((list.players && list.players[i]) || [], (list.goals && list.goals[i]) || [], first.RedTeamId, first.MatchId) : [],
+      blueTeam: !race && first ? lineup((list.players && list.players[i]) || [], (list.goals && list.goals[i]) || [], first.BlueTeamId, first.MatchId) : [],
+      podium: race ? podiumOf(r.RaceSummary) : []
     });
   }
   return out;
 }
+
+function podiumOf(summary) {
+  const session = summary && Array.isArray(summary.sessions) ? summary.sessions[0] : null;
+  if (!session || !Array.isArray(session.podium)) return [];
+  const leader = session.podium[0];
+  return session.podium.slice(0, 3).map((p, idx) => ({ nick: p.nick, country: countryOf(p.country), time: podiumTime(p, leader, idx === 0) }));
+}
+
+export { TEAM_SHOWN };
 
 function reducedMotion() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&

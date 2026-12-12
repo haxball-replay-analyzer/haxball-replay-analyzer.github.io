@@ -5,7 +5,7 @@ import { handleFile, replayFromSite, configureReplayer } from "../game2.js";
 import * as replayerApi from "../game2.js";
 import LoadingScreen from "./LoadingScreen";
 import { useSelector, useDispatch } from "react-redux";
-import { setMainMode, setUserUploaded, setRatingsInfoOpen } from "../slices/mainModeSlice";
+import { setMainMode, setUserUploaded, setRatingsInfoOpen, HASH_MODES } from "../slices/mainModeSlice";
 import { setDivStyle, setStats, setRaceStats, setPlayerList, setPlayerPos, clearStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, setRatings, clearRatings } from "../slices/gameStatsSlice";
 import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
@@ -24,6 +24,7 @@ import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveS
 import DropZone from "./home/DropZone";
 import { highlightsFromList } from "./home/Highlights";
 import ApiPage from "./ApiPage";
+import { ChangelogPage } from "./changelog/Changelog";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let search4Replays = function () { }; // podmieniana w Home() przy każdym renderze
@@ -213,8 +214,8 @@ function Home() {
     document.querySelectorAll('.container').forEach((el) => { if (el.scrollLeft !== 0) el.scrollLeft = 0; });
     // Adres pokazuje podstronę (#racing, #api), żeby link i odświeżenie otwierały ten sam widok (mainModeSlice).
     const hash = window.location.hash;
-    const wanted = mainMode === 'racing' || mainMode === 'api' ? `#${mainMode}` : '';
-    if (hash !== wanted && (wanted || hash === '#racing' || hash === '#api')) {
+    const wanted = HASH_MODES.includes(mainMode) ? `#${mainMode}` : '';
+    if (hash !== wanted && (wanted || HASH_MODES.includes(hash.slice(1)))) {
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${wanted}`);
     }
   }, [mainMode]);
@@ -946,7 +947,7 @@ function Home() {
   return (
     <>
       {/* Podstrony Racing i API zakrywają stronę główną (bez tła), więc ją chowamy; stan strony zostaje. */}
-      <div className='roomlist-view v4-home' style={{ zIndex: 5, visibility: mainMode === 'racing' || mainMode === 'api' ? 'hidden' : undefined }}>
+      <div className='roomlist-view v4-home' style={{ zIndex: 5, visibility: HASH_MODES.includes(mainMode) ? 'hidden' : undefined }}>
         <HomePage
           onFileInput={handleChange}
           offline={!online}
@@ -961,6 +962,7 @@ function Home() {
           onShowReplays={showReplays}
           onOpenLink={openLink}
           onOpenApi={() => dispatch(setMainMode('api'))}
+          onOpenChangelog={() => dispatch(setMainMode('changelog'))}
           segment={segmentModes.length > 0
             ? <ModeSegment modes={segmentModes} override={modeState.override} onOverride={changeModeOverride} onAction={segmentAction} />
             : null}
@@ -983,6 +985,7 @@ function Home() {
         <RacingPage />
       )}
       {mainMode === 'api' && <ApiPage apiUrl={API_URL} onBack={() => dispatch(setMainMode('home'))} />}
+      {mainMode === 'changelog' && <ChangelogPage onBack={() => dispatch(setMainMode('home'))} />}
     </>
   );
 }

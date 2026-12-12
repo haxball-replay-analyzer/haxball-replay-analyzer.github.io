@@ -506,4 +506,30 @@ function Changelog({ versions = changelog.length, items = Infinity }) {
   );
 }
 
+// Podstrona `#changelog` („Full changelog” na stronie głównej): wszystkie wersje na szerokość strony.
+export function ChangelogPage({ onBack }) {
+  return (
+    <div className='v4-mode-page v4-api-page'>
+      <div className='v4-api-inner v4-cl-inner'>
+        <section className='v4-panel'>
+          <div className='v4-panel-head'>
+            <h2 className='v4-panel-title'>Changelog</h2>
+            <button type='button' className='v4-btn v4-back' onClick={onBack}>Back</button>
+          </div>
+          <ol className='v4-cl-list'>
+            {changelog.map(change => (
+              <li key={change.version} className='v4-cl-version'>
+                <h3>v{change.version} <span>{change.date}</span></h3>
+                <ul>
+                  {change.changes.map((text, i) => <li key={i}>{text}</li>)}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export default Changelog;
