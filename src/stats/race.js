@@ -1431,7 +1431,8 @@ export function createRaceStats(options = {}) {
         geometryHash,
         physicsHash,
         knownTrackId: finishLine ? finishLine.knownTrackId : null,
-        finishLine: trackFinishLine
+        finishLine: trackFinishLine,
+        outline: trackOutline(trackLine)
       },
       sessions
     };
@@ -1478,6 +1479,22 @@ export const RACE_SUMMARY_VERSION = 1;
 export const RACE_SUMMARY_MAX_SESSIONS = 10;
 const RACE_SUMMARY_PODIUM = 3;
 
+// B-56: zarys toru na kartę wyścigu: 32–64 punkty w równych odstępach wzdłuż TrackLine (od linii mety,
+// gdy jest), liczby całkowite, pętla zamknięta bez powtórzenia pierwszego punktu. null bez toru.
+export function trackOutline(trackLine) {
+  if (!trackLine || !(trackLine.length > 0)) return null;
+  const n = Math.max(32, Math.min(64, Math.round(trackLine.length / 50)));
+  const points = [];
+  for (let i = 0; i < n; i++) {
+    const p = trackLine.pointAt((i * trackLine.length) / n);
+    const x = Math.round(p.x), y = Math.round(p.y);
+    const last = points[points.length - 1];
+    if (!last || last[0] !== x || last[1] !== y) points.push([x, y]);
+  }
+  if (points.length > 1 && points[0][0] === points[points.length - 1][0] && points[0][1] === points[points.length - 1][1]) points.pop();
+  return points.length >= 3 ? { v: 1, points } : null;
+}
+
 export function summarizeRace(race) {
   if (!race || !race.detection || race.detection.mode !== 'racing' || !Array.isArray(race.sessions)) return null;
   const sessions = [];
@@ -1506,5 +1523,9 @@ export function summarizeRace(race) {
     });
     if (sessions.length === RACE_SUMMARY_MAX_SESSIONS) break;
   }
-  return sessions.length > 0 ? { v: RACE_SUMMARY_VERSION, sessions } : null;
+  if (sessions.length === 0) return null;
+  const summary = { v: RACE_SUMMARY_VERSION, sessions };
+  // B-56 (pole dodatkowe, bez zmiany wersji): zarys toru, gdy wynik wyścigu go ma
+  if (race.track && race.track.outline) summary.outline = race.track.outline;
+  return summary;
 }
