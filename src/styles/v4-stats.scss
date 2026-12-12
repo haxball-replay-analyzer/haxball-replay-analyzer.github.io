@@ -1327,6 +1327,9 @@ input.v4s-team-name {
 @media (max-width: 1139px) {
   .v4s-columns {
     flex-direction: column;
+    // bez zawijania: w kolumnie z `wrap` szerokość linii brała się z treści (tabela 540 px),
+    // a nie z okna, więc na telefonie całe okno przewijało się w bok
+    flex-wrap: nowrap;
     align-items: stretch;
   }
 
@@ -1428,6 +1431,11 @@ input.v4s-team-name {
   .v4s-score-meta {
     font-size: 12px;
     white-space: normal;
+  }
+
+  // środek wyniku nie zabiera miejsca nazwom drużyn: opis mapy zawija się w węższej kolumnie
+  .v4s-score-mid {
+    max-width: 170px;
   }
 
   .v4s-goal {
