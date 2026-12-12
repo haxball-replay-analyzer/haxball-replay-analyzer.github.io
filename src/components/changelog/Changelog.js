@@ -5,6 +5,35 @@ import { useEffect } from 'react';
 
 const changelog = [
   {
+    version: '4.0.0',
+    date: '12.12.2026',
+    changes: [
+      'New home page: drop a .hbr2 file anywhere on the page or paste a replay link',
+      'New look of Game stats, also on phones: goals you can click to watch, team comparison bars, a sortable player table and ball-by-thirds on the real map',
+      'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
+      'Game stats: saves for players and teams',
+      "Pass network: see who passes to whom, drawn at the players' average positions",
+      'Average positions of both teams and a shot map with goals',
+      'Clearer heatmaps with a color scale and a legend',
+      'Match card: download or copy an image with the score, goals and team stats',
+      'The goal scorer is now the last player who touched the ball, also with the body (deflections included); own goals are marked OG',
+      'Passes are now counted in Space mode too',
+      'New Clip button in the player: record a GIF or video of a moment (± 5 s, any area, camera on any player)',
+      'Cut a replay: in the Clip window set the start and end and download that part as a .hbr2 file that opens like any replay',
+      'Keyboard shortcuts in the player: Space, ←/→ (5 s), comma/period (one frame)',
+      'Live race order table in the race player; click a driver to follow them',
+      'Replay links can open the player on a player and a moment: ?follow=<nick>&t=1:30',
+      'New Racing tab with track lap records, and a track outline on race replay cards',
+      'Replay server status is shown on the home page and the replay list; when it is offline, your replay stays in your browser',
+      'The "Don\'t add this replay to the public list" box is back',
+      'A replay that is already on the server opens right away instead of being uploaded again',
+      'Replay files from newer HaxBall versions show a clear message instead of an error',
+      'New API page: get Game stats as JSON for your league, bot or website',
+      'The page can be installed as an app',
+      'Search in the replay list treats % and _ as normal characters'
+    ]
+  },
+  {
     version: '3.7.1',
     date: '10.12.2026',
     changes: [

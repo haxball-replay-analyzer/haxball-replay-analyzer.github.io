@@ -2,7 +2,7 @@
   "schemaVersion": "1.2",
   "analyzer": {
     "name": "hbra",
-    "version": "3.5.2",
+    "version": "4.0.0",
     "statsVersion": 4
   },
   "replay": {
