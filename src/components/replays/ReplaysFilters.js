@@ -29,6 +29,13 @@ function toServerDate(date) {
   return date === null ? null : date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
+// Odwrotność toServerDate (data UTC z Reduxa → Date dla kalendarza).
+function fromServerDate(value) {
+  if (typeof value !== 'string' || value === '') return null;
+  const d = new Date(value.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function shortDate(date) {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -37,8 +44,10 @@ function ReplaysFilters() {
 
   const filters = useSelector(state => state.replays.filters)
   const replaysType = useSelector(state => state.replays.type);
-  const [startDateState, setStartDateState] = useState(null)
-  const [endDateState, setEndDateState] = useState(null)
+  // B-46: daty z Reduxa (dawniej osobny stan komponentu: po kliknięciu nicku albo mapy filtr dat znikał,
+  // a przycisk dalej pokazywał stare daty).
+  const startDateState = fromServerDate(filters.startDate)
+  const endDateState = fromServerDate(filters.endDate)
   const [datesOpen, setDatesOpen] = useState(false)
   const dispatch = useDispatch();
 
@@ -92,11 +101,9 @@ function ReplaysFilters() {
   }
 
   function setStartDateAgr(date) {
-    setStartDateState(date);
     dispatch(setStartDate(toServerDate(date)))
   }
   function setEndDateAgr(date) {
-    setEndDateState(date);
     dispatch(setEndDate(toServerDate(date)))
   }
 

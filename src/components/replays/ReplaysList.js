@@ -2,14 +2,19 @@ import { useDispatch, useSelector } from "react-redux";
 import { setMainMode } from "../../slices/mainModeSlice";
 import $ from 'jquery'
 import ReplayInfo from "./ReplayInfo";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import ReplaysFilters from "./ReplaysFilters";
-import { setReplaysType, setLoadingMore, setPeriodState, listMessage } from "../../slices/replaysSlice";
+import ServerStatus, { reportServerAnswer, reportServerNoAnswer } from "./ServerStatus";
+import {
+  setReplaysType, setLoadingMore, setPeriodState, setAllReplaysLoaded, listTimedOut, listMessage, RACING_TIMEOUT_MS
+} from "../../slices/replaysSlice";
 import { loadMoreReplays, search4Replays } from "../Home";
 import CircularProgress from '@mui/material/CircularProgress';
 
 // B-15 (decyzja 30, propozycja 09 „Boisko”): lista powtórek jako siatka kart-boisk.
 const PERIODS = [['week', 'Week'], ['month', 'Month'], ['all-time', 'All-time']];
+// B-15: bez odpowiedzi serwera w tym czasie lista pokazuje stan „offline” (serwer milczy np. przy błędzie bazy).
+const LIST_TIMEOUT_MS = RACING_TIMEOUT_MS;
 
 function ReplaysList() {
 
@@ -21,6 +26,7 @@ function ReplaysList() {
   var replaysLoaded = useSelector(state => state.replays.loaded)
   const loadingMore = useSelector(state => state.replays.loadingMore)
   const allReplaysLoaded = useSelector(state => state.replays.allReplaysLoaded)
+  const listTimedOutNow = useSelector(state => state.replays.listTimedOut)
 
   function callbackFn() {
     dispatch(setMainMode('home'))
@@ -50,14 +56,58 @@ function ReplaysList() {
     search4Replays(listMessage({ ...filters, period }, replaysType))
   }
 
+  const list = replays.replays || [];
+  // Liczba powtórek przed „kolejne 10”; null = nic nie czeka albo czas minął.
+  const moreFromRef = useRef(null);
+
+  function loadMore() {
+    if (loadingMore || allReplaysLoaded || !replaysLoaded) return;
+    moreFromRef.current = list.length;
+    dispatch(setLoadingMore(true));
+    loadMoreReplays()
+  }
+
   // Kolejne 10 przy końcu listy (dawniej `scrollTopMax`, który ma tylko Firefox).
   function handleScroll(ev) {
     const el = ev.currentTarget;
-    if (loadingMore || allReplaysLoaded || !replaysLoaded) return;
-    if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
-      dispatch(setLoadingMore(true));
-      loadMoreReplays()
+    if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) loadMore();
+  }
+
+  // B-46: „kolejne 10” bez nowych powtórek (np. dokładnie 20 wyników) to koniec listy; dawniej każde
+  // przewinięcie na dół wysyłało nowe zapytanie.
+  useEffect(() => {
+    if (loadingMore || moreFromRef.current === null) return;
+    if (list.length === moreFromRef.current) dispatch(setAllReplaysLoaded(true));
+    moreFromRef.current = null;
+    reportServerAnswer();
+  }, [loadingMore, list.length, dispatch]);
+
+  // B-15: serwer nie odpowiada na listę (pierwsze 10 albo kolejne): stan „offline” zamiast wiecznego kółka.
+  useEffect(() => {
+    if (replaysLoaded) {
+      reportServerAnswer();
+      return undefined;
     }
+    const timer = setTimeout(() => {
+      dispatch(listTimedOut());
+      reportServerNoAnswer();
+    }, LIST_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [replaysLoaded, dispatch]);
+
+  useEffect(() => {
+    if (!loadingMore) return undefined;
+    const timer = setTimeout(() => {
+      moreFromRef.current = null;
+      dispatch(setLoadingMore(false));
+      reportServerNoAnswer();
+    }, LIST_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [loadingMore, dispatch]);
+
+  // „Try again” po braku odpowiedzi: to samo zapytanie co ostatnio widoczne filtry.
+  function retryList() {
+    search4Replays(listMessage(filters, replaysType));
   }
 
   useEffect(() => {
@@ -72,7 +122,6 @@ function ReplaysList() {
     }
   })
 
-  const list = replays.replays || [];
   const nickFilter = filters.players.length > 0;
 
   return (
@@ -97,6 +146,7 @@ function ReplaysList() {
         </button>
       </div>
       <ReplaysFilters />
+      <ServerStatus onRetry={retryList} />
       <div className="replaysContainer" onScroll={handleScroll}>
         {replaysLoaded ? (
           <>
@@ -114,8 +164,14 @@ function ReplaysList() {
               <div className="replaysEmpty">There is no replay with given filters</div>
             )}
             {loadingMore && <div className="replaysSpinner"><CircularProgress /></div>}
+            {/* B-46: przycisk także wtedy, gdy 10 kart mieści się bez przewijania (duży ekran). */}
+            {!loadingMore && !allReplaysLoaded && list.length !== 0 && (
+              <div className="replaysMore"><button className="ghostButton" onClick={loadMore}>Show more replays</button></div>
+            )}
             {allReplaysLoaded && list.length !== 0 && <div className="replaysCount">Found {list.length} replays with given filters</div>}
           </>
+        ) : listTimedOutNow ? (
+          <div className="replaysEmpty">No answer from the replay server.</div>
         ) : (<div className="replaysSpinner replaysSpinner--full"><CircularProgress /></div>)}
       </div>
     </div>

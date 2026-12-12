@@ -1,0 +1,561 @@
+// Pakiet LISTA (4.0.0): stan serwera (B-15), zarys toru (B-56), „Show more” na liście (B-46),
+// zakładka „Racing” (B-41). Kolory jak lista powtórek w App.scss (#ReplaysList, propozycja 09 „Boisko”).
+
+// --- B-15: stan serwera ---
+.serverStatus {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 24px 12px;
+  padding: 10px 14px;
+  border: 1px solid #3a4952;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #151b1f;
+  color: #fff;
+  font-size: 13px;
+
+  &--offline,
+  &--off {
+    border-left-color: #e0a36a;
+  }
+
+  &--connecting {
+    border-left-color: #4cc9f0;
+  }
+
+  &--online {
+    border-left-color: #5fbf6a;
+  }
+
+  .serverStatusText {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    span {
+      color: #b9c6cd;
+    }
+  }
+
+  .ghostButton {
+    flex: none;
+    min-height: 36px;
+  }
+}
+
+.serverDot {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #9fb0b9;
+
+  .serverStatus--online &,
+  .serverBadge--online & {
+    background: #5fbf6a;
+  }
+
+  .serverStatus--connecting &,
+  .serverBadge--connecting & {
+    background: #4cc9f0;
+  }
+
+  .serverStatus--offline &,
+  .serverBadge--offline &,
+  .serverStatus--off &,
+  .serverBadge--off & {
+    background: #e0a36a;
+  }
+}
+
+.serverBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid #3a4952;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #d5dde1;
+  white-space: nowrap;
+
+  .serverDot {
+    width: 8px;
+    height: 8px;
+  }
+}
+
+// --- B-46: przycisk „Show more replays” ---
+#ReplaysList .replaysMore {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 4px;
+}
+
+// --- B-56: zarys toru ---
+.raceOutline {
+  display: block;
+  pointer-events: none;
+
+  .raceOutlineTrack {
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  // Tło karty wyścigu: przygaszone, pod podium i czasami (nie zasłania nicków).
+  &--card {
+    position: absolute;
+    inset: 14px 18px;
+    width: calc(100% - 36px);
+    height: calc(100% - 28px);
+    z-index: 0;
+    opacity: 0.22;
+
+    .raceOutlineTrack {
+      stroke: #dfe6ea;
+      stroke-width: 3;
+    }
+  }
+
+  &--thumb {
+    width: 60px;
+    height: 36px;
+
+    .raceOutlineTrack {
+      stroke: #4cc9f0;
+      stroke-width: 2;
+    }
+  }
+
+  &--map {
+    width: 100%;
+    height: 100%;
+
+    .raceOutlineTrack {
+      stroke: #f2f2f2;
+      stroke-width: 4;
+    }
+  }
+}
+
+.pitch--race {
+  .pitchTeam,
+  .pitchScore {
+    z-index: 1;
+  }
+}
+
+// --- B-41: zakładka „Racing” ---
+// Panel jak #ReplaysList (szerokość, wysokość, kolory); bez animacji wjazdu.
+#RacingPage {
+  position: absolute;
+  left: 50%;
+  top: calc(5% + 35px);
+  width: min(1100px, calc(100% - 56px));
+  height: calc(90% - 35px);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background-color: #1A2125;
+  box-sizing: border-box;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: 'Open Sans', system-ui, sans-serif;
+
+  button,
+  input {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #ffdb72;
+    outline-offset: 2px;
+  }
+
+  .visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .racingHeader {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 12px 24px;
+    border-bottom: 3px solid transparent;
+    border-image: repeating-linear-gradient(90deg, #c13535 0 18px, #f2f2f2 18px 36px) 3;
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+  }
+
+  .racingBody {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 16px 0 24px;
+  }
+
+  .serverStatus {
+    margin: 0 24px 16px;
+  }
+
+  .ghostButton {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #3a4952;
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-weight: 600;
+    font-size: 14px;
+
+    &:hover {
+      background: #222d33;
+    }
+  }
+
+  .segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: #111619;
+    border-radius: 8px;
+
+    button {
+      min-height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #b9c6cd;
+      font-weight: 600;
+      font-size: 14px;
+
+      &:hover {
+        background: #222d33;
+      }
+
+      &[aria-pressed="true"] {
+        background: #244967;
+        color: #fff;
+        font-weight: 700;
+      }
+    }
+  }
+
+  .racingToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 0 24px 16px;
+  }
+
+  .racingSearch {
+    flex: 1 1 220px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #3a4952;
+    border-radius: 8px;
+    background: #111619;
+    color: #fff;
+  }
+
+  .racingEmpty,
+  .racingSpinner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 120px;
+    padding: 0 24px;
+    color: #b9c6cd;
+    text-align: center;
+  }
+
+  .racingMore {
+    display: flex;
+    justify-content: center;
+    padding: 16px 0 0;
+  }
+
+  .racingNote {
+    margin: 0;
+    font-size: 12px;
+    color: #9fb0b9;
+  }
+
+  table {
+    width: calc(100% - 48px);
+    margin: 0 24px;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  th {
+    padding: 8px 10px;
+    border-bottom: 1px solid #2a343a;
+    color: #9fb0b9;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #222b30;
+    vertical-align: middle;
+  }
+
+  .trackCount,
+  .trackRecordTime,
+  .recordTime,
+  .recordGap,
+  .recordDate {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .trackRecordTime,
+  .recordTime {
+    font-weight: 700;
+  }
+
+  .tracksTable tbody tr {
+    cursor: pointer;
+
+    &:hover {
+      background: #222d33;
+    }
+  }
+
+  .trackOpen {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font-weight: 700;
+    text-align: left;
+
+    &:hover .trackName {
+      text-decoration: underline;
+    }
+  }
+
+  .trackThumb {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 40px;
+    border-radius: 6px;
+    background: #2e353b;
+  }
+
+  .trackName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .trackHolder {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #d5dde1;
+  }
+
+  // Rekordy toru
+  .trackRecordsHead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    padding: 0 24px 16px;
+  }
+
+  .trackMap {
+    flex: 0 1 400px;
+    min-width: 240px;
+    aspect-ratio: 400 / 220;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #2e353b;
+  }
+
+  .trackMapEmpty {
+    color: #9fb0b9;
+    font-size: 13px;
+  }
+
+  .trackRecordsInfo {
+    flex: 1 1 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+    }
+  }
+
+  .trackRecordsMeta {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    font-size: 13px;
+    color: #b9c6cd;
+
+    >*+span::before {
+      content: '\00B7';
+      margin-right: 10px;
+    }
+  }
+
+  .trackRecordsBest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin: 0;
+  }
+
+  .trackRecordsBestLabel {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #d8b4fe;
+  }
+
+  .trackRecordsBestTime {
+    font-size: 22px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .trackRecordsBestNick {
+    font-weight: 600;
+    color: #d5dde1;
+  }
+
+  .recordRank {
+    width: 28px;
+    text-align: center;
+  }
+
+  .recordDriverInner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    .nickButton {
+      font-size: 14px;
+      text-shadow: none;
+    }
+  }
+
+  .recordGap,
+  .recordDate {
+    color: #b9c6cd;
+  }
+
+  .recordWatch {
+    width: 1%;
+    text-align: right;
+  }
+
+  .watchLapButton {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .playerDot--race {
+    width: 12px;
+    height: 12px;
+    background: #9fb0b9;
+  }
+}
+
+@media (max-width: 700px) {
+  .serverStatus {
+    flex-wrap: wrap;
+    margin: 0 12px 12px;
+  }
+
+  #RacingPage {
+    width: calc(100% - 16px);
+
+    .racingHeader,
+    .racingToolbar,
+    .trackRecordsHead {
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+
+    .serverStatus {
+      margin: 0 12px 12px;
+    }
+
+    table {
+      width: calc(100% - 24px);
+      margin: 0 12px;
+    }
+
+    // Wąski ekran: bez liczby wyścigów i kierowców, bez daty i straty.
+    .trackCount,
+    .trackHolder,
+    .recordGap,
+    .recordDate {
+      display: none;
+    }
+
+    .trackThumb {
+      width: 48px;
+      height: 30px;
+
+      .raceOutline--thumb {
+        width: 48px;
+        height: 30px;
+      }
+    }
+  }
+}
