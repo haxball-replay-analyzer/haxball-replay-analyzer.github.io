@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: HBRA match stats API
-  version: "1.1"
+  version: "1.2"
   summary: Statistics of HaxBall replays (.hbr2) as JSON.
   description: |
     Send a HaxBall replay file and get the numbers from the "Game Stats" view of
     Haxball Replay Analyzer: score, goals, assists, kicks, passes, shots on goal,
     possession, ball in thirds, team changes and race results.
 
-    Every request except `GET /v1/health` needs an API key
+    Every request except `GET /v1/health` and `POST /v1/key-requests` needs an API key
     (`Authorization: Bearer hbra_live_…`). Keys are issued by the HBRA owner:
     request one on https://haxball-replay-analyzer.com (API page) or on Discord.
     Keep the key on your server or bot, never in a web page.
@@ -138,17 +138,34 @@ paths:
           required: true
           schema: { type: string, format: uuid }
       responses:
-        "204": { description: Deleted. }
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, publicId]
+                properties:
+                  deleted: { type: boolean, const: true }
+                  publicId: { type: string }
+                  requestId: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/KeyRevoked" }
-        "404": { $ref: "#/components/responses/Error" }
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "`replay_not_found`: no such replay, an invalid id, or a replay saved with another key."
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /v1/tracks:
     get:
       tags: [racing]
       summary: Race tracks with the best lap
-      description: New in HBRA 4.0.0. Tracks found in public race replays (no suspected bots).
+      description: |
+        New in HBRA 4.0.0. Tracks found in public race replays (no suspected bots).
+        Works with an API key, or without one from the HBRA site (limited per IP).
+      security:
+        - apiKey: []
+        - {}
       responses:
         "200":
           description: Tracks.
@@ -161,14 +178,23 @@ paths:
                   tracks:
                     type: array
                     items: { $ref: "#/components/schemas/Track" }
+                  requestId: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "`tracks_unavailable`: the track catalog is not available yet."
 
   /v1/tracks/{trackHash}/records:
     get:
       tags: [racing]
       summary: Lap records on one track
-      description: New in HBRA 4.0.0. One best lap per driver, from public replays only, without suspected bots.
+      description: |
+        New in HBRA 4.0.0. One best lap per driver, from public replays only, without suspected bots.
+        Works with an API key, or without one from the HBRA site (limited per IP).
+      security:
+        - apiKey: []
+        - {}
       parameters:
         - name: trackHash
           in: path
@@ -199,11 +225,22 @@ paths:
                         nick: { type: string }
                         country: { type: [string, "null"] }
                         lapMs: { type: integer }
+                        lapStartTick: { type: [integer, "null"], description: Tick where the lap starts in the replay (60 ticks = 1 second). }
+                        clean: { type: boolean, description: False when the room changed the car or track during the lap. }
                         replayPublicId: { type: string }
                         date: { type: [string, "null"], format: date-time }
+                  requestId: { type: string }
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "`invalid_track_hash`."
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/Error" }
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "`track_not_found`."
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "`tracks_unavailable`: the track catalog is not available yet."
 
   /v1/key-requests:
     post:
@@ -222,14 +259,33 @@ paths:
               type: object
               required: [contact, community, purpose]
               properties:
-                contact: { type: string, maxLength: 500, description: Discord nick or e-mail. }
-                community: { type: string, maxLength: 500, description: Community or league, name and link. }
+                contact: { type: string, maxLength: 500, description: Discord nick or e-mail. Saved up to 160 characters. }
+                community: { type: string, maxLength: 500, description: Community or league, name and link. Saved up to 160 characters. }
                 purpose: { type: string, maxLength: 500, description: What the stats are for. }
                 website: { type: string, maxLength: 0 }
       responses:
-        "201": { description: Request saved. }
-        "400": { $ref: "#/components/responses/Error" }
+        "201":
+          description: Request received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean, const: true }
+                  requestId: { type: string }
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "`invalid_request` or `invalid_json`."
+        "403":
+          $ref: "#/components/responses/Error"
+          description: Sent from a web page other than the HBRA site.
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          $ref: "#/components/responses/Error"
+          description: "`key_requests_unavailable`."
 
 components:
   securitySchemes:
@@ -291,6 +347,7 @@ components:
       properties:
         trackHash: { type: string }
         name: { type: [string, "null"] }
+        country: { type: [string, "null"] }
         races: { type: integer }
         drivers: { type: integer }
         bestLap:
@@ -298,6 +355,7 @@ components:
           properties:
             ms: { type: integer }
             nick: { type: string }
+            country: { type: [string, "null"] }
             replayPublicId: { type: string }
             date: { type: [string, "null"], format: date-time }
         outline:
@@ -319,7 +377,7 @@ components:
       type: object
       required: [schemaVersion, analyzer, replay, matches]
       properties:
-        schemaVersion: { type: string, examples: ["1.1"] }
+        schemaVersion: { type: string, examples: ["1.2"] }
         requestId: { type: string }
         analyzer:
           type: object
@@ -438,6 +496,9 @@ components:
             kicks: { $ref: "#/components/schemas/Score" }
             passes: { $ref: "#/components/schemas/Score" }
             shotsOnGoal: { $ref: "#/components/schemas/Score" }
+            saves:
+              $ref: "#/components/schemas/Score"
+              description: Schema 1.2. Shots on goal stopped by the defending team.
         ballThirdsPct:
           type: [object, "null"]
           properties:
@@ -458,6 +519,7 @@ components:
               kicks: { type: integer }
               passes: { type: integer }
               shotsOnGoal: { type: integer }
+              saves: { type: integer, description: Schema 1.2. Shots on goal this player stopped. }
               bumps: { type: integer, description: Space mode only. }
               touches: { type: integer, description: Space mode only. }
         teamChanges:
