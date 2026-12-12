@@ -199,9 +199,14 @@ function lookupKnownTrack(knownTracks, geometryHash) {
   return null;
 }
 
+// Czy mapa ma ściany zatrzymujące auto (`permanentWalls`, bez barier startowych). Bez nich mapa nie jest torem.
+function hasCarWalls(stadiumData) {
+  return Boolean(stadiumData && Array.isArray(stadiumData.permanentWalls) && stadiumData.permanentWalls.length > 0);
+}
+
 function isSameTrackGame(game, mainName, mainGeometryHash, trackLine) {
   if (!game) return false;
-  if (game.geometryHash === mainGeometryHash) return true;
+  if (mainGeometryHash && game.geometryHash === mainGeometryHash) return true;
   const sd = game.stadiumData;
   if (!sd || !mainName || sd.name !== mainName) return false;
   if (sd.goalsCount >= 2) return false;
@@ -1260,6 +1265,7 @@ export function createRaceStats(options = {}) {
         knownEntry: kEntry,
         matchedKnownTrack: matched,
         goalsCount: gCount,
+        hasWalls: hasCarWalls(sd),
         hasRegularGrid: Boolean(regularGrid(sp)),
         cameraFollowPlayer: sd ? sd.cameraFollow === 'player' : false
       };
@@ -1270,10 +1276,12 @@ export function createRaceStats(options = {}) {
     const singleActiveTeam = activeTeams.size === 1;
 
     // Pętlę wyznaczamy tylko, gdy nie jest to oczywisty mecz piłkarski; jeśli mainGame nie ma pętli, próbujemy kolejne gry.
+    // Mapa bez ścian zatrzymujących auto nie jest torem (pętla na niej to jazda w kółko po mapie treningowej),
+    // więc na niej pętli nie szukamy. Znany tor zawsze ma ściany: skrót mapy bez ścian jest pusty (hashTrackGeometry).
     let rawTrackLine = null;
     const footballPreCheck = meta.goalsCount >= 2 && hasGoalsOrKicks && !meta.matchedKnownTrack;
     if (!footballPreCheck && mainGame) {
-      rawTrackLine = buildTrackLineFromGame(mainGame);
+      rawTrackLine = meta.hasWalls ? buildTrackLineFromGame(mainGame) : null;
       if (!rawTrackLine && sortedGames.length > 1) {
         const mainName = meta.stadiumData ? meta.stadiumData.name : null;
         const candidates = [
@@ -1281,6 +1289,7 @@ export function createRaceStats(options = {}) {
           ...sortedGames.filter((g) => g !== mainGame && (!g.stadiumData || !mainName || g.stadiumData.name !== mainName))
         ];
         for (const cand of candidates) {
+          if (!hasCarWalls(cand.stadiumData)) continue;
           const cGoals = cand.stadiumData ? cand.stadiumData.goalsCount : 0;
           if (cGoals >= 2 && hasGoalsOrKicks && !lookupKnownTrack(knownTracks, cand.geometryHash)) continue;
           const tl = buildTrackLineFromGame(cand);
@@ -1300,6 +1309,7 @@ export function createRaceStats(options = {}) {
       knownEntry,
       matchedKnownTrack,
       goalsCount,
+      hasWalls,
       hasRegularGrid,
       cameraFollowPlayer
     } = meta;
@@ -1309,6 +1319,7 @@ export function createRaceStats(options = {}) {
       goalsCount,
       hasGoalsOrKicks,
       matchedKnownTrack,
+      hasWalls,
       loopDetected,
       cameraFollowPlayer,
       singleActiveTeam,
@@ -1321,7 +1332,7 @@ export function createRaceStats(options = {}) {
     if (footballPreCheck) {
       mode = 'football';
       confidence = 0.95;
-    } else if ((goalsCount < 2 || !hasGoalsOrKicks) && (matchedKnownTrack || loopDetected)) {
+    } else if ((goalsCount < 2 || !hasGoalsOrKicks) && (matchedKnownTrack || (hasWalls && loopDetected))) {
       mode = 'racing';
       confidence = matchedKnownTrack ? 0.85 : 0.7;
       if (cameraFollowPlayer) confidence += 0.05;
@@ -1364,7 +1375,8 @@ export function createRaceStats(options = {}) {
     if (mode !== 'racing') {
       return {
         detection: { mode, confidence, signals },
-        track: stadiumData
+        // Bez ścian nie ma toru: brak `track`, żeby pusty skrót nie trafił do katalogu torów jako tor.
+        track: stadiumData && hasWalls
           ? {
             name: stadiumData.name,
             geometryHash,
