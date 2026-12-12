@@ -388,3 +388,39 @@ describe('recorder: gifEncoder (B-54, bez zależności)', () => {
     assert.throws(() => gif.addFrame(new Uint8Array(3), 1));
   });
 });
+
+describe('recorder: zakres, klatki, obszar (B-06, B-54)', () => {
+  it('clipRange: ± N s od ticku, przycięty do powtórki i do 60 s', async () => {
+    const { clipRange, formatTick } = await import('../src/recorder/TrimDialog.js');
+    assert.deepEqual(clipRange(1000, 5, 5, 100000), { fromTick: 700, toTick: 1300 });
+    assert.deepEqual(clipRange(100, 5, 5, 100000), { fromTick: 0, toTick: 400 });
+    assert.deepEqual(clipRange(99900, 5, 5, 100000), { fromTick: 99600, toTick: 100000 });
+    assert.deepEqual(clipRange(10000, 50, 50, 100000), { fromTick: 7000, toTick: 10600 });
+    assert.equal(formatTick(182 * 3600 + 5 * 60), '182:05');
+    assert.equal(formatTick(65 * 60), '1:05');
+  });
+
+  it('klatki co krok ticków i opóźnienia GIF zgodne z czasem', async () => {
+    const { frameStep, frameTicks, gifDelays, outputSize, regionPixels } = await import('../src/recorder/frameSource.js');
+    assert.equal(frameStep(20), 3);
+    assert.equal(frameStep(30), 2);
+    assert.equal(frameStep(60), 1);
+    assert.deepEqual(frameTicks(100, 110, 20), [100, 103, 106, 109]);
+    const d = gifDelays(30, 2);
+    assert.equal(d.reduce((a, b) => a + b, 0), 100, '30 klatek po 2 ticki = 1 s');
+    assert.ok(d.every((x) => x === 3 || x === 4));
+    assert.deepEqual(gifDelays(3, 3), [5, 5, 5]);
+    assert.deepEqual(outputSize({ w: 1000, h: 500 }, 1, 640), { width: 640, height: 320 });
+    assert.deepEqual(outputSize({ w: 301, h: 151 }, 1, 0), { width: 302, height: 152 });
+    assert.deepEqual(regionPixels(null, 800, 400), { x: 0, y: 0, w: 800, h: 400 });
+    assert.deepEqual(regionPixels({ fx: 0.25, fy: 0.5, fw: 0.5, fh: 0.25 }, 800, 400), { x: 200, y: 200, w: 400, h: 100 });
+    assert.deepEqual(regionPixels({ fx: 0.9, fy: 0, fw: 0.5, fh: 1 }, 800, 400), { x: 720, y: 0, w: 80, h: 400 });
+  });
+
+  it('rectToRegion: ułamki prostokąta, za mały = null', async () => {
+    const { rectToRegion } = await import('../src/recorder/RegionSelector.js');
+    assert.deepEqual(rectToRegion(300, 200, 100, 100, 400, 400), { fx: 0.25, fy: 0.25, fw: 0.5, fh: 0.25 });
+    assert.deepEqual(rectToRegion(-50, -50, 500, 500, 400, 400), { fx: 0, fy: 0, fw: 1, fh: 1 });
+    assert.equal(rectToRegion(10, 10, 20, 200, 400, 400), null);
+  });
+});

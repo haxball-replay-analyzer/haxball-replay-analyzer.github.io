@@ -24,6 +24,7 @@ import {
   towerRows, towerSession, uniqueNicks
 } from './player/TimingTower.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
+import { openTrimDialog } from './recorder/TrimDialog.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
 import {
   Ab, Bb, C, Cb, D, F, Ga, H, Ia, J, Jb, K, Kb, La, Ma, Na, Oa, Pa, Qa, S, U, Ua, V, Y,
@@ -195,6 +196,7 @@ function newReplay() {
   pendingFollowDriver = null;
   followNick = null;
   stopReplayScan();
+  closeClipDialog();
   replayerHooks.onClearStats();
 }
 
@@ -240,6 +242,8 @@ function leaveReplayer() {
   followNick = null;
   stopReplayScan();
   removeTimingTower();
+  closeClipDialog();
+  currentReplayBytes = null;
   cameraPoint = null;
   followView.room = null;
   followView.toWorld = null;
@@ -879,7 +883,81 @@ function seekReplayNow(b, tick) {
 
 // trwa nagrywanie albo jest otwarte jego okno (B-54): skróty nie ruszają odtwarzacza
 function isRecorderBusy() {
-  return false;
+  return null != clipDialog || null != captureActive;
+}
+
+// B-54, B-05, B-06: nagrywanie wycinka (src/recorder/). Odtwarzacz rysuje dowolny tick bez zegara:
+// skok tick po ticku (seekReplayNow) i renderer ze stałym krokiem czasu (rendererFixedDt).
+var captureActive = null; // Vb w trakcie nagrywania (zwykła pętla klatek wtedy nie rysuje)
+var rendererFixedDt = null; // krok czasu renderera w sekundach albo null (zegar)
+var clipDialog = null;
+var currentReplayBytes = null; // plik otwartej powtórki (wycięcie .hbr2, B-34)
+
+function closeClipDialog() {
+  null != clipDialog && clipDialog.close();
+  clipDialog = null;
+}
+
+function recorderPlayer(b) {
+  var returnTick = 0;
+  var meta = currentReplayMeta;
+  return {
+    canvas: b.j.Fb.Eb.sa,
+    totalTicks: b.ya.mf,
+    players: uniqueNicks(players.filter(function (p) { return p.V != 0 })),
+    replayName: meta && meta.name ? String(meta.name).replace(/\.hbr2?$/i, '') : 'replay',
+    replayBytes: function () { return currentReplayBytes },
+    currentTick: function () { return playerShortcutTarget(b).currentTick() },
+    pause: function () { b.je.pausePlayback() },
+    beginCapture: function () {
+      b.je.pausePlayback();
+      returnTick = playerShortcutTarget(b).currentTick();
+      captureActive = b;
+    },
+    endCapture: function () {
+      // powrót tam, gdzie było przed nagraniem (słuchacze pokoju wracają w następnej klatce, ha.C)
+      try {
+        seekReplayNow(b, returnTick);
+      } finally {
+        captureActive = null;
+      }
+    },
+    renderTick: function (tick, dt) {
+      seekReplayNow(b, tick);
+      // widok gry albo pokoju jak po skoku (Up): słuchacze pokoju (start meczu) są w nagraniu odpięte
+      b.j.me(null == b.ya.T.K);
+      rendererFixedDt = dt;
+      try {
+        b.j.C(b.ya);
+      } finally {
+        rendererFixedDt = null;
+      }
+    },
+    overlayInfo: function () {
+      var k = b.ya.T.K;
+      return null != k ? { red: k.Pb, blue: k.Kb, seconds: k.Hc } : null;
+    },
+    // kamera na czas nagrania: { type: 'ball' } | { type: 'player', nick } | null (bez zmiany)
+    setCamera: function (cam) {
+      var saved = { id: playerToFollow, point: cameraPoint, nick: followNick };
+      if (null != cam && 'ball' === cam.type) setPlayerToFollow(0);
+      else if (null != cam && 'player' === cam.type) followPlayer(cam.nick);
+      return function () {
+        playerToFollow = saved.id;
+        cameraPoint = saved.point;
+        followNick = saved.nick;
+        updateFollowSelect();
+      };
+    }
+  };
+}
+
+function openClipDialog() {
+  var b = activeReplayer;
+  if (null == b || null != clipDialog || null != captureActive || 0 < b.ya.Fd) return;
+  clipDialog = openTrimDialog(recorderPlayer(b), {
+    onClose: function () { clipDialog = null }
+  });
 }
 
 function playerShortcutTarget(b) {
@@ -1670,6 +1748,11 @@ function ha(a) {
     b = (b.pageX - l.offsetLeft) / l.clientWidth;
     t.textContent = ha.Wk(a.mf * a.mh * b);
     return t.style.left = 'calc(' + 100 * b + '% - 30px)'
+  };
+  // B-54, B-05, B-06: okno nagrywania wycinka
+  d.get('clip').onclick = function () {
+    this.blur();
+    openClipDialog()
   };
   this.fp = d.get('leave');
   this.fp.onclick = function () {
@@ -5317,6 +5400,8 @@ u.openPlayer = function (a) {
     x.La(b.j.g);
     bringReplayer();
     playedSinceOpen = !1;
+    closeClipDialog();
+    currentReplayBytes = new Uint8Array(a);
     createTimingTower(b);
     replayerHooks.onPlayerOpened();
     startReplayScan(a)
@@ -5593,10 +5678,14 @@ Vb.prototype = {
   },
   bf: function () {
     this.De = window.requestAnimationFrame(G(this, this.bf));
+    // w trakcie nagrywania (B-54) czas powtórki ustawia tylko nagrywanie, nie zegar
+    if (captureActive === this) return;
     this.ya.C();
     this.Kc()
   },
   Kc: function () {
+    // nagrywanie (B-54) rysuje samo, tick po ticku; zwykła pętla czeka
+    if (captureActive === this) return;
     this.je.C();
     var a = window.performance.now();
     1 == n.A.Fh.L() && 28.333333333333336 > a - this.$c || (this.$c = a, this.sd++, this.uf(n.A.Tb.L()), 0 < this.ya.Fd || this.j.C(this.ya));
@@ -6011,8 +6100,9 @@ Tb.prototype = {
     }
   },
   Kc: function (a, b) {
+    // nagrywanie klatka po klatce (B-54): stały krok czasu zamiast zegara (kamera piłki, animacje)
     var c = window.performance.now(),
-      d = (c - this.$c) / 1000;
+      d = null != rendererFixedDt ? rendererFixedDt : (c - this.$c) / 1000;
     this.$c = c;
     this.Jg.clear();
     this.Pr();
@@ -8353,7 +8443,7 @@ eb.N = '<div class=\'dialog pick-stadium-view\'><h1>Pick a stadium</h1><div clas
 db.N = '<div class=\'dialog\' style=\'min-width:200px\'><h1 data-hook=\'name\'></h1><button data-hook=\'admin\'></button><button data-hook=\'kick\'>Kick</button><button data-hook=\'close\'>Close</button></div>';
 cb.N = '<div class=\'player-list-item\'><div data-hook=\'flag\' class=\'flagico\'></div><div data-hook=\'name\'></div><div data-hook=\'ping\'></div></div>';
 za.N = '<div class=\'player-list-view\'><div class=\'buttons\'><button data-hook=\'join-btn\'>Join</button><button data-hook=\'reset-btn\' class=\'admin-only\'></button></div><div class=\'list\' data-hook=\'list\'></div></div>';
-ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause [Space]<br>±5 s [←/→] · frame [,/.]</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
+ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause [Space]<br>±5 s [←/→] · frame [,/.]</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_clip\' data-hook=\'clip\'>Clip<span class="tooltip tooltip-left">Record a GIF or video, cut the replay</span></button><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
 bb.N = '<div class=\'dialog basic-dialog room-link-view\'><h1>Room link</h1><p>Use this url to link others directly into this room.</p><input data-hook=\'link\' readonly></input><div class=\'buttons\'><button data-hook=\'close\'>Close</button><button data-hook=\'copy\'>Copy to clipboard</button></div></div>';
 ab.tj = '<tr><td><span data-hook=\'tag\'></span><span data-hook=\'name\'></span></td><td data-hook=\'players\'></td><td data-hook=\'pass\'></td><td><div data-hook=\'flag\' class=\'flagico\'></div><span data-hook=\'distance\'></span></td></tr>';
 Aa.tj = '<div></div>';
