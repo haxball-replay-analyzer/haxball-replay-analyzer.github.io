@@ -1,4 +1,6 @@
 // B-31: porównanie drużyn (posiadanie, kopnięcia, podania, strzały) jako liczby i paski.
+// B-27: obrony, gdy mecz je ma (statsVersion 4); xG, gdy dane mają xG (pakiet XG, umowa U2).
+import { hasXg, teamXg } from './heatmapScale';
 
 function possessionPct(red, blue) {
   const total = red + blue;
@@ -9,12 +11,19 @@ function possessionPct(red, blue) {
 
 export function teamComparisonRows(match) {
   const [possRed, possBlue] = possessionPct(match.possRed || 0, match.possBlue || 0);
-  return [
+  const rows = [
     { key: 'possession', label: 'Possession', red: possRed, blue: possBlue, unit: '%', decimals: 1 },
     { key: 'kicks', label: 'Kicks', red: match.kicksRed || 0, blue: match.kicksBlue || 0 },
     { key: 'passes', label: 'Passes', red: match.passesRed || 0, blue: match.passesBlue || 0 },
     { key: 'shots', label: 'Shots on goal', red: match.shotsRed || 0, blue: match.shotsBlue || 0 }
   ];
+  if (typeof match.savesRed === 'number' || typeof match.savesBlue === 'number') {
+    rows.push({ key: 'saves', label: 'Saves', red: match.savesRed || 0, blue: match.savesBlue || 0 });
+  }
+  if (hasXg(match)) {
+    rows.push({ key: 'xg', label: 'Expected goals (xG)', red: teamXg(match, 'red') || 0, blue: teamXg(match, 'blue') || 0, decimals: 2 });
+  }
+  return rows;
 }
 
 function formatValue(v, row) {

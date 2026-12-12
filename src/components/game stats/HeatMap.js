@@ -1,8 +1,10 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { drawStadium, stadiumSize, fitSize, useElementWidth, redAttacksRight } from './StadiumCanvas';
 import { matchPlayers, playerCounts, resolveMapPlayer } from './PlayerStats';
 import { selectHeatmap, selectPlayer } from '../../slices/gameStatsSlice';
+import { classic } from '../../vendor/classic';
+import { gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss } from './heatmapScale';
 
 // Limit płótna eksportu: przeglądarki mają ok. 32767 px na bok i 268 Mpx powierzchni.
 const EXPORT_MAX_SIDE = 16384, EXPORT_MAX_AREA = 200e6;
@@ -14,8 +16,14 @@ const LAYERS = [
   { id: 'Assists', label: 'Assists', key: 'assists', noun: ['assist', 'assists'] },
   { id: 'Kicks', label: 'Kicks', key: 'kicks', noun: ['kick', 'kicks'] },
   { id: 'Passes', label: 'Passes', key: 'passes', noun: ['pass', 'passes'] },
-  { id: 'Shots', label: 'Shots', key: 'shots', noun: ['shot on goal', 'shots on goal'] }
+  { id: 'Shots', label: 'Shots', key: 'shots', noun: ['shot on goal', 'shots on goal'] },
+  // B-27: tylko gdy mecz ma obrony (statsVersion 4)
+  { id: 'Saves', label: 'Saves', key: 'saves', noun: ['save', 'saves'], needs: (m) => Array.isArray(m.saves) }
 ];
+
+export function mapLayers(m) {
+  return LAYERS.filter((l) => !l.needs || l.needs(m));
+}
 
 const TEAM_COLORS = {
   red: { solid: '#ff6b62', rgb: '255, 92, 84' },
@@ -33,8 +41,61 @@ function useHeatmapData() {
   const m = match[mtc];
   const player = resolveMapPlayer(m, selectedPlayer);
   const team = (m.blueTeam || []).includes(player) && !(m.redTeam || []).includes(player) ? 'blue' : 'red';
-  const layer = LAYERS.find((l) => l.id === selectedHeatmap) || LAYERS[0];
+  const layer = mapLayers(m).find((l) => l.id === selectedHeatmap) || LAYERS[0];
   return { match, mtc, playerPos, playerList, player, team, layer };
+}
+
+// B-23: siatka gracza z `heatmapGrid` (rdzeń, statsVersion 4); starsze dane: ta sama siatka z pozycji.
+// B-35: skala jasności (`max`) z percentyla komórek.
+function playerHeat(m, positions, player, team) {
+  let grid = playerGridFrom(m.heatmapGrid, player, team), source = 'grid';
+  if (!grid && Array.isArray(positions) && positions.length > 0) {
+    grid = gridFromPositions(positions, gridBounds(m.stadium == false ? classic : m.stadium));
+    source = 'positions';
+  }
+  if (!grid) return null;
+  return { ...grid, max: scaleMax(grid.counts), source };
+}
+
+// Obraz siatki cols × rows (jedno płótno na siatkę; rysowane potem w skali boiska z wygładzaniem).
+const heatImages = new WeakMap();
+function heatImage(heat) {
+  let img = heatImages.get(heat);
+  if (!img) {
+    img = document.createElement('canvas');
+    img.width = heat.cols;
+    img.height = heat.rows;
+    const ctx = img.getContext('2d');
+    const data = ctx.createImageData(heat.cols, heat.rows);
+    data.data.set(heatPixels(heat.counts, heat.cols, heat.rows, heat.max));
+    ctx.putImageData(data, 0, 0);
+    heatImages.set(heat, img);
+  }
+  return img;
+}
+
+// Rysuje siatkę w układzie gry (po drawStadium).
+function drawHeatGrid(ctx, heat) {
+  if (!heat || !(heat.max > 0)) return;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(heatImage(heat), heat.xMin, heat.yMin, heat.xMax - heat.xMin, heat.yMax - heat.yMin);
+  ctx.restore();
+}
+
+// Legenda skali heatmapy (B-35): od mało czasu do pełnej jasności (98. percentyl komórek, w sekundach gry).
+function HeatLegend({ heat }) {
+  if (!heat || !(heat.max > 0)) return null;
+  const secs = cellSeconds(heat.max, heat.sampleEvery);
+  const label = (secs >= 10 ? Math.round(secs) : secs.toFixed(1)) + ' s';
+  return (
+    <div className="v4s-heat-legend" role="img" aria-label={`Heatmap scale: from little time up to ${label} or more in one spot`}>
+      <span className="v4s-muted">Less time</span>
+      <span className="v4s-heat-bar" style={{ backgroundImage: heatGradientCss() }} />
+      <span className="v4s-muted" title="Game time in one spot of the map (1/64 of its width)">{label}+ per spot</span>
+    </div>
+  );
 }
 
 function playerPositions({ playerPos, playerList, mtc, player }) {
@@ -91,14 +152,7 @@ function drawHeatmap(ctx, scale, data) {
   const col = TEAM_COLORS[team];
 
   if (layer.id === 'Heatmap') {
-    const pos = playerPositions(data);
-    if (!pos) return;
-    ctx.fillStyle = `rgba(${col.rgb}, 0.006)`;
-    for (let i = 0; i < pos.length; i++) {
-      ctx.beginPath();
-      ctx.arc(pos[i].x, pos[i].y, 15, 0, 2 * Math.PI);
-      ctx.fill();
-    }
+    drawHeatGrid(ctx, data.heat);
   } else if (layer.id === 'Goals') {
     for (const goal of m.goals) {
       // w trybie „space” gol nie ma współrzędnych strzału
@@ -134,6 +188,12 @@ function drawHeatmap(ctx, scale, data) {
     for (const shot of m.shots) {
       if (shot.player === player && shot.from && shot.to) {
         strokeHalo(ctx, arrowPath(ctx, shot.from, shot.to), col.solid, 5);
+      }
+    }
+  } else if (layer.id === 'Saves') {
+    for (const save of m.saves || []) {
+      if (save.player === player && Number.isFinite(save.x) && Number.isFinite(save.y)) {
+        dot(ctx, save.x, save.y, 9, '#ffffff', col.solid);
       }
     }
   }
@@ -205,10 +265,14 @@ function MapCanvas({ data, label }) {
 
 function PlayerMap({ ErrorBoundary }) {
   const dispatch = useDispatch();
-  const data = useHeatmapData();
-  const { match, mtc, player, team, layer } = data;
+  const base = useHeatmapData();
+  const { match, mtc, player, team, layer } = base;
   const m = match[mtc];
+  const positions = playerPositions(base);
+  const heat = useMemo(() => (player == null ? null : playerHeat(m, positions, player, team)), [m, positions, player, team]);
+  const data = { ...base, heat };
   const players = matchPlayers(m);
+  const layers = mapLayers(m);
 
   if (player == null) {
     return (
@@ -224,7 +288,7 @@ function PlayerMap({ ErrorBoundary }) {
   if (layer.id === 'Heatmap') {
     const min = minutesOnPitch(m, player, team);
     caption = `Heatmap of ${player}` + (min != null ? `, ${min.toFixed(1)} min on the pitch` : '');
-    if (!playerPositions(data)) emptyText = `No position data for ${player}`;
+    if (!heat || !(heat.max > 0)) emptyText = `No position data for ${player}`;
   } else {
     caption = `${count} ${count === 1 ? layer.noun[0] : layer.noun[1]} by ${player}`;
     if (count === 0) emptyText = `${player} had no ${layer.noun[1]} in this match`;
@@ -252,7 +316,7 @@ function PlayerMap({ ErrorBoundary }) {
           ))}
         </select>
         <div className="v4s-seg" role="group" aria-label="Map layer">
-          {LAYERS.map((l) => (
+          {layers.map((l) => (
             <button key={l.id} type="button" className={l.id === layer.id ? 'on' : ''} aria-pressed={l.id === layer.id} onClick={() => dispatch(selectHeatmap(l.id))}>
               {l.label}
             </button>
@@ -267,6 +331,7 @@ function PlayerMap({ ErrorBoundary }) {
         ) : canvas}
         {emptyText && <div className="v4s-map-empty"><span>{emptyText}</span></div>}
       </div>
+      {layer.id === 'Heatmap' && <HeatLegend heat={heat} />}
       <div className="v4s-map-caption">
         <span className="v4s-map-caption-main"><span className={'v4s-dot ' + team} aria-hidden="true" />{caption}</span>
         {side && <span className="v4s-muted">{side}</span>}

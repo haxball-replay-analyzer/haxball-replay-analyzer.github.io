@@ -14,6 +14,7 @@ import {
   resolveMatchProfileLabel,
   shouldShowIneligibleBanner
 } from "../../ratings/client";
+import { goalScorer, hasXg, playerXg } from "./heatmapScale";
 
 const ROLE_COLORS = {
   GK: '#f59e0b',
@@ -30,6 +31,9 @@ const STAT_COLUMNS = [
   { key: 'passes', label: 'Passes', layer: 'Passes' },
   { key: 'shots', label: 'On goal', title: 'Shots on goal', layer: 'Shots' }
 ];
+// B-27: obrony (statsVersion 4); xG (pakiet XG, gdy dane go mają).
+const SAVES_COLUMN = { key: 'saves', label: 'Saves', layer: 'Saves' };
+const XG_COLUMN = { key: 'xg', label: 'xG', title: 'Expected goals', layer: 'Shots', decimals: 2 };
 const SPACE_COLUMNS = [
   { key: 'bumps', label: 'Bumps' },
   { key: 'touches', label: 'Touches' }
@@ -59,18 +63,23 @@ export function playerCounts(match) {
   const get = (nick) => {
     let c = counts.get(nick);
     if (!c) {
-      c = { goals: 0, assists: 0, kicks: 0, passes: 0, shots: 0, bumps: 0, touches: 0 };
+      c = { goals: 0, assists: 0, kicks: 0, passes: 0, shots: 0, saves: 0, xg: 0, bumps: 0, touches: 0 };
       counts.set(nick, c);
     }
     return c;
   };
   for (const g of match.goals || []) {
-    if (g.scorer != null) get(g.scorer).goals++;
+    // gol samobójczy nie jest golem strzelca (w danych: nick z przyrostkiem „ (own goal)”)
+    if (g.scorer != null && !goalScorer(g).ownGoal) get(g.scorer).goals++;
     if (g.assist?.player != null && g.assist.player !== g.scorer) get(g.assist.player).assists++;
   }
   for (const k of match.kicks || []) get(k.player).kicks++;
   for (const p of match.passes || []) get(p.player).passes++;
   for (const s of match.shots || []) get(s.player).shots++;
+  for (const s of match.saves || []) get(s.player).saves++;
+  if (hasXg(match)) {
+    for (const p of match.player || []) get(p.nick).xg = playerXg(match, p.nick) || 0;
+  }
   if (match.spaceMode) {
     for (const nick of match.bumps || []) get(nick).bumps++;
     for (const nick of match.touches || []) get(nick).touches++;
@@ -240,10 +249,15 @@ function PlayerStats({ onRetryRatings }) {
     counts: counts.get(p.nick),
     rating: ratedByNick.get(p.nick) || null
   }));
-  const sort = typeof sortState === 'string' && (sortState !== 'rating' || hasRatings) ? sortState : 'team';
+  const sort = typeof sortState === 'string' && (sortState !== 'rating' || hasRatings) && (sortState !== 'xg' || hasXg(currentMatch)) ? sortState : 'team';
   const rows = sortRows(baseRows, sort);
   const mapPlayer = resolveMapPlayer(currentMatch, selectedPlayer);
-  const columns = currentMatch.spaceMode ? [...STAT_COLUMNS, ...SPACE_COLUMNS] : STAT_COLUMNS;
+  const columns = [
+    ...STAT_COLUMNS,
+    ...(Array.isArray(currentMatch.saves) ? [SAVES_COLUMN] : []),
+    ...(hasXg(currentMatch) ? [XG_COLUMN] : []),
+    ...(currentMatch.spaceMode ? SPACE_COLUMNS : [])
+  ];
   const breakdownRow = hasRatings ? rows.find((r) => r.nick === selectedRatingPlayer && r.rating) : null;
 
   function showOnMap(nick, layer) {
@@ -322,7 +336,8 @@ function PlayerStats({ onRetryRatings }) {
                   </th>
                   {columns.map((c) => {
                     const v = row.counts[c.key] || 0;
-                    if (!c.layer) return <td key={c.key}><span className={'v4s-num' + (v === 0 ? ' zero' : '')}>{v}</span></td>;
+                    const shown = c.decimals ? v.toFixed(c.decimals) : v;
+                    if (!c.layer) return <td key={c.key}><span className={'v4s-num' + (v === 0 ? ' zero' : '')}>{shown}</span></td>;
                     const on = mapPlayer === row.nick && selectedHeatmap === c.layer;
                     return (
                       <td key={c.key}>
@@ -330,10 +345,10 @@ function PlayerStats({ onRetryRatings }) {
                           type="button"
                           className={'v4s-cell' + (v === 0 ? ' zero' : '') + (on ? ' on' : '')}
                           aria-pressed={on}
-                          aria-label={`${v} ${(c.title || c.label).toLowerCase()} by ${row.nick}, show on map`}
+                          aria-label={`${shown} ${(c.title || c.label).toLowerCase()} by ${row.nick}, show on map`}
                           onClick={() => showOnMap(row.nick, c.layer)}
                         >
-                          {v}
+                          {shown}
                         </button>
                       </td>
                     );

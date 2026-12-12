@@ -1,0 +1,261 @@
+// B-23, B-25, B-35: czyste funkcje map widoku statystyk (bez Reacta i DOM; testy: test/heatmapScale.test.js).
+//
+// Heatmapa: siatka 64 × 32 z rdzenia (`match.heatmapGrid`, statsVersion 4) albo, dla starszych danych,
+// ta sama siatka policzona tu z pozycji gracza (`playerPos`). Skala jasności: logarytm liczby próbek
+// względem 98. percentyla niepustych komórek (B-35), zamiast stałej alfy kółek (blade długie wyścigi,
+// wysycone długie mecze). Paleta termiczna z przezroczystym początkiem, żeby boisko było widać.
+
+export const GRID_COLS = 64;
+export const GRID_ROWS = 32;
+export const GRID_MARGIN = 0.1;
+export const TICKS_PER_SECOND = 60;
+
+// Obszar siatki jak w rdzeniu (heatmapGrid.js): połowy tła (bez tła: połowy stadionu) + 10%, środek w (0, 0).
+export function gridBounds(stadium) {
+  const bg = (stadium && stadium.bg) || {};
+  const hw = bg.width > 0 ? bg.width : (stadium && stadium.width) || 1;
+  const hh = bg.height > 0 ? bg.height : (stadium && stadium.height) || 1;
+  const xMax = Math.max(1, Math.round((1 + GRID_MARGIN) * hw));
+  const yMax = Math.max(1, Math.round((1 + GRID_MARGIN) * hh));
+  return { cols: GRID_COLS, rows: GRID_ROWS, xMin: -xMax, xMax, yMin: -yMax, yMax };
+}
+
+function cellIndex(g, x, y) {
+  let c = Math.floor(((x - g.xMin) * g.cols) / (g.xMax - g.xMin));
+  let r = Math.floor(((y - g.yMin) * g.rows) / (g.yMax - g.yMin));
+  c = c < 0 ? 0 : c >= g.cols ? g.cols - 1 : c;
+  r = r < 0 ? 0 : r >= g.rows ? g.rows - 1 : r;
+  return r * g.cols + c;
+}
+
+// Siatka gracza z pozycji `[{x, y}]` (jedna pozycja = jeden tick): starsze dane bez heatmapGrid.
+export function gridFromPositions(positions, bounds) {
+  const counts = new Uint32Array(bounds.cols * bounds.rows);
+  if (Array.isArray(positions)) {
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) counts[cellIndex(bounds, p.x, p.y)]++;
+    }
+  }
+  return { ...bounds, sampleEvery: 1, counts };
+}
+
+// Wpis gracza z `match.heatmapGrid` ('red' / 'blue'): najpierw wpis drużyny gracza, inaczej suma wszystkich
+// wpisów tego nicku. null, gdy siatki nie ma albo gracz nie ma próbek.
+export function playerGridFrom(grid, nick, team) {
+  if (!grid || !Array.isArray(grid.players)) return null;
+  const all = grid.players.filter((p) => p && p.nick === nick && p.counts);
+  if (all.length === 0) return null;
+  const own = all.filter((p) => String(p.team).toLowerCase() === team);
+  const use = own.length > 0 ? own : all;
+  const n = grid.cols * grid.rows;
+  const counts = new Uint32Array(n);
+  for (const p of use) for (let i = 0; i < n; i++) counts[i] += p.counts[i] || 0;
+  return { cols: grid.cols, rows: grid.rows, xMin: grid.xMin, xMax: grid.xMax, yMin: grid.yMin, yMax: grid.yMax, sampleEvery: grid.sampleEvery || 1, counts };
+}
+
+// Wartość „pełnej jasności”: 98. percentyl niepustych komórek (pojedyncze komórki z setkami próbek,
+// np. bramkarz stojący w miejscu, nie gaszą reszty mapy). 0, gdy siatka jest pusta.
+export function scaleMax(counts) {
+  const nz = [];
+  for (let i = 0; i < counts.length; i++) if (counts[i] > 0) nz.push(counts[i]);
+  if (nz.length === 0) return 0;
+  nz.sort((a, b) => a - b);
+  return nz[Math.min(nz.length - 1, Math.floor(0.98 * (nz.length - 1)))];
+}
+
+// Poziom 0..1 komórki (skala logarytmiczna).
+export function heatLevel(count, max) {
+  if (!(count > 0) || !(max > 0)) return 0;
+  return Math.min(1, Math.log1p(count) / Math.log1p(max));
+}
+
+// Paleta termiczna: [poziom, r, g, b, alfa 0..255].
+export const HEAT_STOPS = [
+  [0, 40, 30, 120, 0],
+  [0.15, 50, 60, 200, 110],
+  [0.35, 20, 170, 220, 160],
+  [0.55, 90, 210, 90, 190],
+  [0.75, 250, 220, 40, 215],
+  [0.9, 250, 120, 30, 230],
+  [1, 255, 245, 235, 240]
+];
+
+export function heatColor(t) {
+  const v = t <= 0 ? 0 : t >= 1 ? 1 : t;
+  for (let i = 1; i < HEAT_STOPS.length; i++) {
+    const b = HEAT_STOPS[i];
+    if (v <= b[0]) {
+      const a = HEAT_STOPS[i - 1];
+      const k = (v - a[0]) / (b[0] - a[0]);
+      return [0, 1, 2, 3].map((j) => Math.round(a[j + 1] + (b[j + 1] - a[j + 1]) * k));
+    }
+  }
+  const last = HEAT_STOPS[HEAT_STOPS.length - 1];
+  return [last[1], last[2], last[3], last[4]];
+}
+
+// Gradient CSS legendy (te same punkty co paleta).
+export function heatGradientCss() {
+  return 'linear-gradient(to right, ' + HEAT_STOPS.map((s) => `rgba(${s[1]}, ${s[2]}, ${s[3]}, ${(Math.max(s[4], 40) / 255).toFixed(2)}) ${Math.round(s[0] * 100)}%`).join(', ') + ')';
+}
+
+// Piksele RGBA siatki (wiersz 0 = yMin, jak w rdzeniu) do ImageData o wymiarach cols × rows.
+export function heatPixels(counts, cols, rows, max) {
+  const px = new Uint8ClampedArray(cols * rows * 4);
+  const lut = new Map();
+  for (let i = 0; i < cols * rows; i++) {
+    const c = counts[i];
+    if (!(c > 0)) continue;
+    let rgba = lut.get(c);
+    if (rgba === undefined) {
+      rgba = heatColor(heatLevel(c, max));
+      lut.set(c, rgba);
+    }
+    px[i * 4] = rgba[0];
+    px[i * 4 + 1] = rgba[1];
+    px[i * 4 + 2] = rgba[2];
+    px[i * 4 + 3] = rgba[3];
+  }
+  return px;
+}
+
+// Sekundy gry w komórce dla liczby próbek.
+export function cellSeconds(count, sampleEvery) {
+  return (count * (sampleEvery || 1)) / TICKS_PER_SECOND;
+}
+
+// Średnia pozycja z siatki (środki komórek ważone liczbą próbek). null, gdy brak próbek.
+export function gridAverage(g) {
+  if (!g || !g.counts) return null;
+  const cw = (g.xMax - g.xMin) / g.cols, ch = (g.yMax - g.yMin) / g.rows;
+  let n = 0, sx = 0, sy = 0;
+  for (let r = 0; r < g.rows; r++) {
+    for (let c = 0; c < g.cols; c++) {
+      const v = g.counts[r * g.cols + c];
+      if (!v) continue;
+      n += v;
+      sx += v * (g.xMin + (c + 0.5) * cw);
+      sy += v * (g.yMin + (r + 0.5) * ch);
+    }
+  }
+  return n > 0 ? { x: sx / n, y: sy / n, samples: n } : null;
+}
+
+// Średnia pozycja z listy pozycji `[{x, y}]`. null, gdy pusta.
+export function positionsAverage(positions) {
+  if (!Array.isArray(positions)) return null;
+  let n = 0, sx = 0, sy = 0;
+  for (const p of positions) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    n++;
+    sx += p.x;
+    sy += p.y;
+  }
+  return n > 0 ? { x: sx / n, y: sy / n, samples: n } : null;
+}
+
+const swapTeam = (t) => (t === 'Red' ? 'Blue' : t === 'Blue' ? 'Red' : t);
+
+// „Connect 2 halves”: siatka połączonego meczu. Druga połowa ma drużyny zamienione (Blue z 2. połowy to
+// Red z 1.). null, gdy któraś połowa nie ma siatki albo obszary się różnią.
+export function mergeHalvesGrid(a, b) {
+  if (!a || !b || a.cols !== b.cols || a.rows !== b.rows || a.xMin !== b.xMin || a.xMax !== b.xMax || a.yMin !== b.yMin || a.yMax !== b.yMax) return null;
+  const players = [], byKey = new Map();
+  const add = (p, team) => {
+    const k = team + '|' + p.nick;
+    let e = byKey.get(k);
+    if (!e) {
+      e = { nick: p.nick, team, counts: new Array(a.cols * a.rows).fill(0) };
+      byKey.set(k, e);
+      players.push(e);
+    }
+    for (let i = 0; i < e.counts.length; i++) e.counts[i] += p.counts[i] || 0;
+  };
+  for (const p of a.players || []) add(p, p.team);
+  for (const p of b.players || []) add(p, swapTeam(p.team));
+  return { ...a, players };
+}
+
+// Zamiana drużyny w zdarzeniach drugiej połowy („Connect 2 halves”).
+export function swapEventTeams(list) {
+  return Array.isArray(list) ? list.map((e) => (e && e.team ? { ...e, team: swapTeam(e.team) } : e)) : [];
+}
+
+// Sieć podań drużyny: `match.passNetwork` (statsVersion 4) albo, gdy go nie ma, z podań z odbiorcą.
+// Wynik: [{ from, to, count }].
+export function teamPassLinks(match, team) {
+  const T = team === 'red' ? 'Red' : 'Blue';
+  if (match.passNetwork && Array.isArray(match.passNetwork[T])) return match.passNetwork[T];
+  const at = new Map(), out = [];
+  for (const p of match.passes || []) {
+    if (!p || p.receiver == null || p.team !== T) continue;
+    const k = p.player + '\u0000' + p.receiver;
+    let e = at.get(k);
+    if (!e) {
+      e = { from: p.player, to: p.receiver, count: 0 };
+      at.set(k, e);
+      out.push(e);
+    }
+    e.count++;
+  }
+  return out;
+}
+
+// Pary graczy bez kierunku: { a, b, ab, ba, total }, od najczęstszej.
+export function passPairs(links) {
+  const at = new Map(), out = [];
+  for (const l of links || []) {
+    if (!l || l.from === l.to) continue;
+    const [a, b] = l.from < l.to ? [l.from, l.to] : [l.to, l.from];
+    const k = a + '\u0000' + b;
+    let e = at.get(k);
+    if (!e) {
+      e = { a, b, ab: 0, ba: 0, total: 0 };
+      at.set(k, e);
+      out.push(e);
+    }
+    if (l.from === a) e.ab += l.count; else e.ba += l.count;
+    e.total += l.count;
+  }
+  return out.sort((x, y) => y.total - x.total);
+}
+
+// Strzelec gola do wyświetlenia: nick bez przyrostka „ (own goal)” i znacznik gola samobójczego
+// (`ownGoal` z rdzenia od statsVersion 4; starsze dane: tylko przyrostek).
+export function goalScorer(goal) {
+  const raw = goal && goal.scorer != null ? String(goal.scorer) : null;
+  const suffix = ' (own goal)';
+  const hasSuffix = raw != null && raw.endsWith(suffix);
+  const ownGoal = goal && typeof goal.ownGoal === 'boolean' ? goal.ownGoal : hasSuffix;
+  return { name: hasSuffix ? raw.slice(0, -suffix.length) : raw, ownGoal };
+}
+
+// xG gracza: suma `shots[k].xg`, gdy strzały mają xG; inaczej `player[i].xg`; null, gdy brak xG.
+export function playerXg(match, nick) {
+  const shots = match.shots || [];
+  if (shots.some((s) => s && typeof s.xg === 'number')) {
+    let sum = 0;
+    for (const s of shots) if (s && s.player === nick && typeof s.xg === 'number') sum += s.xg;
+    return sum;
+  }
+  const p = (match.player || []).find((q) => q && q.nick === nick);
+  return p && typeof p.xg === 'number' ? p.xg : null;
+}
+
+// Czy mecz ma xG (pakiet XG, umowa U2).
+export function hasXg(match) {
+  return Boolean(match) && (typeof match.xgRed === 'number' || (match.shots || []).some((s) => s && typeof s.xg === 'number'));
+}
+
+// xG drużyny ('red' / 'blue'): `xgRed`/`xgBlue`, inaczej suma strzałów drużyny.
+export function teamXg(match, team) {
+  const v = team === 'red' ? match.xgRed : match.xgBlue;
+  if (typeof v === 'number') return v;
+  const T = team === 'red' ? 'Red' : 'Blue';
+  let sum = 0, any = false;
+  for (const s of match.shots || []) {
+    if (s && s.team === T && typeof s.xg === 'number') { sum += s.xg; any = true; }
+  }
+  return any ? sum : null;
+}

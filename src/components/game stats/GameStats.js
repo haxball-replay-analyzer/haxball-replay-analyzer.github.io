@@ -7,9 +7,13 @@ import TeamComparison from "./TeamComparison";
 import { watchGoal } from "../../game2";
 import { selectMatch, showNextMatch, showPreviousMatch, setStats, setConnectHalves, setRedTeamName, setBlueTeamName, setConnectedHalves, splitHalves, setStatsMode, showNextRaceSession, showPreviousRaceSession } from "../../slices/gameStatsSlice";
 import PlayerMap from "./HeatMap";
+import PassNetwork from "./PassNetwork";
+import AveragePositions from "./AveragePositions";
+import ShotMap from "./ShotMap";
 import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
+import { goalScorer, mergeHalvesGrid, swapEventTeams } from "./heatmapScale";
 
 // Czas zamknięcia okna (ms); musi pasować do animacji `v4s-out` w v4-stats.scss.
 const CLOSE_MS = 160;
@@ -160,13 +164,15 @@ function GoalsList({ match, redName, blueName, onWatch }) {
         {goals.length === 0 && <p className="v4s-muted v4s-empty">No goals in this match.</p>}
         {goals.map((goal, index) => {
           const red = goal.for === 'Red';
-          const scorer = goal.scorer ?? 'Unknown';
-          const assist = goal.assist?.player;
+          const { name, ownGoal } = goalScorer(goal);
+          const scorer = name ?? 'Unknown';
+          const assist = ownGoal ? null : goal.assist?.player;
           const score = goal.currentScore[0] + ':' + goal.currentScore[1];
           const time = goal.at?.time;
           const who = (
             <span className="v4s-goal-who">
               <strong>{scorer}</strong>
+              {ownGoal ? <span className="v4s-og" title="Own goal">OG</span> : null}
               {assist ? <span className="v4s-muted"> assist {assist}</span> : null}
             </span>
           );
@@ -175,7 +181,7 @@ function GoalsList({ match, redName, blueName, onWatch }) {
               type="button"
               key={index}
               className="v4s-goal"
-              aria-label={`Watch goal ${score} for ${red ? redName : blueName} by ${scorer}${assist ? ', assist ' + assist : ''}${time ? ', at ' + time : ''}`}
+              aria-label={`Watch goal ${score} for ${red ? redName : blueName} by ${scorer}${ownGoal ? ' (own goal)' : ''}${assist ? ', assist ' + assist : ''}${time ? ', at ' + time : ''}`}
               onClick={() => onWatch(index)}
             >
               <span className="v4s-goal-side red">{red ? who : null}</span>
@@ -188,6 +194,48 @@ function GoalsList({ match, redName, blueName, onWatch }) {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+// B-25, B-35, xG: mapy drużyn w jednej karcie (sieć podań, średnie pozycje, strzały).
+const TEAM_VIEWS = [
+  { id: 'passes', label: 'Pass network' },
+  { id: 'positions', label: 'Positions' },
+  { id: 'shots', label: 'Shots' }
+];
+
+function TeamMaps({ match, mtc, redName, blueName, ErrorBoundary }) {
+  const [view, setView] = useState('passes');
+  const [team, setTeam] = useState('red');
+  let body;
+  if (view === 'passes') body = <PassNetwork match={match} team={team} teamName={team === 'red' ? redName : blueName} />;
+  else if (view === 'positions') body = <AveragePositions match={match} redName={redName} blueName={blueName} />;
+  else body = <ShotMap match={match} redName={redName} blueName={blueName} />;
+  return (
+    <section id="v4s-team-maps" className="v4s-card v4s-section" aria-labelledby="v4s-team-maps-h">
+      <div className="v4s-section-head">
+        <h2 id="v4s-team-maps-h" className="v4s-h2">Team maps</h2>
+      </div>
+      <div className="v4s-map-controls">
+        <div className="v4s-seg" role="group" aria-label="Team map">
+          {TEAM_VIEWS.map((v) => (
+            <button key={v.id} type="button" className={v.id === view ? 'on' : ''} aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>
+          ))}
+        </div>
+        {view === 'passes' && (
+          <div className="v4s-seg" role="group" aria-label="Team">
+            {['red', 'blue'].map((t) => (
+              <button key={t} type="button" className={(t === team ? 'on ' : '') + 'team-' + t} aria-pressed={t === team} onClick={() => setTeam(t)}>
+                {t === 'red' ? redName : blueName}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <ErrorBoundary key={mtc + '|' + view + '|' + team} fallback={() => <p className="v4s-muted">This map could not be drawn.</p>}>
+        {body}
+      </ErrorBoundary>
     </section>
   );
 }
@@ -268,9 +316,10 @@ function GameStats(props) {
       gameTicks: match[0].gameTicks + match[1].gameTicks,
       goals: [...match[0].goals],
       kicks: match[0].kicks.concat(match[1].kicks),
+      // statsVersion 4: zdarzenia drugiej połowy z zamienioną drużyną (sieć podań, mapa strzałów, obrony)
       kicksRed: match[0].kicksRed + match[1].kicksBlue,
       kicksBlue: match[0].kicksBlue + match[1].kicksRed,
-      passes: match[0].passes.concat(match[1].passes),
+      passes: match[0].passes.concat(swapEventTeams(match[1].passes)),
       passesRed: match[0].passesRed + match[1].passesBlue,
       passesBlue: match[0].passesBlue + match[1].passesRed,
       player: [...match[0].player],
@@ -278,13 +327,26 @@ function GameStats(props) {
       possBlue: match[0].possBlue + match[1].possRed,
       scoreRed: match[0].scoreRed + match[1].scoreBlue,
       scoreBlue: match[0].scoreBlue + match[1].scoreRed,
-      shots: match[0].shots.concat(match[1].shots),
+      shots: match[0].shots.concat(swapEventTeams(match[1].shots)),
       shotsRed: match[0].shotsRed + match[1].shotsBlue,
       shotsBlue: match[0].shotsBlue + match[1].shotsRed,
       spaceMode: match[0].spaceMode,
       stadium: match[0].stadium,
       thirds: [...match[0].thirds]
     }
+    if (Array.isArray(match[0].saves) && Array.isArray(match[1].saves)) {
+      newMatch.saves = match[0].saves.concat(swapEventTeams(match[1].saves));
+      newMatch.savesRed = (match[0].savesRed || 0) + (match[1].savesBlue || 0);
+      newMatch.savesBlue = (match[0].savesBlue || 0) + (match[1].savesRed || 0);
+    }
+    if (typeof match[0].xgRed === 'number' && typeof match[1].xgRed === 'number') {
+      newMatch.xgRed = match[0].xgRed + match[1].xgBlue;
+      newMatch.xgBlue = match[0].xgBlue + match[1].xgRed;
+      newMatch.xgModel = match[0].xgModel;
+    }
+    const grid = mergeHalvesGrid(match[0].heatmapGrid, match[1].heatmapGrid);
+    if (grid) newMatch.heatmapGrid = grid;
+    newMatch.stadiumSummary = match[0].stadiumSummary;
 
     var newPlayers = [];
     for (let player of match[1].player) {
@@ -454,6 +516,7 @@ function GameStats(props) {
                 <ThirdStats redName={redName} blueName={blueName} />
               </StatsErrorBoundary>
               <PlayerMap ErrorBoundary={StatsErrorBoundary} />
+              <TeamMaps match={current} mtc={mtc} redName={redName} blueName={blueName} ErrorBoundary={StatsErrorBoundary} />
             </aside>
           </div>
         </div>

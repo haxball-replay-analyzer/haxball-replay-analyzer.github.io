@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { classic } from "../../vendor/classic";
 
 var bg_patterns = {};
@@ -115,7 +115,9 @@ export function fitSize(stadium, maxW, maxH) {
 }
 
 // Rysuje mapę w skali `scale` (piksele płótna na jednostkę gry), środek mapy na środku płótna.
-export function drawStadium(ctx, stadium, scale) {
+// options.plain (B-24): bez kafli trawy/lodu z innej domeny (płótno karty meczu nie może być „tainted”).
+export function drawStadium(ctx, stadium, scale, options) {
+  const plain = Boolean(options && options.plain);
   if (stadium == false) stadium = classic;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.scale(scale, scale);
@@ -148,11 +150,13 @@ export function drawStadium(ctx, stadium, scale) {
     ctx.arcTo(-bg.width, bg.height, -bg.width, bg.height - bg.cornerRadius, bg.cornerRadius);
     ctx.arcTo(-bg.width, -bg.height, -bg.width + bg.cornerRadius, -bg.height, bg.cornerRadius);
 
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = bg_patterns[bg.type];
-    ctx.fillRect(-st.width, -st.height, 2 * st.width, 2 * st.height);
-    ctx.restore();
+    if (!plain && bg_patterns[bg.type]) {
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = bg_patterns[bg.type];
+      ctx.fillRect(-st.width, -st.height, 2 * st.width, 2 * st.height);
+      ctx.restore();
+    }
 
     ctx.moveTo(0, -bg.height);
     ctx.lineTo(0, bg.height);
@@ -244,4 +248,37 @@ export function thirdsBounds(stadium) {
   const b = (w + blue.p0[0] / 3) / (2 * w);
   if (!(a > 0 && a < b && b < 1)) return [1 / 3, 2 / 3];
   return [a, b];
+}
+
+// B-25, B-35, xG: boisko na płótnie i warstwa SVG nad nim w układzie gry (viewBox = cała mapa).
+// children(scale): elementy SVG; scale = piksele CSS na jednostkę gry (rozmiary znaczników w px: r / scale).
+export function PitchView({ stadium, label, maxHeightRatio = 0.8, children }) {
+  const frameRef = useRef(null);
+  const canvasRef = useRef(null);
+  const st = stadium == false ? classic : stadium;
+  const size = stadiumSize(st);
+  const width = useElementWidth(frameRef);
+  const css = width > 0 ? fitSize(st, width, Math.max(160, width * maxHeightRatio)) : null;
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const pxW = css ? Math.max(1, Math.round(css.width * dpr)) : 0;
+  const pxH = css ? Math.max(1, Math.round(css.height * dpr)) : 0;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !pxW) return;
+    drawStadium(canvas.getContext('2d'), st, pxW / size.width);
+  }, [st, pxW, pxH, size.width]);
+
+  return (
+    <div ref={frameRef} className="v4s-canvas-frame" style={css ? { height: css.height } : { aspectRatio: `${size.width} / ${size.height}` }}>
+      {css && (
+        <div className="v4s-pitch" style={{ width: css.width, height: css.height }}>
+          <canvas ref={canvasRef} width={pxW} height={pxH} style={{ width: css.width, height: css.height }} aria-hidden="true" />
+          <svg className="v4s-pitch-svg" viewBox={`${-st.width} ${-st.height} ${size.width} ${size.height}`} role="img" aria-label={label}>
+            {children(css.width / size.width)}
+          </svg>
+        </div>
+      )}
+    </div>
+  );
 }

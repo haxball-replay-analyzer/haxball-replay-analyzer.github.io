@@ -388,12 +388,7 @@ $v4s-blue-bar: #4f84e8;
 }
 
 // Prawa kolumna zostaje na ekranie przy przewijaniu tabeli, gdy mieści się w oknie.
-@media (min-height: 940px) and (min-width: 1140px) {
-  .v4s-aside {
-    position: sticky;
-    top: 0;
-  }
-}
+// Fala 2: kolumna boiska ma trzy karty (wyższa niż ekran), więc bez position: sticky.
 
 .v4s-section {
   display: flex;
@@ -1496,5 +1491,201 @@ input.v4s-team-name {
 
   .v4s .race-solo-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// ---------- fala 2: B-23/B-35 skala heatmapy, B-25 sieć podań, średnie pozycje, strzały i xG, B-24 karta meczu ----------
+
+.v4s-faint {
+  color: $v4s-faint;
+}
+
+.v4s-og {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: $v4s-label;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  vertical-align: 1px;
+}
+
+.v4s-heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.v4s-heat-bar {
+  flex: 1 1 auto;
+  min-width: 60px;
+  max-width: 260px;
+  height: 10px;
+  border-radius: 5px;
+  background-color: #2a3a2a;
+}
+
+.v4s-pitch {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+
+  canvas {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.v4s-pitch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.v4s-node {
+  &.faded {
+    opacity: 0.45;
+  }
+}
+
+.v4s-node-label {
+  fill: #fff;
+  stroke: rgba(16, 22, 26, 0.85);
+  paint-order: stroke;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.v4s-map-note {
+  margin: 0;
+  font-size: 13px;
+}
+
+.v4s-pairs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    border-bottom: 1px solid $v4s-line-soft;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+}
+
+.v4s-pair-names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v4s-pair-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.v4s-shot-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 14px;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.v4s-seg button.team-red.on {
+  background-color: rgba(255, 107, 98, 0.28);
+}
+
+.v4s-seg button.team-blue.on {
+  background-color: rgba(109, 158, 255, 0.28);
+}
+
+.v4s-seg button.team-red,
+.v4s-seg button.team-blue {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Karta meczu: warstwa nad oknem statystyk (.v4s ma transform, więc fixed = obszar okna).
+.v4s-cardview {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.v4s-cardview-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(8, 12, 14, 0.7);
+}
+
+.v4s-cardview-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(960px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 10px;
+  background-color: $v4s-bg;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.v4s-cardview-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid $v4s-line;
+}
+
+.v4s-cardview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+@media (max-width: 699px) {
+  .v4s-cardview {
+    padding: 8px;
+  }
+
+  .v4s-cardview-panel {
+    padding: 12px;
+  }
+
+  .v4s-heat-legend {
+    font-size: 11px;
   }
 }
