@@ -294,6 +294,8 @@ export function openTrimDialog(player, options) {
   function isGif() { return formatGif.checked }
   function range() { return cutRange(state.fromTick, state.toTick, total) }
   function setRange(from, to) {
+    // nowy zakres: stary link (GIF, wideo, .hbr2) dotyczy innego fragmentu, więc znika
+    if (state.url && (from !== state.fromTick || to !== state.toTick)) clearResult();
     state.fromTick = from;
     state.toTick = to;
     startInput.value = formatTimeInput(from);
