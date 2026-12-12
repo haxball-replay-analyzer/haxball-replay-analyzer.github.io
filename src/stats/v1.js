@@ -9,7 +9,7 @@ import { RACE_SUMMARY_MAX_SESSIONS } from './race.js';
 // 1.1: pole `race` (decyzja 51, B-55): klasyfikacja sesji wyścigu, null dla powtórki bez wyścigu.
 // 1.2: obrony (B-27, statsVersion 4): `players[].saves` i `teamStats.saves`.
 export const STATS_V1_SCHEMA_VERSION = '1.2';
-export const ANALYZER_VERSION = '3.5.2';
+export const ANALYZER_VERSION = '4.0.0';
 export const RACE_V1_MAX_DRIVERS = 100;
 
 const OWN_GOAL_SUFFIX = ' (own goal)';
