@@ -243,3 +243,148 @@ describe('player: tabela wyścigu (B-42)', () => {
     assert.equal(buildTrackLine(pts.slice(0, 5), null), null);
   });
 });
+
+// ---- koder GIF (B-54) ----
+// Dekoder do testu, napisany wprost ze specyfikacji GIF89a (LZW jak w przeglądarkach): czyta własny wynik
+// kodera i zwraca klatki jako RGB.
+function decodeGif(bytes) {
+  let pos = 0;
+  const u8 = () => bytes[pos++];
+  const u16 = () => { const v = bytes[pos] | (bytes[pos + 1] << 8); pos += 2; return v; };
+  const sig = String.fromCharCode(...bytes.slice(0, 6));
+  assert.equal(sig, 'GIF89a');
+  pos = 6;
+  const width = u16(), height = u16();
+  const packed = u8(); u8(); u8();
+  let globalTable = null;
+  if (packed & 0x80) { const n = 3 << ((packed & 7) + 1); globalTable = bytes.slice(pos, pos + n); pos += n; }
+  const frames = [];
+  let delay = 0, loop = null;
+  for (;;) {
+    const b = u8();
+    if (b === 0x3b) break;
+    if (b === 0x21) {
+      const label = u8();
+      const blocks = [];
+      for (let len = u8(); len; len = u8()) { blocks.push(bytes.slice(pos, pos + len)); pos += len; }
+      if (label === 0xf9) delay = blocks[0][1] | (blocks[0][2] << 8);
+      if (label === 0xff && blocks.length > 1) loop = blocks[1][1] | (blocks[1][2] << 8);
+      continue;
+    }
+    assert.equal(b, 0x2c, 'image descriptor');
+    const x = u16(), y = u16(), w = u16(), h = u16(), ip = u8();
+    assert.deepEqual([x, y, w, h], [0, 0, width, height]);
+    let table = globalTable;
+    if (ip & 0x80) { const n = 3 << ((ip & 7) + 1); table = bytes.slice(pos, pos + n); pos += n; }
+    const minCode = u8();
+    const chunks = [];
+    for (let len = u8(); len; len = u8()) { assert.ok(len <= 255); chunks.push(bytes.slice(pos, pos + len)); pos += len; }
+    const data = Buffer.concat(chunks);
+    // LZW
+    const clear = 1 << minCode, eoi = clear + 1;
+    let size = minCode + 1, next = eoi + 1, prev = -1, bitPos = 0;
+    const dict = [];
+    const reset = () => { dict.length = 0; for (let i = 0; i < clear; i++) dict[i] = [i]; size = minCode + 1; next = eoi + 1; prev = -1; };
+    reset();
+    const out = [];
+    for (;;) {
+      let code = 0;
+      for (let i = 0; i < size; i++, bitPos++) code |= ((data[bitPos >> 3] >> (bitPos & 7)) & 1) << i;
+      assert.ok(bitPos <= data.length * 8 + 7, 'koniec danych przed EOI');
+      if (code === clear) { reset(); continue; }
+      if (code === eoi) break;
+      let entry;
+      if (prev === -1) { entry = dict[code]; out.push(...entry); prev = code; continue; }
+      if (code < next) entry = dict[code];
+      else { assert.equal(code, next, 'kod spoza słownika'); entry = [...dict[prev], dict[prev][0]]; }
+      out.push(...entry);
+      if (next < 4096) {
+        dict[next++] = [...dict[prev], entry[0]];
+        if (next === (1 << size) && size < 12) size++;
+      }
+      prev = code;
+    }
+    assert.equal(out.length, w * h, 'liczba pikseli');
+    const rgb = new Uint8Array(w * h * 3);
+    out.forEach((ix, i) => { rgb[i * 3] = table[ix * 3]; rgb[i * 3 + 1] = table[ix * 3 + 1]; rgb[i * 3 + 2] = table[ix * 3 + 2]; });
+    frames.push({ rgb, delay });
+  }
+  assert.equal(pos, bytes.length, 'po trailerze nic');
+  return { width, height, frames, loop };
+}
+
+describe('recorder: gifEncoder (B-54, bez zależności)', () => {
+  const load = () => import('../src/recorder/gifEncoder.js');
+  function frame(w, h, fn) {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [r, g, b] = fn(x, y);
+      const p = (y * w + x) * 4;
+      rgba[p] = r; rgba[p + 1] = g; rgba[p + 2] = b; rgba[p + 3] = 255;
+    }
+    return rgba;
+  }
+  const toRgb = (rgba) => { const o = new Uint8Array(rgba.length / 4 * 3); for (let i = 0, j = 0; i < rgba.length; i += 4) { o[j++] = rgba[i]; o[j++] = rgba[i + 1]; o[j++] = rgba[i + 2]; } return o; };
+
+  it('do 256 kolorów: klatki wracają bez straty (dekoder LZW ze specyfikacji)', async () => {
+    const { createGifEncoder } = await load();
+    const w = 97, h = 61;
+    const frames = [
+      frame(w, h, () => [40, 120, 50]), // jeden kolor
+      frame(w, h, (x, y) => [(x * 7) & 255, (y * 13) & 255, ((x + y) % 4) * 60]), // dużo różnych, ale ≤ 256?
+      frame(w, h, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [255, 255, 255] : [229, 110, 86]),
+      frame(w, h, (x, y) => [(x * 31 + y * 17) % 256, 0, 0]) // 256 odcieni czerwieni: pełny słownik LZW
+    ].filter((f) => new Set(Array.from({ length: w * h }, (_, i) => (f[i * 4] << 16) | (f[i * 4 + 1] << 8) | f[i * 4 + 2])).size <= 256);
+    assert.ok(frames.length >= 3);
+    const gif = createGifEncoder({ width: w, height: h, loop: 0 });
+    frames.forEach((f, i) => gif.addFrame(f, 5 + i));
+    const bytes = gif.finish();
+    const dec = decodeGif(bytes);
+    assert.equal(dec.width, w);
+    assert.equal(dec.height, h);
+    assert.equal(dec.loop, 0);
+    assert.equal(dec.frames.length, frames.length);
+    dec.frames.forEach((f, i) => {
+      assert.equal(f.delay, 5 + i);
+      assert.deepEqual(f.rgb, toRgb(frames[i]), 'klatka ' + i);
+    });
+  });
+
+  it('długi szum (wiele kodów czyszczenia) i 2 kolory (minimalny rozmiar kodu 2)', async () => {
+    const { createGifEncoder } = await load();
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24;
+    const w = 400, h = 300;
+    const noise = frame(w, h, () => { const v = rnd(); return [v, v, v]; });
+    const two = frame(w, h, (x, y) => (x ^ y) & 1 ? [0, 0, 0] : [255, 255, 255]);
+    const gif = createGifEncoder({ width: w, height: h });
+    gif.addFrame(noise, 4);
+    gif.addFrame(two, 4);
+    const dec = decodeGif(gif.finish());
+    assert.deepEqual(dec.frames[0].rgb, toRgb(noise));
+    assert.deepEqual(dec.frames[1].rgb, toRgb(two));
+    assert.equal(dec.loop, null);
+  });
+
+  it('ponad 256 kolorów: median cut, błąd koloru mały', async () => {
+    const { createGifEncoder, quantize } = await load();
+    const w = 160, h = 90;
+    const grad = frame(w, h, (x, y) => [Math.round(x * 255 / (w - 1)), Math.round(y * 255 / (h - 1)), 128]);
+    const q = quantize(grad, 256);
+    assert.ok(q.palette.length / 3 <= 256);
+    const gif = createGifEncoder({ width: w, height: h });
+    gif.addFrame(grad, 3);
+    const dec = decodeGif(gif.finish());
+    const src = toRgb(grad);
+    let maxErr = 0;
+    for (let i = 0; i < src.length; i++) maxErr = Math.max(maxErr, Math.abs(src[i] - dec.frames[0].rgb[i]));
+    assert.ok(maxErr <= 24, 'maksymalny błąd kanału ' + maxErr);
+  });
+
+  it('zły rozmiar klatki i wymiary', async () => {
+    const { createGifEncoder } = await load();
+    assert.throws(() => createGifEncoder({ width: 0, height: 10 }));
+    const gif = createGifEncoder({ width: 2, height: 2 });
+    assert.throws(() => gif.addFrame(new Uint8Array(3), 1));
+  });
+});
