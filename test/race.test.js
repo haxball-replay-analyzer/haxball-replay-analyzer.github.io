@@ -460,6 +460,28 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.deepEqual([one.type, one.laps, one.drivers], ['solo', 3, 1]);
     assert.deepEqual(one.podium, [{ nick: 'solo_driver', country: 'pl', laps: 3, timeMs: st.bestLapMs, gapMs: 0 }]);
     assert.deepEqual(one.fastest, { nick: 'solo_driver', ms: st.bestLapMs });
+
+    // B-56: zarys toru (32–64 punkty całkowite, pętla bez powtórzenia pierwszego punktu) w wyniku i na karcie
+    const outline = r.track.outline;
+    assert.equal(outline.v, 1);
+    assert.ok(outline.points.length >= 32 && outline.points.length <= 64, String(outline.points.length));
+    assert.ok(outline.points.every((p) => p.length === 2 && Number.isInteger(p[0]) && Number.isInteger(p[1])));
+    assert.notDeepEqual(outline.points[0], outline.points[outline.points.length - 1]);
+    assert.deepEqual(sum.outline, outline);
+  });
+
+  it('trackOutline (B-56): okrąg o obwodzie ok. 3142 px = 63 punkty, krótki tor = 32, brak toru = null', async () => {
+    const { TrackLine, trackOutline, summarizeRace } = await loadCore();
+    const circle = (r, n) => new TrackLine(Array.from({ length: n }, (_, i) => ({ x: r * Math.cos((2 * Math.PI * i) / n), y: r * Math.sin((2 * Math.PI * i) / n) })));
+    const big = trackOutline(circle(500, 400));
+    assert.equal(big.points.length, 63); // round(3141,6 / 50) = 63
+    assert.deepEqual(big.points[0], [500, 0]);
+    for (const [x, y] of big.points) assert.ok(Math.abs(Math.hypot(x, y) - 500) < 2);
+    assert.equal(trackOutline(circle(100, 100)).points.length, 32);
+    assert.equal(trackOutline(null), null);
+    // bez zarysu w wyniku karta nie ma pola outline
+    const noTrack = summarizeRace({ detection: { mode: 'racing' }, track: { outline: null }, sessions: [{ type: 'solo', standings: [{ driverKey: 'a', lapsCompleted: 1, bestLapMs: 1000 }] }] });
+    assert.equal('outline' in noTrack, false);
   });
 
   it('tryb race (2 auta ze startu z gridu), klasyfikacja i podział 1 gry przez ob', async () => {
