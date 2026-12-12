@@ -34,6 +34,7 @@ export let loadMoreReplays = function () { }; // podmieniana w Home() przy każd
 var queryMessage = {};
 var lastListMessage = null; // B-15: ostatnie wyszukiwanie listy (kolejne 10 z tymi samymi filtrami)
 const UPLOAD_PART_BYTES = 50_000; // część pliku w jednym komunikacie WebSocket (serwer: limit ramki 512 KB)
+const DUPLICATE_CHECK_MS = 3000; // TD-023: tyle czekamy na odpowiedź `checkDuplicate` (stary serwer nie odpowiada)
 var replayParts = []; // TD-018: części pliku z serwera (`replayPart`, bajty jako tablice z JSON) do `replaySent`
 var waitingForStats = true;
 var waitingForSocket = true;
@@ -157,6 +158,7 @@ function Home() {
   const lastValidMatchesRef = useRef([]);
   const ratingsAbortRef = useRef(null);
   const lastRatingsRequestRef = useRef(null);
+  const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
   const highlightsPendingRef = useRef(false); // B-14: następna odpowiedź `top10 stats` jest dla „Highlights”
   const highlightsRequestedRef = useRef(false);
   const STATIC_OPTIONS = {
@@ -324,16 +326,15 @@ function Home() {
         }, { duration: 700, easing: 'swing', queue: false, complete: function () { replayFromSite(newBuffer, serverMeta); } });
 
       })
-    } else if (x.header === 'alreadyUploaded') {
-      window.history.pushState(null, null, replayLink(x.publicId, x.replayId));
-      // Serwer usunął świeżą kopię; oryginał należy do innego połączenia, więc zmian autora nie zapisze.
-      setReplayId(null);
-      const targetId = x.publicId || x.replayId;
-      activeUploadedPublicIdRef.current = targetId;
-      if (lastValidMatchesRef.current.length > 0 && targetId) {
-        startRatingsFetch(String(targetId), lastValidMatchesRef.current);
+    } else if (x.header === 'duplicate' || x.header === 'notDuplicate') {
+      // TD-023: odpowiedź na `checkDuplicate` (uploadReplay czeka na nią najwyżej DUPLICATE_CHECK_MS)
+      const wait = duplicateWaitRef.current;
+      if (wait && (x.sha256 === wait.sha256 || x.sha256 === null)) {
+        duplicateWaitRef.current = null;
+        wait.resolve(x);
       }
-      openModal('This recording has already been uploaded. Redirected to this replay.', 'darkgoldenrod', 5)
+    } else if (x.header === 'alreadyUploaded') {
+      showAlreadyUploaded(x);
     } else if (x.header === 'uploadRejected') {
       // Serwer nie zapisał pliku: statystyki nie idą (waitingForSocket zostaje true), adres bez zmian.
       replayIdToSend = null;
@@ -704,6 +705,19 @@ function Home() {
     sendMessage(JSON.stringify(m))
   }
 
+  // Serwer ma już ten plik (`alreadyUploaded` po wysyłce albo `duplicate` przed nią, TD-023): przejście do niego.
+  function showAlreadyUploaded(x) {
+    window.history.pushState(null, null, replayLink(x.publicId, x.replayId));
+    // Serwer usunął świeżą kopię; oryginał należy do innego połączenia, więc zmian autora nie zapisze.
+    setReplayId(null);
+    const targetId = x.publicId || x.replayId;
+    activeUploadedPublicIdRef.current = targetId;
+    if (lastValidMatchesRef.current.length > 0 && targetId) {
+      startRatingsFetch(String(targetId), lastValidMatchesRef.current);
+    }
+    openModal('This recording has already been uploaded. Redirected to this replay.', 'darkgoldenrod', 5)
+  }
+
   function uploadReplay(m, n, o) {
     if (SOCKET_URL === null) return;
     // B-13: przy zamkniętym połączeniu nic nie wysyłamy (react-use-websocket trzymałby plik w kolejce do
@@ -713,6 +727,35 @@ function Home() {
     setReplayName(n);
     // TD-018: części po UPLOAD_PART_BYTES jako widoki tego samego bufora (bez Array.from i kopii bajt po bajcie)
     const bytes = new Uint8Array(m);
+    // TD-023: najpierw pytamy, czy serwer ma już ten plik (SHA-256); duplikat = bez wysyłki części.
+    // Stary serwer nie odpowiada: po DUPLICATE_CHECK_MS wysyłka jak dawniej (serwer i tak sprawdza przy `replaySent`).
+    checkDuplicateBeforeUpload(bytes).then((answer) => {
+      if (answer && answer.header === 'duplicate') {
+        setLastModified(o);
+        showAlreadyUploaded(answer);
+        return;
+      }
+      sendReplayParts(bytes, o);
+    });
+  }
+
+  function checkDuplicateBeforeUpload(bytes) {
+    const subtle = typeof crypto !== 'undefined' ? crypto.subtle : undefined;
+    if (!subtle) return Promise.resolve(null);
+    return subtle.digest('SHA-256', bytes).then((digest) => {
+      const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (duplicateWaitRef.current && duplicateWaitRef.current.sha256 === sha256) duplicateWaitRef.current = null;
+          resolve(null);
+        }, DUPLICATE_CHECK_MS);
+        duplicateWaitRef.current = { sha256, resolve: (x) => { clearTimeout(timer); resolve(x); } };
+        sendMessage(JSON.stringify({ header: 'checkDuplicate', sha256 }));
+      });
+    }).catch(() => null);
+  }
+
+  function sendReplayParts(bytes, o) {
     for (let start = 0; start < bytes.length; start += UPLOAD_PART_BYTES) {
       sendMessage(bytes.subarray(start, start + UPLOAD_PART_BYTES));
     }
