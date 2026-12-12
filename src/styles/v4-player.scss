@@ -151,17 +151,58 @@
     }
   }
 
+  h3 {
+    margin: 0 0 4px;
+    font-size: 13px;
+    color: #9fb4c4;
+    font-weight: 600;
+  }
+
+  // sekcje „GIF or video” i „Replay file” (B-34) pod wspólnym zakresem
+  .clip-section {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #33424c;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
   input[type='number'] {
     width: 52px;
   }
 
+  input.clip-time {
+    width: 72px;
+    font-variant-numeric: tabular-nums;
+  }
+
   input[type='number'],
+  input.clip-time,
   select {
     background: #111a1f;
     color: #e8e8e8;
     border: 1px solid #3a4a55;
     border-radius: 4px;
     padding: 2px 4px;
+  }
+
+  input.clip-time.invalid {
+    border-color: #ff8a7a;
+  }
+
+  .clip-range-text.invalid {
+    color: #ff8a7a;
+  }
+
+  .clip-hint {
+    color: #9fb4c4;
+    font-size: 12px;
+  }
+
+  .clip-hbr2 {
+    background-color: #2e6bb2;
   }
 
   select {

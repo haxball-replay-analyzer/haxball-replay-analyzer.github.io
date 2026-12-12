@@ -424,3 +424,112 @@ describe('recorder: zakres, klatki, obszar (B-06, B-54)', () => {
     assert.equal(rectToRegion(10, 10, 20, 200, 400, 400), null);
   });
 });
+
+describe('recorder: wycięcie .hbr2 w oknie Clip (B-34, UI)', () => {
+  const load = () => import('../src/recorder/TrimDialog.js');
+
+  it('cutRange: od–do przycięte do powtórki, pusty zakres, limit klipu 60 s tylko dla nagrania', async () => {
+    const { cutRange } = await load();
+    assert.deepEqual(cutRange(600, 1200, 10000), { fromTick: 600, toTick: 1200, ticks: 600, seconds: 10, error: null, canRecord: true });
+    const long = cutRange(0, 4000, 10000);
+    assert.equal(long.error, null);
+    assert.equal(long.canRecord, false, 'ponad 60 s: bez GIF/wideo, .hbr2 tak');
+    assert.equal(cutRange(0, 3600, 10000).canRecord, true, 'dokładnie 60 s');
+    assert.deepEqual(cutRange(-50, 20000, 10000), { fromTick: 0, toTick: 10000, ticks: 10000, seconds: 10000 / 60, error: null, canRecord: false });
+    assert.equal(cutRange(1200, 600, 10000).error, 'empty', 'koniec przed początkiem');
+    assert.equal(cutRange(700, 700, 10000).error, 'empty');
+    assert.equal(cutRange(12000, 13000, 10000).error, 'empty', 'oba końce za powtórką');
+    assert.equal(cutRange(10.4, 70.6, 1000).ticks, 61, 'ticki zaokrąglone');
+    assert.equal(cutRange(NaN, 100, 1000).fromTick, 0);
+  });
+
+  it('aroundRange: ± N s bez limitu 60 s (clipRange zostaje z limitem)', async () => {
+    const { aroundRange, clipRange } = await load();
+    assert.deepEqual(aroundRange(10000, 50, 50, 100000), { fromTick: 7000, toTick: 13000 });
+    assert.deepEqual(clipRange(10000, 50, 50, 100000), { fromTick: 7000, toTick: 10600 });
+    assert.deepEqual(aroundRange(100, 5, 0, 100000), { fromTick: 0, toTick: 100 });
+    assert.deepEqual(aroundRange(99990, 0, 5, 100000), { fromTick: 99990, toTick: 100000 });
+  });
+
+  it('parseTimeInput i formatTimeInput: m:ss, m:ss.s, h:mm:ss, sekundy', async () => {
+    const { parseTimeInput, formatTimeInput } = await load();
+    assert.equal(parseTimeInput('8:35'), (8 * 60 + 35) * 60);
+    assert.equal(parseTimeInput(' 8:35.5 '), (8 * 60 + 35.5) * 60);
+    assert.equal(parseTimeInput('8:35,5'), (8 * 60 + 35.5) * 60);
+    assert.equal(parseTimeInput('95'), 95 * 60);
+    assert.equal(parseTimeInput('0.5'), 30);
+    assert.equal(parseTimeInput('1:02:03'), 3723 * 60);
+    assert.equal(parseTimeInput('182:05'), (182 * 60 + 5) * 60, 'długie powtórki: minuty ponad 60');
+    for (const bad of ['', ' ', 'abc', '1:60', '1:2:3:4', ':30', '1:-5', '8m35s', '1:60:00']) {
+      assert.equal(parseTimeInput(bad), null, JSON.stringify(bad));
+    }
+    assert.equal(formatTimeInput(0), '0:00.0');
+    assert.equal(formatTimeInput((8 * 60 + 35) * 60 + 13), '8:35.2');
+    assert.equal(formatTimeInput(182 * 3600 + 5 * 60 + 59), '182:05.9');
+    // zapis → odczyt: najwyżej 1/10 s wcześniej
+    for (const tick of [0, 1, 59, 60, 12345, 103957]) {
+      const back = parseTimeInput(formatTimeInput(tick));
+      assert.ok(back <= tick && tick - back < 6, tick + ' → ' + back);
+    }
+  });
+
+  it('rangeFileName i trimErrorText', async () => {
+    const { rangeFileName, trimErrorText } = await load();
+    assert.equal(rangeFileName('2020-05-07', (8 * 60 + 35) * 60, (8 * 60 + 45) * 60, 'hbr2'), '2020-05-07-8m35s-8m45s.hbr2');
+    assert.equal(rangeFileName('my replay!', 0, 600, 'gif'), 'my_replay-0m00s-0m10s.gif');
+    assert.equal(rangeFileName('', 0, 60, 'hbr2'), 'replay-0m00s-0m01s.hbr2');
+    assert.match(trimErrorText({ code: 'unsupported_version', version: 2 }), /current HaxBall version.*format 2/);
+    assert.match(trimErrorText({ code: 'invalid_range' }), /range is empty/);
+    assert.match(trimErrorText({ code: 'not_a_replay' }), /not a HaxBall replay/);
+    assert.match(trimErrorText({ code: 'corrupt_replay' }), /damaged/);
+    assert.match(trimErrorText(new Error('boom')), /failed: boom/);
+  });
+
+  it('trimInBackground (bez Workera: główny wątek) daje to samo co trimReplay; błędy z kodem; anulowanie', async () => {
+    const { trimInBackground } = await load();
+    const core = await import('@hbra/replay-core');
+    const bytes = new Uint8Array(fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2')));
+    const before = Buffer.from(bytes);
+    const range = { fromTick: 10000, toTick: 13000 };
+    const out = await trimInBackground(bytes, range).promise;
+    assert.deepEqual(Buffer.from(out), Buffer.from(core.trimReplay(bytes, range)));
+    assert.deepEqual(Buffer.from(bytes), before, 'plik odtwarzacza bez zmian');
+    assert.equal(core.readReplayContainer(out).totalFrames, 3000);
+
+    await assert.rejects(trimInBackground(bytes, { fromTick: 500, toTick: 500 }).promise, { code: 'invalid_range' });
+    const unknown = new Uint8Array(fs.readFileSync(path.join(FIXTURES, 'synthetic', 'unknown-version.hbr2')));
+    await assert.rejects(trimInBackground(unknown, { fromTick: 0, toTick: 60 }).promise, (e) => {
+      assert.equal(e.code, 'unsupported_version');
+      return true;
+    });
+
+    const job = trimInBackground(bytes, range);
+    job.cancel();
+    await assert.rejects(job.promise, { cancelled: true });
+  });
+});
+
+describe('recorder: encoder.worker.js, wiadomość trim (B-34)', () => {
+  it('trim → trimmed z plikiem .hbr2; zły zakres → error z code', async () => {
+    const sent = [];
+    const hadSelf = 'self' in globalThis;
+    const prevSelf = globalThis.self;
+    globalThis.self = { postMessage: (m) => sent.push(m) };
+    try {
+      await import('../src/recorder/encoder.worker.js');
+      const core = await import('@hbra/replay-core');
+      const bytes = new Uint8Array(fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2')));
+      const range = { fromTick: 19000, toTick: 20494 };
+      globalThis.self.onmessage({ data: { type: 'trim', bytes: bytes.slice().buffer, ...range } });
+      assert.equal(sent[0].type, 'trimmed');
+      assert.ok(sent[0].bytes instanceof ArrayBuffer);
+      assert.deepEqual(Buffer.from(sent[0].bytes), Buffer.from(core.trimReplay(bytes, range)));
+      globalThis.self.onmessage({ data: { type: 'trim', bytes: bytes.slice().buffer, fromTick: 30000, toTick: 31000 } });
+      assert.equal(sent[1].type, 'error');
+      assert.equal(sent[1].code, 'invalid_range');
+    } finally {
+      if (hadSelf) globalThis.self = prevSelf;
+      else delete globalThis.self;
+    }
+  });
+});

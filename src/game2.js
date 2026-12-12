@@ -881,9 +881,11 @@ function seekReplayNow(b, tick) {
   return true;
 }
 
-// trwa nagrywanie albo jest otwarte jego okno (B-54): skróty nie ruszają odtwarzacza
+// trwa nagrywanie (B-54): skróty nie ruszają odtwarzacza. Przy otwartym oknie „Clip” bez nagrania
+// skróty działają (B-34: przewijanie do „Set start here” / „Set end here”); pola okna są wyłączone
+// ze skrótów przez isTypingTarget.
 function isRecorderBusy() {
-  return null != clipDialog || null != captureActive;
+  return null != captureActive || (null != clipDialog && clipDialog.busy);
 }
 
 // B-54, B-05, B-06: nagrywanie wycinka (src/recorder/). Odtwarzacz rysuje dowolny tick bez zegara:
