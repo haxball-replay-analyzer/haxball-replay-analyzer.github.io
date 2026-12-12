@@ -658,11 +658,6 @@ table {
   width: 100;
 }
 
-#nextMatch,
-#prevMatch {
-  @include haxball-button;
-}
-
 // B-15 (decyzja 30): lista powtórek, propozycja 09 „Boisko” z makiety. Szablony boiska: trawa, hala (futsal).
 // Szerokość jak w makiecie: do 1224 px, 28 px od brzegów okna; dwie karty w rzędzie od ok. 1020 px okna.
 // Wyśrodkowanie przez `translateX(-50%)`: animacja w ReplaysList.js przesuwa `left` do 50%.
