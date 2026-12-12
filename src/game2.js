@@ -19,6 +19,7 @@ import $ from 'jquery';
 import './vendor/pako-jszip.min.js'; // tylko JSZip (window.JSZip) dla UI; pako niżej z npm
 import pako from 'pako';
 import { analyzeInWorker, cancelAnalysis } from './analysis/client.js';
+import { createReplayScan, matchPlayerNick, uniqueNicks } from './player/TimingTower.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
 import {
   Ab, Bb, C, Cb, D, F, Ga, H, Ia, J, Jb, K, Kb, La, Ma, Na, Oa, Pa, Qa, S, U, Ua, V, Y,
@@ -40,7 +41,10 @@ var replayerHooks = {
   onPlayerOpened: function () { }, // odtwarzacz z nową powtórką jest na ekranie (B-43)
   onUpload: function (bytes, name, lastModified) { },
   onMessage: function (message, color, seconds) { },
-  onLeave: function () { }
+  onLeave: function () { },
+  // B-03, B-04 (umowa U1): raz po wczytaniu powtórki, gdy odtwarzacz jest gotowy;
+  // info = { totalTicks, players: [nick…], matches: [{ startTick, endTick }] }
+  onReplayReady: function (info) { }
 };
 
 export function configureReplayer(hooks) {
@@ -185,6 +189,8 @@ function resetReplay() {
 function newReplay() {
   cameraPoint = null;
   pendingFollowDriver = null;
+  followNick = null;
+  stopReplayScan();
   replayerHooks.onClearStats();
 }
 
@@ -227,6 +233,8 @@ function leaveReplayer() {
   activeReplayer = null;
   pendingFollowDriver = null;
   playerToFollow = 0;
+  followNick = null;
+  stopReplayScan();
   cameraPoint = null;
   followView.room = null;
   followView.toWorld = null;
@@ -597,6 +605,9 @@ var lastAnalysis = null; // wynik analyzeReplay() wczytanej powtórki
 var activeReplayer = null; // aktywna instancja Vb otwartego odtwarzacza
 var pendingFollowDriver = null; // kierowca do śledzenia po zakończeniu skoku seekToTick
 var playerToFollow = 0, mainCanvas;
+// nick ustawiony przez followPlayer (B-03): gdy gracz o śledzonym id wyszedł, kamera szuka tego nicku
+// w bieżącym pokoju (ponowne wejście = nowe id); wybór z listy albo kliknięciem go kasuje
+var followNick = null;
 // kamera przypięta do punktu boiska (Shift+klik, PR #16): {x, y} albo null
 var cameraPoint = null;
 // wpis przypiętego punktu na liście „Player To Follow” (ta sama nazwa przy budowaniu listy i przy zmianie)
@@ -681,6 +692,7 @@ function discUnderCursor(e) {
 
 function setPlayerToFollow(id) {
   playerToFollow = id;
+  followNick = null;
   cameraPoint = null;
   // ustawienia otwarte: lista pokazuje nowy wybór (zamknięte budują listę od nowa)
   updateFollowSelect();
@@ -690,6 +702,7 @@ function setPlayerToFollow(id) {
 function setCameraPoint(pt) {
   pendingFollowDriver = null;
   playerToFollow = 0;
+  followNick = null;
   cameraPoint = pt ? { x: pt.x, y: pt.y } : null;
   updateFollowSelect();
 }
@@ -826,6 +839,95 @@ export function seekToTick(tick, options) {
     ctrl.el();
   }
   return true;
+}
+
+// B-03 (umowa U1): kamera „Player To Follow” na graczu o podanym nicku (bez rozróżniania wielkości
+// liter, najpierw dokładny nick, potem początek nicku). true, gdy gracz jest w powtórce.
+export function followPlayer(nick) {
+  var entries = [];
+  var seen = new Set();
+  for (var i = 0; i < players.length; i++) {
+    if (players[i].V != 0 && !seen.has(players[i].V)) {
+      seen.add(players[i].V);
+      entries.push({ id: players[i].V, name: String(players[i].w) });
+    }
+  }
+  var idx = matchPlayerNick(entries.map(function (p) { return p.name }), nick);
+  if (0 > idx) return false;
+  var name = entries[idx].name;
+  var rep = activeReplayer && activeReplayer.ya ? activeReplayer.ya : null;
+  var id = resolveDriverId(name, rep ? rep.T : null) || entries[idx].id;
+  setPlayerToFollow(id);
+  followNick = name;
+  // trwa skok (seekToTick): po nim id gracza o tym nicku w pokoju z docelowego ticku
+  if (rep && 0 < rep.Fd) pendingFollowDriver = name;
+  return true;
+}
+
+// informacje o wczytanej powtórce (te same co w onReplayReady); null przed końcem przebiegu
+export function getReplayInfo() {
+  return replayInfo;
+}
+
+var replayInfo = null;
+var replayScanTimer = null;
+var replayScanSeq = 0;
+
+function stopReplayScan() {
+  replayScanSeq++;
+  if (null != replayScanTimer) window.clearTimeout(replayScanTimer);
+  replayScanTimer = null;
+  replayInfo = null;
+}
+
+// przebieg powtórki po kawałku, bez rysowania (mecze: początek i koniec gry w tickach powtórki;
+// ślady okrążeń dla tabeli wyścigu), potem onReplayReady
+function startReplayScan(bytes) {
+  stopReplayScan();
+  var seq = replayScanSeq;
+  var scan;
+  var playerNames = uniqueNicks(players.filter(function (p) { return p.V != 0 }));
+  function finish(matches, totalTicks) {
+    replayInfo = { totalTicks: totalTicks, players: playerNames, matches: matches };
+    try {
+      replayerHooks.onReplayReady(replayInfo);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  try {
+    scan = createReplayScan(bytes, { traces: raceTraceRequests() });
+  } catch (e) {
+    console.error(e);
+    finish([], activeReplayer && activeReplayer.ya ? activeReplayer.ya.mf : 0);
+    return;
+  }
+  function slice() {
+    replayScanTimer = null;
+    if (seq !== replayScanSeq) return;
+    var done;
+    try {
+      done = scan.step(8);
+    } catch (e) {
+      console.error(e);
+      finish([], scan.result.totalTicks);
+      return;
+    }
+    if (done) {
+      var r = scan.result;
+      onReplayScanned(r);
+      finish(r.matches, r.totalTicks);
+    } else replayScanTimer = window.setTimeout(slice, 0);
+  }
+  replayScanTimer = window.setTimeout(slice, 0);
+}
+
+// odcinki pozycji do zebrania w przebiegu (B-42: ślad okrążenia do tabeli wyścigu)
+function raceTraceRequests() {
+  return [];
+}
+
+function onReplayScanned(result) {
 }
 
 function hc() {
@@ -5063,7 +5165,8 @@ u.openPlayer = function (a) {
     x.La(b.j.g);
     bringReplayer();
     playedSinceOpen = !1;
-    replayerHooks.onPlayerOpened()
+    replayerHooks.onPlayerOpened();
+    startReplayScan(a)
   } catch (e) {
     u.replayError(e)
   }
@@ -5792,6 +5895,9 @@ Tb.prototype = {
         // gracz po id w bieżącym pokoju (a.na); indeks z listy wejść `players` nie pasuje do a.I
         // po wejściach przed grą, wyjściach i zmianie kolejności graczy (TD-034)
         var followedPlayer = a.na(Number(playerToFollow));
+        if ((null == followedPlayer || null == followedPlayer.H) && null != followNick) {
+          for (var fi = 0; fi < a.I.length; fi++) if (a.I[fi].w === followNick && null != a.I[fi].H) followedPlayer = a.I[fi];
+        }
         // pozycja NaN (TD-052): zostaje kamera piłki
         if (null != followedPlayer && null != followedPlayer.H && followedPlayer.H.a.x == followedPlayer.H.a.x && followedPlayer.H.a.y == followedPlayer.H.a.y) {
           translatetoDisc.x = followedPlayer.H.a.x;
