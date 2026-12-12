@@ -10,6 +10,7 @@ import PlayerMap from "./HeatMap";
 import PassNetwork from "./PassNetwork";
 import AveragePositions from "./AveragePositions";
 import ShotMap from "./ShotMap";
+import MatchCardButton from "./MatchCard";
 import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
@@ -480,6 +481,7 @@ function GameStats(props) {
       <>
         {(match.length === 2 && userUploaded) && <button type="button" className="v4s-btn ghost" onClick={connectHalves}>Connect 2 halves</button>}
         {(connectedHalves && userUploaded) && <button type="button" className="v4s-btn ghost" onClick={splitHalvesFn}>Split halves back</button>}
+        <MatchCardButton match={current} redName={redName} blueName={blueName} />
         <DownloadMapButton stadium={current.stadium} />
         {modeSwitch}
       </>
