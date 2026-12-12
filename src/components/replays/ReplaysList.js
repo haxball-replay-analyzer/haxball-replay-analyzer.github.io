@@ -151,7 +151,7 @@ function ReplaysList() {
         {replaysLoaded ? (
           <>
             {filters.modes.length > 0 && (
-              <p className="replaysNote">Older replays have no detected mode: the mode filter finds them only for SpaceBounce and Real Soccer.</p>
+              <p className="replaysNote">Some older replays have no detected mode, so the mode filter does not show them.</p>
             )}
             {nickFilter && list.length !== 0 && (
               <p className="replaysNote">Nicks are not unique: replays with the same nick can come from different players.</p>
