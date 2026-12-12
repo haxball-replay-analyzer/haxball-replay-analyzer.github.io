@@ -104,3 +104,48 @@ describe('player: createReplayScan (B-04, onReplayReady)', () => {
     assert.ok(tr.points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])));
   });
 });
+
+describe('player: skróty klawiszowe (B-36)', () => {
+  const load = () => import('../src/player/shortcuts.js');
+  const key = (k, extra = {}) => ({ key: k, code: '', target: { tagName: 'DIV' }, ...extra });
+
+  it('spacja, strzałki, przecinek i kropka', async () => {
+    const { shortcutAction } = await load();
+    assert.deepEqual(shortcutAction(key(' ', { code: 'Space' })), { type: 'toggle' });
+    assert.deepEqual(shortcutAction(key('ArrowLeft')), { type: 'seek', seconds: -5 });
+    assert.deepEqual(shortcutAction(key('ArrowRight')), { type: 'seek', seconds: 5 });
+    assert.deepEqual(shortcutAction(key(',')), { type: 'step', ticks: -1 });
+    assert.deepEqual(shortcutAction(key('.')), { type: 'step', ticks: 1 });
+    assert.equal(shortcutAction(key('a')), null);
+  });
+
+  it('nie działają w polach tekstowych, z modyfikatorami ani przy przytrzymanej spacji', async () => {
+    const { shortcutAction } = await load();
+    for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) {
+      assert.equal(shortcutAction(key(' ', { target: { tagName } })), null, tagName);
+      assert.equal(shortcutAction(key('ArrowLeft', { target: { tagName } })), null, tagName);
+    }
+    assert.equal(shortcutAction(key('.', { target: { tagName: 'DIV', isContentEditable: true } })), null);
+    assert.equal(shortcutAction(key('ArrowLeft', { ctrlKey: true })), null);
+    assert.equal(shortcutAction(key('.', { metaKey: true })), null);
+    assert.equal(shortcutAction(key(' ', { repeat: true })), null);
+  });
+
+  it('runShortcut: ±5 s to ±300 ticków, klatka tylko w pauzie', async () => {
+    const { runShortcut } = await load();
+    const calls = [];
+    let playing = false;
+    const player = {
+      isPlaying: () => playing,
+      togglePlay: () => { calls.push('toggle'); playing = !playing; },
+      currentTick: () => 1000,
+      seekTick: (t) => calls.push(t)
+    };
+    assert.equal(runShortcut({ type: 'seek', seconds: -5 }, player), true);
+    assert.equal(runShortcut({ type: 'step', ticks: 1 }, player), true);
+    assert.equal(runShortcut({ type: 'toggle' }, player), true);
+    assert.equal(runShortcut({ type: 'step', ticks: -1 }, player), true);
+    assert.deepEqual(calls, [700, 1001, 'toggle']);
+    assert.equal(runShortcut(null, player), false);
+  });
+});

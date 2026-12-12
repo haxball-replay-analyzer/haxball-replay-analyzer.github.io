@@ -20,6 +20,7 @@ import './vendor/pako-jszip.min.js'; // tylko JSZip (window.JSZip) dla UI; pako 
 import pako from 'pako';
 import { analyzeInWorker, cancelAnalysis } from './analysis/client.js';
 import { createReplayScan, matchPlayerNick, uniqueNicks } from './player/TimingTower.js';
+import { runShortcut, shortcutAction } from './player/shortcuts.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
 import {
   Ab, Bb, C, Cb, D, F, Ga, H, Ia, J, Jb, K, Kb, La, Ma, Na, Oa, Pa, Qa, S, U, Ua, V, Y,
@@ -841,6 +842,51 @@ export function seekToTick(tick, options) {
   return true;
 }
 
+// Skok od razu (bez animowanego przewijania `er`, 10 s powtórki na klatkę): wstecz od początku
+// powtórki, naprzód od bieżącego ticku, tick po ticku jak Jb.C. Słuchacze pokoju (czat, dźwięki)
+// są odpięte jak przy klikaniu w pasek czasu; ha.C przypina je w następnej klatce (Up).
+function seekReplayNow(b, tick) {
+  if (!b || !b.ya || !b.je) return false;
+  var rep = b.ya, ctrl = b.je;
+  var target = Math.max(0, Math.min(Math.round(Number(tick) || 0), rep.mf));
+  if (target === rep.Y && 0 >= rep.Fd) return true;
+  if (!ctrl.Wf) {
+    ctrl.Wf = !0;
+    ctrl.Vp();
+    ctrl.el();
+  }
+  rep.Fd = - 1;
+  if (target < rep.Y) rep.ui();
+  while (rep.Y < target) {
+    for (; null != rep.gg && rep.hg == rep.Y;) {
+      var ev = rep.gg;
+      ev.apply(rep.T);
+      null != rep.fc && rep.fc(ev);
+      rep.Dl();
+    }
+    rep.Y++;
+    rep.T.C(1);
+  }
+  // Qb = tick · mh daje dokładnie Y = tick (sprawdzone do 600 000 ticków), bez części ułamkowej
+  rep.Qb = target * rep.mh;
+  rep.sk = 0;
+  return true;
+}
+
+// trwa nagrywanie albo jest otwarte jego okno (B-54): skróty nie ruszają odtwarzacza
+function isRecorderBusy() {
+  return false;
+}
+
+function playerShortcutTarget(b) {
+  return {
+    isPlaying: function () { return b.je.isPlaying() },
+    togglePlay: function () { b.je.togglePlayback() },
+    currentTick: function () { return 0 < b.ya.Fd ? Math.round(b.ya.Fd / b.ya.mh) : b.ya.Y },
+    seekTick: function (t) { seekReplayNow(b, t) }
+  };
+}
+
 // B-03 (umowa U1): kamera „Player To Follow” na graczu o podanym nicku (bez rozróżniania wielkości
 // liter, najpierw dokładny nick, potem początek nicku). true, gdy gracz jest w powtórce.
 export function followPlayer(nick) {
@@ -1482,6 +1528,16 @@ function ha(a) {
     e && (playedSinceOpen = !0);
     setPlayIcon();
     b()
+  };
+  // skróty (B-36) i nagrywanie (B-54)
+  this.togglePlayback = function () {
+    d.get('play').onclick()
+  };
+  this.isPlaying = function () {
+    return e
+  };
+  this.pausePlayback = function () {
+    e && d.get('play').onclick()
   };
   d.get('spdup').onclick = function () {
     f += 1;
@@ -5449,6 +5505,14 @@ Vb.prototype = {
     1 == n.A.Fh.L() && 28.333333333333336 > a - this.$c || (this.$c = a, this.sd++, this.uf(n.A.Tb.L()), 0 < this.ya.Fd || this.j.C(this.ya))
   },
   Bd: function (a) {
+    // skróty odtwarzacza (B-36): bez otwartego okna (ustawienia, statystyki, nagrywanie)
+    var act = shortcutAction(a);
+    if (null != act && !this.j.Zo() && !window.document.getElementById('game-stats') && !isRecorderBusy()) {
+      // przycisk z fokusem (np. play po kliknięciu) kliknąłby się jeszcze raz po puszczeniu spacji
+      a.target && 'BUTTON' === a.target.tagName && a.target.blur();
+      runShortcut(act, playerShortcutTarget(this)) && a.preventDefault();
+      return;
+    }
     switch (a.keyCode) {
       case 27:
         var b = this.j;
@@ -8191,7 +8255,7 @@ eb.N = '<div class=\'dialog pick-stadium-view\'><h1>Pick a stadium</h1><div clas
 db.N = '<div class=\'dialog\' style=\'min-width:200px\'><h1 data-hook=\'name\'></h1><button data-hook=\'admin\'></button><button data-hook=\'kick\'>Kick</button><button data-hook=\'close\'>Close</button></div>';
 cb.N = '<div class=\'player-list-item\'><div data-hook=\'flag\' class=\'flagico\'></div><div data-hook=\'name\'></div><div data-hook=\'ping\'></div></div>';
 za.N = '<div class=\'player-list-view\'><div class=\'buttons\'><button data-hook=\'join-btn\'>Join</button><button data-hook=\'reset-btn\' class=\'admin-only\'></button></div><div class=\'list\' data-hook=\'list\'></div></div>';
-ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
+ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause [Space]<br>±5 s [←/→] · frame [,/.]</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
 bb.N = '<div class=\'dialog basic-dialog room-link-view\'><h1>Room link</h1><p>Use this url to link others directly into this room.</p><input data-hook=\'link\' readonly></input><div class=\'buttons\'><button data-hook=\'close\'>Close</button><button data-hook=\'copy\'>Copy to clipboard</button></div></div>';
 ab.tj = '<tr><td><span data-hook=\'tag\'></span><span data-hook=\'name\'></span></td><td data-hook=\'players\'></td><td data-hook=\'pass\'></td><td><div data-hook=\'flag\' class=\'flagico\'></div><span data-hook=\'distance\'></span></td></tr>';
 Aa.tj = '<div></div>';

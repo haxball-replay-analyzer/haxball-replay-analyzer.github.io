@@ -1,0 +1,7 @@
+// Odtwarzacz 4.0.0 (pakiet ODTW): skróty, tabela wyścigu, nagrywanie wycinka.
+
+// podpowiedź przycisku play ze skrótami (B-36): dwie linie bez łamania
+#play_button .tooltip {
+  white-space: nowrap;
+  line-height: 1.4;
+}
