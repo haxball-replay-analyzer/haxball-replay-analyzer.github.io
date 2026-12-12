@@ -213,7 +213,7 @@ export function drawMatchCard(canvas, match, redName, blueName) {
   ctx.textAlign = 'right';
   ctx.font = `600 16px ${FONT}`;
   ctx.fillStyle = C.faint;
-  ctx.fillText('haxball-replay-analyzer.github.io', CARD_W - 40, CARD_H - 24);
+  ctx.fillText('haxball-replay-analyzer.com', CARD_W - 40, CARD_H - 24);
   return canvas;
 }
 
