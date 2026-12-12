@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.1",
+  "schemaVersion": "1.2",
   "analyzer": {
     "name": "hbra",
     "version": "3.5.2",
@@ -126,6 +126,10 @@
         "shotsOnGoal": {
           "red": 15,
           "blue": 8
+        },
+        "saves": {
+          "red": 8,
+          "blue": 13
         }
       },
       "ballThirdsPct": {
@@ -143,7 +147,8 @@
           "assists": 1,
           "kicks": 58,
           "passes": 21,
-          "shotsOnGoal": 1
+          "shotsOnGoal": 1,
+          "saves": 2
         },
         {
           "nick": "arbanasi",
@@ -154,7 +159,8 @@
           "assists": 0,
           "kicks": 17,
           "passes": 11,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 5
         },
         {
           "nick": "sarah walker",
@@ -165,7 +171,8 @@
           "assists": 0,
           "kicks": 82,
           "passes": 30,
-          "shotsOnGoal": 3
+          "shotsOnGoal": 3,
+          "saves": 2
         },
         {
           "nick": "Neymar",
@@ -176,7 +183,8 @@
           "assists": 0,
           "kicks": 55,
           "passes": 15,
-          "shotsOnGoal": 6
+          "shotsOnGoal": 6,
+          "saves": 0
         },
         {
           "nick": "Marco Asensio",
@@ -187,7 +195,8 @@
           "assists": 1,
           "kicks": 91,
           "passes": 21,
-          "shotsOnGoal": 6
+          "shotsOnGoal": 6,
+          "saves": 1
         },
         {
           "nick": "insane",
@@ -198,7 +207,8 @@
           "assists": 1,
           "kicks": 71,
           "passes": 14,
-          "shotsOnGoal": 1
+          "shotsOnGoal": 1,
+          "saves": 4
         },
         {
           "nick": "Lewus",
@@ -209,7 +219,8 @@
           "assists": 1,
           "kicks": 31,
           "passes": 17,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 7
         },
         {
           "nick": "Alvaro",
@@ -220,7 +231,8 @@
           "assists": 0,
           "kicks": 43,
           "passes": 17,
-          "shotsOnGoal": 6
+          "shotsOnGoal": 6,
+          "saves": 0
         }
       ],
       "teamChanges": []
@@ -292,6 +304,10 @@
         "shotsOnGoal": {
           "red": 0,
           "blue": 19
+        },
+        "saves": {
+          "red": 18,
+          "blue": 0
         }
       },
       "ballThirdsPct": {
@@ -309,7 +325,8 @@
           "assists": 0,
           "kicks": 42,
           "passes": 17,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 3
         },
         {
           "nick": "Tasio",
@@ -320,7 +337,8 @@
           "assists": 0,
           "kicks": 49,
           "passes": 22,
-          "shotsOnGoal": 5
+          "shotsOnGoal": 5,
+          "saves": 0
         },
         {
           "nick": "Dele",
@@ -331,7 +349,8 @@
           "assists": 0,
           "kicks": 34,
           "passes": 19,
-          "shotsOnGoal": 3
+          "shotsOnGoal": 3,
+          "saves": 0
         },
         {
           "nick": "thenotorious",
@@ -342,7 +361,8 @@
           "assists": 0,
           "kicks": 52,
           "passes": 17,
-          "shotsOnGoal": 8
+          "shotsOnGoal": 8,
+          "saves": 0
         },
         {
           "nick": "arbanasi",
@@ -353,7 +373,8 @@
           "assists": 0,
           "kicks": 6,
           "passes": 4,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 0
         },
         {
           "nick": "sarah walker",
@@ -364,7 +385,8 @@
           "assists": 1,
           "kicks": 97,
           "passes": 46,
-          "shotsOnGoal": 2
+          "shotsOnGoal": 2,
+          "saves": 0
         },
         {
           "nick": "Neymar",
@@ -375,7 +397,8 @@
           "assists": 0,
           "kicks": 9,
           "passes": 5,
-          "shotsOnGoal": 1
+          "shotsOnGoal": 1,
+          "saves": 0
         },
         {
           "nick": "insane",
@@ -386,7 +409,8 @@
           "assists": 0,
           "kicks": 48,
           "passes": 7,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 8
         },
         {
           "nick": "Lewus",
@@ -397,7 +421,8 @@
           "assists": 0,
           "kicks": 27,
           "passes": 11,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 7
         },
         {
           "nick": "Alvaro",
@@ -408,7 +433,8 @@
           "assists": 0,
           "kicks": 50,
           "passes": 11,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 0
         }
       ],
       "teamChanges": [

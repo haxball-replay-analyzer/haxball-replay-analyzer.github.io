@@ -7,7 +7,8 @@ import { sha256Hex } from './raceGeometry.js';
 import { RACE_SUMMARY_MAX_SESSIONS } from './race.js';
 
 // 1.1: pole `race` (decyzja 51, B-55): klasyfikacja sesji wyścigu, null dla powtórki bez wyścigu.
-export const STATS_V1_SCHEMA_VERSION = '1.1';
+// 1.2: obrony (B-27, statsVersion 4): `players[].saves` i `teamStats.saves`.
+export const STATS_V1_SCHEMA_VERSION = '1.2';
 export const ANALYZER_VERSION = '3.5.2';
 export const RACE_V1_MAX_DRIVERS = 100;
 
@@ -102,7 +103,7 @@ function normalizeGoal(goal, goalTime) {
 }
 
 /**
- * Convert an analyzeReplay() result + replay bytes into API schema v1 JSON (1.1: with `race`).
+ * Convert an analyzeReplay() result + replay bytes into API schema v1 JSON (1.1: with `race`; 1.2: with `saves`).
  * @param {object} result
  * @param {Uint8Array|ArrayBuffer} bytes
  * @param {{ sha256?: string, analyzerVersion?: string, stadiumFamilyFor?: (match: object, index: number) => (string|null) }} [options]
@@ -148,7 +149,8 @@ export function toStatsV1(result, bytes, options = {}) {
         assists,
         kicks: countByNick(m.kicks, p.nick),
         passes: countByNick(m.passes, p.nick),
-        shotsOnGoal: countByNick(m.shots, p.nick)
+        shotsOnGoal: countByNick(m.shots, p.nick),
+        saves: countByNick(m.saves, p.nick)
       };
       if (m.spaceMode) {
         entry.bumps = countByNick(m.bumps, p.nick);
@@ -207,7 +209,8 @@ export function toStatsV1(result, bytes, options = {}) {
       },
       kicks: { red: m.kicksRed || 0, blue: m.kicksBlue || 0 },
       passes: { red: m.passesRed || 0, blue: m.passesBlue || 0 },
-      shotsOnGoal: { red: m.shotsRed || 0, blue: m.shotsBlue || 0 }
+      shotsOnGoal: { red: m.shotsRed || 0, blue: m.shotsBlue || 0 },
+      saves: { red: m.savesRed || 0, blue: m.savesBlue || 0 }
     };
     matchOut.ballThirdsPct = ballThirdsPct;
     matchOut.players = players;

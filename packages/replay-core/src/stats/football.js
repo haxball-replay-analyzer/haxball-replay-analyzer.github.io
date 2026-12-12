@@ -4,6 +4,8 @@
 
 import { addRoomListener, p, removeRoomListener } from '../haxball.js';
 import { stadiumSummary } from '../stadiumFamily.js';
+import { createHeatmapGrid, createHeatmapSampler, HEATMAP_SAMPLE_EVERY } from './heatmapGrid.js';
+import { buildPassNetwork } from './passNetwork.js';
 
 // Wersja definicji statystyk (TD-049). Podnieś o 1 przy każdej zmianie, która zmienia liczby dla tej
 // samej powtórki (podanie, asysta, posiadanie, strzał, gol, klucz gracza). Wynik analizy niesie ją
@@ -20,6 +22,7 @@ var STATS_VERSION = 4;
 // Ile ticków lotu piłki sprawdza celny strzał: 20 s gry. Piłka bez grawitacji kończy wcześniej,
 // gdy jej prędkość spadnie poniżej SHOT_MIN_SPEED (dalej przy tłumieniu 0,99 przeleci < 1 px).
 var SHOT_MAX_TICKS = 1200;
+var OWN_GOAL = " (own goal)";
 var SHOT_MIN_SPEED = 0.01;
 
 // Celny strzał (TD-048): piłka po kopnięciu, lecąc swobodnie, przetnie linię bramki rywala.
@@ -89,10 +92,28 @@ function distanceBetween(a, b) {
 // kolejności działań z O.prototype.C i Gb.ri; O.C woła beforeTick, onKick i onPlayingTick w tych
 // samych miejscach pętli, w których stał. attach(room) podpina też wywołania zwrotne pokoju.
 //   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM).
+//   options.replay: odtwarzana powtórka (Jb); jej licznik ticków (Y) trafia do pól `tick` zdarzeń
+//     (bez niej `tick` = null, np. w testach na atrapie pokoju).
+// Po symulacji finish() domyka pola liczone na końcu: timeline (sortowanie), passNetwork, heatmapGrid.
 function createFootballStats(options) {
   var collectPlayerPos = !options || false !== options.collectPlayerPos;
-  var kicker, lastKicker, match = [{ stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], player: [], goals: [] }], players = [], playerList = [], updatePlayers = true;
+  var replay = options && options.replay || null;
+  function newMatch() {
+    return { stadium: false, started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], saves: [], savesRed: 0, savesBlue: 0, timeline: [], player: [], goals: [] };
+  }
+  var kicker, lastKicker, match = [newMatch()], players = [], playerList = [], updatePlayers = true;
   var toucher = { name: "", team: "0" }, lastToucher = "";
+  // TD-046, B-25, B-27: łańcuch dotknięć akcji w obu trybach (kopnięcie albo kontakt ciała z piłką):
+  // lastTouch = ostatni dotykający, prevTouch = poprzedni inny gracz; { name, team, x, y } (x, y = piłka).
+  var lastTouch = null, prevTouch = null;
+  // podanie w toku (tryb klasyczny): kopnięcie gracza passFrom; odbiorca = pierwszy inny gracz jego
+  // drużyny, który potem dotknie piłki; passIntercepted = wcześniej dotknął rywal
+  var passFrom = null, passTeam = null, passReceiver = null, passIntercepted = false;
+  // celny strzał w toku (B-27): pierwsze dotknięcie przez drużynę broniącą to obrona; pendingSave =
+  // obrona, po której nikt inny jeszcze nie dotknął (gol w tej chwili ją kasuje: rykoszet do bramki)
+  var shotBy = null, shotTeam = null, pendingSave = null;
+  var heat = null; // B-23: { m, sampler } siatki heatmapy bieżącego meczu
+  function tickNow() { return replay ? replay.Y : null }
   var redGoalCord = [], blueGoalCord = [], checkTeams = true;
   // TD-028: gracze powtórki (id, nick, kraj) w kolejności playerList; każdy mecz ma w `player` własne
   // obiekty z licznikami goals, assists, kicks tego meczu, pod tym samym indeksem co w playerList.
@@ -109,7 +130,7 @@ function createFootballStats(options) {
   function syncPlayers(m) {
     while (m.player.length < playerInfo.length) {
       var info = playerInfo[m.player.length];
-      m.player.push({ id: info.id, nick: info.nick, nation: info.nation, goals: 0, assists: 0, kicks: 0 });
+      m.player.push({ id: info.id, nick: info.nick, nation: info.nation, goals: 0, assists: 0, kicks: 0, saves: 0 });
     }
     return m.player
   }
@@ -148,6 +169,85 @@ function createFootballStats(options) {
     lastKicker = undefined;
     toucher = { name: "", team: "0" };
     lastToucher = "";
+    lastTouch = prevTouch = null;
+    passFrom = passTeam = passReceiver = null;
+    passIntercepted = false;
+    shotBy = shotTeam = pendingSave = null;
+  }
+
+  // Wpis osi czasu meczu (U2): type, tick powtórki, czas gry, gracz, drużyna, x, y piłki, i = indeks
+  // w tablicy szczegółów (kicks, passes, shots, goals, saves). finish() sortuje po ticku.
+  function addTimeline(m, type, i, tick, gameTicks, player, team, x, y) {
+    m.timeline.push({ type: type, tick: tick, gameTicks: gameTicks, player: player, team: team, x: x, y: y, i: i });
+  }
+
+  // Dotknięcie piłki (kopnięcie albo kontakt ciała) przez gracza nick z drużyny team, piłka w (x, y),
+  // czas gry gt. Kolejno: odbiorca podania w toku, obrona po celnym strzale, łańcuch dotknięć.
+  // Kontakt ciała przychodzi tylko przy zmianie dotykającego; kopnięcie zawsze.
+  function onTouch(m, nick, team, x, y, gt) {
+    if (passFrom !== null && passReceiver === null && nick !== passFrom) {
+      if (team === passTeam) passReceiver = nick;
+      else passIntercepted = true;
+    }
+    if (pendingSave !== null && nick !== pendingSave.player) pendingSave = null; // obrona potwierdzona
+    if (shotBy !== null && nick !== shotBy) {
+      if (team !== shotTeam) {
+        // B-27: pierwsze dotknięcie po celnym strzale ma drużyna broniąca: obrona
+        var save = { player: nick, team: team, tick: tickNow(), gameTicks: gt, x: x, y: y, shooter: shotBy };
+        m.saves.push(save);
+        if (team === "Red") m.savesRed++;
+        else m.savesBlue++;
+        var ps = matchPlayer(nick);
+        ps && ps.saves++;
+        addTimeline(m, 'save', m.saves.length - 1, save.tick, gt, nick, team, x, y);
+        pendingSave = save;
+      }
+      shotBy = shotTeam = null;
+    }
+    if (lastTouch === null || lastTouch.name !== nick) {
+      prevTouch = lastTouch;
+      lastTouch = { name: nick, team: team, x: x, y: y };
+    }
+  }
+
+  // TD-046: gol poza trybem „space”, gdy ostatni dotykający piłkę nie jest ostatnim kopiącym (kontakt
+  // ciałem po kopnięciu, np. drybling, dobitka, rykoszet) albo nikt nie kopnął. Strzelec = ostatni
+  // dotykający; asysta = poprzedni inny dotykający z drużyny gola. `shot` i `assist.shot` = piłka
+  // w chwili ich dotknięcia. Rywal jako ostatni dotykający = gol samobójczy.
+  function touchGoal(m, w, ball) {
+    var t = lastTouch, score = [m.scoreRed, m.scoreBlue];
+    if (t.team != w) {
+      m.goals.push({ scorer: t.name + OWN_GOAL, assist: false, currentScore: score });
+      return;
+    }
+    var goal = { scorer: t.name, currentScore: score, shot: { player: t.name, x: t.x, y: t.y } };
+    if (ball) goal.ballCoord = { x: ball.x, y: ball.y };
+    var ps = matchPlayer(t.name);
+    ps && ps.goals++;
+    if (prevTouch !== null && prevTouch.team == w) {
+      goal.assist = { player: prevTouch.name, shot: { player: prevTouch.name, x: prevTouch.x, y: prevTouch.y } };
+      var pa = matchPlayer(prevTouch.name);
+      pa && pa.assists++;
+    } else goal.assist = false;
+    m.goals.push(goal);
+  }
+
+  // Gol po obronie bez kolejnego dotknięcia (piłka wpadła mimo dotknięcia): to nie obrona.
+  function cancelPendingSave(m) {
+    var s = pendingSave;
+    pendingSave = null;
+    if (m.saves[m.saves.length - 1] !== s) return;
+    m.saves.pop();
+    if (s.team === "Red") m.savesRed--;
+    else m.savesBlue--;
+    var ps = matchPlayer(s.player);
+    ps && ps.saves--;
+    for (var i = m.timeline.length - 1; i >= 0; i--) {
+      if (m.timeline[i].type === 'save' && m.timeline[i].i === m.saves.length) {
+        m.timeline.splice(i, 1);
+        break;
+      }
+    }
   }
 
   // pierwszy tick gry (O.C, przed pętlą po graczach): gracze obecni od początku
@@ -171,67 +271,125 @@ function createFootballStats(options) {
   // kopnięcie (O.C, pętla po graczach, po zmianie prędkości piłki i gracza); ball = { x, y, vx, vy },
   // disc = kopnięty dysk (tłumienie Ca, grawitacja oa)
   function onKick(d, ball, disc) {
+    var m = match[match.length - 1], nick = label(d), team = d.ea.w;
+    // U2: tick powtórki i czas gry; kopnięcie liczy się do ticku meczu w toku, który zaraz policzy
+    // onPlayingTick (kopnięcie z rozpoczęcia: pierwszy tick w toku)
+    var tick = tickNow(), gt = m.gameTicks + 1;
     var phys = disc ? { damping: disc.Ca, gx: disc.oa.x, gy: disc.oa.y } : { damping: 0.99, gx: 0, gy: 0 };
-    var to = shotTarget(ball, phys, goals, d.ea.w);
+    var to = shotTarget(ball, phys, goals, team);
+    onTouch(m, nick, team, ball.x, ball.y, gt);
     if (to) {
-      match[match.length - 1].shots.push({
-        player: label(d),
+      // cechy strzału dla xG (B-21): from, to, prędkość piłki po kopnięciu (px na tick), tick, drużyna
+      m.shots.push({
+        player: nick,
         from: {
           x: ball.x,
           y: ball.y
         },
-        to: to
+        to: to,
+        team: team,
+        speed: Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy),
+        tick: tick,
+        gameTicks: gt
       });
-      if (d.ea.w == "Red") match[match.length - 1].shotsRed++;
-      else match[match.length - 1].shotsBlue++;
+      if (team == "Red") m.shotsRed++;
+      else m.shotsBlue++;
+      shotBy = nick; // B-27: obrona = pierwsze dotknięcie rywala po tym strzale
+      shotTeam = team;
     }
-    if (d.ea.w == "Red") match[match.length - 1].kicksRed++;
-    else match[match.length - 1].kicksBlue++;
-    var kickerStats = matchPlayer(label(d)); // TD-028: kopnięcia gracza w tym meczu (dawniej zawsze 0)
+    if (team == "Red") m.kicksRed++;
+    else m.kicksBlue++;
+    var kickerStats = matchPlayer(nick); // TD-028: kopnięcia gracza w tym meczu (dawniej zawsze 0)
     kickerStats && kickerStats.kicks++;
-    //console.log("sprawdzenie czasu po kopnięciu",this.Hc)
-    //console.log("UWAGA",match,playerList)
-    match[match.length - 1].kicks.push({
-      player: label(d),
+    m.kicks.push({
+      player: nick,
       x: ball.x,
-      y: ball.y
+      y: ball.y,
+      tick: tick,
+      gameTicks: gt
     });
-    //console.log("sprawdzenie czegoś tam",k[0].D,k[0].a);
-    if (match[match.length - 1].spaceMode) {
-      match[match.length - 1].touches.push(label(d));
-      if (toucher.name != undefined && label(d) != toucher.name) {
+    addTimeline(m, 'kick', m.kicks.length - 1, tick, gt, nick, team, ball.x, ball.y);
+    if (to) addTimeline(m, 'shot', m.shots.length - 1, tick, gt, nick, team, ball.x, ball.y);
+    if (m.spaceMode) {
+      m.touches.push(nick);
+      if (toucher.name != undefined && nick != toucher.name) {
         lastToucher = toucher;
-        if (lastToucher.team == d.ea.w) {
-          //console.log("Podanie ",lastKicker.name+" do "+label(d));
-          match[match.length - 1].passes.push(lastToucher.name);
-          if (lastToucher.team == "Red") match[match.length - 1].passesRed++;
-          else match[match.length - 1].passesBlue++;
-        }
-        //console.log("tacz",label(d));
+        if (lastToucher.team == team) addSpacePass(m, lastToucher, nick, ball.x, ball.y);
       }
-      toucher = {
-        name: label(d),
-        team: d.ea.w
-      };
+      toucher = { name: nick, team: team, tick: tick, gameTicks: gt, x: ball.x, y: ball.y };
     } else {
-      if (kicker != undefined && label(d) != kicker.name) {
+      if (kicker != undefined && nick != kicker.name) {
         lastKicker = kicker;
-        if (lastKicker.team == d.ea.w) {
-          //console.log("Podanie ",lastKicker.name+" do "+label(d));
-          match[match.length - 1].passes.push({
+        if (lastKicker.team == team) {
+          var lastShot = m.kicks[m.kicks.length - 2];
+          // B-25: odbiorca = pierwszy inny gracz drużyny, który dotknął piłki po kopnięciu podającego
+          // (zwykle ten, który teraz kopie); intercepted = przedtem dotknął jej rywal (rykoszet)
+          m.passes.push({
             player: lastKicker.name,
             shot: ball,
-            lastShot: match[match.length - 1].kicks[match[match.length - 1].kicks.length - 2]
+            lastShot: lastShot,
+            receiver: passReceiver !== null ? passReceiver : nick,
+            intercepted: passIntercepted,
+            team: team,
+            tick: lastShot ? lastShot.tick : tick,
+            gameTicks: lastShot ? lastShot.gameTicks : gt
           });
-          if (lastKicker.team == "Red") match[match.length - 1].passesRed++;
-          else match[match.length - 1].passesBlue++;
+          if (lastKicker.team == "Red") m.passesRed++;
+          else m.passesBlue++;
+          addTimeline(m, 'pass', m.passes.length - 1, lastShot ? lastShot.tick : tick, lastShot ? lastShot.gameTicks : gt, lastKicker.name, team, lastShot ? lastShot.x : ball.x, lastShot ? lastShot.y : ball.y);
         }
       }
       kicker = {
-        name: label(d),
-        team: d.ea.w
+        name: nick,
+        team: team
       };
+      passFrom = nick;
+      passTeam = team;
+      passReceiver = null;
+      passIntercepted = false;
     }
+  }
+
+  // B-23: siatka heatmapy meczu (heatmapGrid.js): boisko z tła (bgWidth, bgHeight ze stadiumSummary),
+  // a bez tła wymiary stadionu; próbka co HEATMAP_SAMPLE_EVERY ticków meczu w toku.
+  function newHeat(m, st) {
+    m.heatmapGrid = createHeatmapGrid(st.Td > 0 ? st.Td : st.$b, st.Sd > 0 ? st.Sd : st.qc);
+    heat = { m: m, sampler: createHeatmapSampler(m.heatmapGrid, label) };
+  }
+
+  function sampleHeat(b) {
+    var sampler = heat.sampler;
+    for (var i = 0; i < b.length; i++) {
+      var ph = b[i].H, w = b[i].ea && b[i].ea.w;
+      if (ph == null || (w !== "Red" && w !== "Blue")) continue;
+      sampler.add(b[i].V * 2 + (w === "Red" ? 0 : 1), b[i], w, ph.a.x, ph.a.y);
+    }
+  }
+
+  // Po symulacji (analyzeReplay): timeline po ticku, sieć podań (B-25), heatmapGrid jako zwykłe tablice.
+  // Można wołać wiele razy.
+  function finish() {
+    for (var i = 0; i < match.length; i++) {
+      var m = match[i];
+      syncPlayers(m);
+      m.timeline.sort(function (a, b) { return (a.tick - b.tick) || 0 });
+      m.passNetwork = buildPassNetwork(m.passes);
+      if (m.heatmapGrid) {
+        for (var p = 0; p < m.heatmapGrid.players.length; p++) {
+          var hp = m.heatmapGrid.players[p];
+          if (!Array.isArray(hp.counts)) hp.counts = Array.from(hp.counts);
+        }
+      } else m.heatmapGrid = null;
+    }
+  }
+
+  // Podanie w trybie „space” (dotknięcie albo kopnięcie gracza nick po dotknięciu `from` z tej samej
+  // drużyny, TD-069); należy do `from`, tick i czas gry z jego dotknięcia. x, y = piłka przy odbiorze.
+  function addSpacePass(m, from, nick, x, y) {
+    m.passes.push({ player: from.name, receiver: nick, intercepted: false, team: from.team, tick: from.tick, gameTicks: from.gameTicks });
+    if (from.team == "Red") m.passesRed++;
+    else m.passesBlue++;
+    addTimeline(m, 'pass', m.passes.length - 1, from.tick, from.gameTicks, from.name, from.team, from.x != null ? from.x : x, from.y != null ? from.y : y);
   }
 
   // tick trwającego meczu (O.C, stan 1, po kroku fizyki, przed sprawdzeniem gola);
@@ -432,6 +590,7 @@ function createFootballStats(options) {
       else match[match.length - 1].spaceMode = false;
       if (st.w.toLowerCase().includes('real soccer') | st.w.toLowerCase().includes('realsoccer')) match[match.length - 1].realSoccerMode = true;
       if (st.ld === 1 & st.Td > 700 & st.Sd > 400 & (st.w.includes("RS") | st.w.toLowerCase().includes('soccer'))) match[match.length - 1].realSoccerMode = true;
+      newHeat(match[match.length - 1], st);
 
       if (std.qe.w == "Red") redGoalCord = [std.W.x, std.W.y, std.ca.y];
       else blueGoalCord = [std.W.x, std.W.y, std.ca.y];
@@ -464,22 +623,22 @@ function createFootballStats(options) {
         if (b[i].H != null) playerPos[match.length - 1][pi].push({ x: b[i].H.a.x, y: b[i].H.a.y });
       }
     }
-    if (match[match.length - 1].spaceMode) {
+    var m = match[match.length - 1];
+    if (heat !== null && heat.m === m && m.gameTicks % HEATMAP_SAMPLE_EVERY === 0) sampleHeat(b);
+    if (m.spaceMode) {
       for (var i = 0; i < b.length; i++) {
         if (b[i].H == null) continue;
         if (distanceBetween(b[i].H.a, d[0].a) < (15 + ballRadius + 0.0001)) {
           //console.log("touch",b[i]);// checkpoint teraz
           if (toucher.name != label(b[i])) {
+            var bx = d[0].a.x, by = d[0].a.y;
             lastToucher = toucher;
-            toucher = { name: label(b[i]), team: b[i].ea.w };
-            match[match.length - 1].touches.push(label(b[i]));
+            toucher = { name: label(b[i]), team: b[i].ea.w, tick: tickNow(), gameTicks: m.gameTicks, x: bx, y: by };
+            m.touches.push(toucher.name);
+            onTouch(m, toucher.name, toucher.team, bx, by, m.gameTicks);
             // TD-069: dotknięcie gracza z tej samej drużyny po dotknięciu A to podanie A (jak w onKick);
             // kopnięcie w tym samym ticku ustawiło już toucher, więc nie liczy się drugi raz
-            if (lastToucher.name !== "" && lastToucher.team == toucher.team) {
-              match[match.length - 1].passes.push(lastToucher.name);
-              if (lastToucher.team == "Red") match[match.length - 1].passesRed++;
-              else match[match.length - 1].passesBlue++;
-            }
+            if (lastToucher.name !== "" && lastToucher.team == toucher.team) addSpacePass(m, lastToucher, toucher.name, bx, by);
           }
         }
         for (var j = i + 1; j < b.length; j++) {
@@ -487,6 +646,21 @@ function createFootballStats(options) {
           //if (Math.random()<0.01) console.log(distanceBetween(b[i].H.a,b[j].H.a));
           if (distanceBetween(b[i].H.a, b[j].H.a) < 30.0001) match[match.length - 1].bumps.push(label(b[i]), label(b[j]));
           //if (distanceBetween(b[i].H.a,b[j].H.a) < 30.0001) console.log("bump ",label(b[i]), label(b[j]), distanceBetween(b[i].H.a,b[j].H.a));
+        }
+      }
+    }
+    else if (d.length > 0) {
+      // TD-046: kontakt ciała z piłką poza trybem „space”: po kroku fizyki środek gracza jest nie dalej
+      // niż suma promieni (+ 0,0001) od środka piłki, a maski pozwalają im się zderzyć. Liczy się tylko
+      // zmiana dotykającego (ten sam gracz przy piłce przez wiele ticków to jedno dotknięcie).
+      var ball = d[0], bxc = ball.a.x, byc = ball.a.y, bz = ball.Z + 0.0001;
+      for (var i = 0; i < b.length; i++) {
+        var ph = b[i].H;
+        if (ph == null) continue;
+        var dx = ph.a.x - bxc, dy = ph.a.y - byc, rr = ph.Z + bz;
+        if (dx * dx + dy * dy < rr * rr && 0 != (ball.h & ph.v) && 0 != (ball.v & ph.h)) {
+          var tn = label(b[i]);
+          if (lastTouch === null || lastTouch.name !== tn) onTouch(m, tn, b[i].ea.w, bxc, byc, m.gameTicks);
         }
       }
     }
@@ -513,9 +687,20 @@ function createFootballStats(options) {
       syncPlayers(match[match.length - 1]);
     },
     Ni: function (a) {
-      if (a.w == "Red") match[match.length - 1].scoreRed++;//aktualny wynik red lub blue = a.$
-      else match[match.length - 1].scoreBlue++;
-      if (match[match.length - 1].spaceMode ? toucher.name === "" : kicker == undefined) {
+      var m = match[match.length - 1];
+      if (a.w == "Red") m.scoreRed++;//aktualny wynik red lub blue = a.$
+      else m.scoreBlue++;
+      // TD-046: dawny strzelec (ostatni kopiący; w trybie „space” dotykający) zostaje w lastKicker
+      var oldScorer = m.spaceMode
+        ? (toucher.name === "" ? null : (a.w == toucher.team ? toucher.name : toucher.name + " (own goal)"))
+        : (kicker == undefined ? null : (a.w == kicker.team ? kicker.name : kicker.name + " (own goal)"));
+      // B-27: obrona, po której piłka bez kolejnego dotknięcia wpadła do bramki broniących, nie jest obroną
+      var deflected = pendingSave !== null && a.w !== pendingSave.team;
+      if (pendingSave !== null) deflected ? cancelPendingSave(m) : (pendingSave = null);
+      var ball = this.K && this.K.Ma && this.K.Ma.K ? this.K.Ma.K.ta.F[0].a : null;
+      if (!m.spaceMode && lastTouch !== null && (kicker == undefined || lastTouch.name !== kicker.name) && !(deflected && kicker != undefined && kicker.team == a.w)) {
+        touchGoal(m, a.w, ball);
+      } else if (match[match.length - 1].spaceMode ? toucher.name === "" : kicker == undefined) {
         // gol, zanim ktokolwiek kopnął (dotknął) piłkę w tej akcji (TD-046): strzelec nieznany
         var unknown = { scorer: null, assist: false, currentScore: [match[match.length - 1].scoreRed, match[match.length - 1].scoreBlue] };
         if (!match[match.length - 1].spaceMode) unknown.ballCoord = { x: this.K.Ma.K.ta.F[0].a.x, y: this.K.Ma.K.ta.F[0].a.y };
@@ -566,6 +751,12 @@ function createFootballStats(options) {
       match[match.length - 1].goals[match[match.length - 1].goals.length - 1].for = a.w;
       match[match.length - 1].goals[match[match.length - 1].goals.length - 1].goalIndex = goalParsed;
       goalParsed++;
+      var goal = m.goals[m.goals.length - 1];
+      goal.ownGoal = typeof goal.scorer === 'string' && goal.scorer.endsWith(OWN_GOAL);
+      goal.lastKicker = oldScorer;
+      goal.tick = tickNow();
+      goal.gameTicks = m.gameTicks;
+      addTimeline(m, 'goal', m.goals.length - 1, goal.tick, goal.gameTicks, goal.ownGoal ? goal.scorer.slice(0, -OWN_GOAL.length) : goal.scorer, a.w, ball ? ball.x : null, ball ? ball.y : null);
     },
     Oi: function (a) {
       match[match.length - 1].stopped = true;
@@ -580,7 +771,9 @@ function createFootballStats(options) {
     Ki: function (a) {
       resetPlay(); // start meczu: nowa akcja (TD-044)
       if (match[match.length - 1].stopped) {
-        match.push({ started: true, stopped: false, spaceMode: false, realSoccerMode: false, touches: [], thirds: [0, 0, 0], changes: [], gameTicks: -1, kicks: [], shots: [], redTeam: [], blueTeam: [], shotsRed: 0, shotsBlue: 0, passes: [], passesRed: 0, passesBlue: 0, kicksRed: 0, kicksBlue: 0, possRed: 0, possBlue: 0, scoreRed: 0, scoreBlue: 0, scoreAtStart: [0, 0], goals: [], player: [] });
+        var next = newMatch();
+        delete next.stadium; // jak dawniej: mecz po pierwszym nie ma pola stadium, dopóki nie ruszy
+        match.push(next);
         syncPlayers(match[match.length - 1]); // TD-028: własne obiekty graczy z licznikami od zera
         if (collectPlayerPos) playerPos.push([]);
       }
@@ -602,6 +795,7 @@ function createFootballStats(options) {
     beforeTick: beforeTick,
     onKick: onKick,
     onPlayingTick: onPlayingTick,
+    finish: finish,
     attach: function (r) {
       room = r;
       r.statsListener = api;
@@ -618,6 +812,8 @@ function createFootballStats(options) {
       for (var i = 0; i < match.length; i++) syncPlayers(match[i]);
       return match
     },
+    // lista meczów bez uzupełniania graczy (szybki odczyt w pętli analizy, np. po każdym zdarzeniu)
+    get rawMatch() { return match },
     get playerList() { return playerList },
     get playerPos() { return playerPos },
     get players() { return players }

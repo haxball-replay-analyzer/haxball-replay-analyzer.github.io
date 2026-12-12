@@ -275,6 +275,74 @@ async function main() {
       return r.to(760);
     },
 
+    // TD-046: strzelec = ostatni dotykający piłki. Kontakt ciała: środki dokładnie 25 px od siebie (15 + 10),
+    // piłka stoi, więc kontakt jest w ticku po ustawieniu, a piłka i gracz się nie ruszają.
+    'own-goal'() {
+      const r = record(newRoom(stadium('Synthetic Classic')));
+      r.join(1, 'A').join(2, 'B').join(3, 'D');
+      r.team(1, RED).team(2, RED).team(3, BLUE).start();
+      // akcja 1 (rozpoczyna Red): A podaje w górę (kopnięcie w ticku 12), B dotyka piłki ciałem w ticku 31,
+      // potem piłka leci do bramki Blue z prędkością 3: gol B w ticku 58 z asystą A (dawniej strzelec A)
+      r.to(10).player(3, 300, 150).player(2, -300, -150).player(1, 0, 27);
+      r.kick(1, 11);
+      r.to(30).ball(300, 0).player(2, 275, 0).player(1, -300, 150);
+      r.to(31).player(2, -300, -150).ball(300, 0, { xspeed: 3 });
+      // wznowienie w ticku 208, rozpoczyna Blue; akcja 2: D kopie w dół z rozpoczęcia (tick 222),
+      // A kopie z x = 250 na wysokości y = 100, obok słupka (niecelne, tick 242), D dotyka piłki ciałem
+      // w ticku 261, piłka leci do jego bramki: gol samobójczy D w ticku 288 (dawniej strzelec A)
+      r.to(220).player(1, -300, 150).player(2, -300, -150).player(3, 0, -27);
+      r.kick(3, 221);
+      r.to(240).ball(250, 100).player(1, 223, 100).player(3, 300, -150);
+      r.kick(1, 241);
+      r.to(260).ball(300, 0).player(3, 325, 0).player(1, -300, 150);
+      r.to(261).player(3, 300, -150).ball(300, 0, { xspeed: 3 });
+      r.to(300).stop();
+      return r.to(310);
+    },
+
+    // B-27: obrona = pierwsze dotknięcie piłki przez drużynę broniącą po celnym strzale; gol bez kolejnego
+    // dotknięcia kasuje obronę (rykoszet), a gol zostaje strzelcowi.
+    saves() {
+      const r = record(newRoom(stadium('Synthetic Classic')));
+      r.join(1, 'A').join(2, 'D');
+      r.team(1, RED).team(2, BLUE).start();
+      // akcja 1: A strzela z rozpoczęcia (tick 12, celny); D dotyka piłki w ticku 51 (obrona), piłka wraca
+      r.to(10).player(2, 300, 150).player(1, -27, 0);
+      r.kick(1, 11);
+      r.to(50).ball(330, 0).player(2, 330, -25).player(1, -300, 150);
+      r.to(51).player(2, 300, 150).ball(330, 0, { xspeed: -3 });
+      // A strzela z x = 250 (tick 102, celny); D dotyka piłki w ticku 111, piłka i tak wpada: gol A w ticku 126
+      r.to(100).ball(250, 0).player(1, 223, 0);
+      r.kick(1, 101);
+      r.to(110).ball(330, 0).player(2, 330, -25).player(1, -300, 150);
+      r.to(111).player(2, 300, 150).ball(330, 0, { xspeed: 3 });
+      r.to(150).stop();
+      return r.to(160);
+    },
+
+    // B-25: odbiorca podania i przechwyt (rywal dotknął piłki między podaniem a odbiorem).
+    receiver() {
+      const r = record(newRoom(stadium('Synthetic Classic')));
+      r.join(1, 'A').join(2, 'B').join(3, 'C').join(4, 'D');
+      r.team(1, RED).team(2, RED).team(3, RED).team(4, BLUE).start();
+      // podanie 1: A kopie w górę z rozpoczęcia (tick 12), D (rywal) dotyka piłki w ticku 21, B kopie w ticku 32
+      r.to(10).player(4, 300, 150).player(2, -300, -150).player(3, -300, 150).player(1, 0, 27);
+      r.kick(1, 11);
+      r.to(20).ball(0, -100).player(4, 0, -125).player(1, -150, 150);
+      r.to(21).player(4, 300, 150);
+      r.to(30).player(2, 0, -73);
+      r.kick(2, 31);
+      // podanie 2: po kopnięciu B (tick 32) C dotyka piłki w ticku 51, A kopie w górę w ticku 62
+      r.to(50).ball(100, 0).player(3, 75, 0).player(2, -300, -150);
+      r.to(51).player(3, -300, 150).player(1, 100, 27);
+      r.kick(1, 61);
+      // podanie 3: po kopnięciu A (tick 62) B dotyka piłki w ticku 71 i kopie ją w górę w ticku 82
+      r.to(70).ball(-100, 0).player(2, -100, 25).player(1, -150, 150);
+      r.kick(2, 81);
+      r.to(100).stop();
+      return r.to(110);
+    },
+
     // B-12: plik z wersją 4 w nagłówku (HaxBall zna dziś wersje 1–3). Treść jak w wersji 3: krótki mecz
     // z jednym kopnięciem; dekoder ma odrzucić plik po samym numerze wersji (kod 'unsupported_version').
     'unknown-version'() {

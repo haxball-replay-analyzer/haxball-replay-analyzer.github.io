@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.1",
+  "schemaVersion": "1.2",
   "analyzer": {
     "name": "hbra",
     "version": "3.5.2",
@@ -49,9 +49,9 @@
       "goals": [
         {
           "team": "red",
-          "scorer": "#Nike#",
+          "scorer": "Paulina",
           "ownGoal": false,
-          "assist": null,
+          "assist": "#Nike#",
           "score": {
             "red": 1,
             "blue": 0
@@ -100,6 +100,10 @@
         "shotsOnGoal": {
           "red": 2,
           "blue": 14
+        },
+        "saves": {
+          "red": 12,
+          "blue": 2
         }
       },
       "ballThirdsPct": {
@@ -117,29 +121,32 @@
           "assists": 0,
           "kicks": 32,
           "passes": 5,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 5
         },
         {
           "nick": "#Nike#",
           "team": "red",
           "country": "pl",
-          "goals": 1,
+          "goals": 0,
           "ownGoals": 0,
-          "assists": 0,
+          "assists": 1,
           "kicks": 60,
           "passes": 6,
-          "shotsOnGoal": 2
+          "shotsOnGoal": 2,
+          "saves": 1
         },
         {
           "nick": "Paulina",
           "team": "red",
           "country": "pl",
-          "goals": 0,
+          "goals": 1,
           "ownGoals": 0,
           "assists": 0,
           "kicks": 65,
           "passes": 6,
-          "shotsOnGoal": 0
+          "shotsOnGoal": 0,
+          "saves": 6
         },
         {
           "nick": "kasia",
@@ -150,7 +157,8 @@
           "assists": 0,
           "kicks": 117,
           "passes": 13,
-          "shotsOnGoal": 9
+          "shotsOnGoal": 9,
+          "saves": 0
         },
         {
           "nick": "ElSiete",
@@ -161,7 +169,8 @@
           "assists": 0,
           "kicks": 45,
           "passes": 9,
-          "shotsOnGoal": 4
+          "shotsOnGoal": 4,
+          "saves": 2
         },
         {
           "nick": "Reszka#18",
@@ -172,7 +181,8 @@
           "assists": 1,
           "kicks": 34,
           "passes": 11,
-          "shotsOnGoal": 1
+          "shotsOnGoal": 1,
+          "saves": 0
         }
       ],
       "teamChanges": []

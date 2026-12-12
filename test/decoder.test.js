@@ -45,6 +45,12 @@ function summarize(r) {
       blueTeam,
       player,
       ...rest,
+      // U2: oś czasu powtarza zdarzenia z list wyżej, a siatka heatmapy jest duża: w pliku tylko skróty
+      timeline: rest.timeline && { length: rest.timeline.length, sha256: sha256Json(rest.timeline) },
+      heatmapGrid: rest.heatmapGrid && {
+        ...rest.heatmapGrid,
+        players: rest.heatmapGrid.players.map((p) => ({ nick: p.nick, team: p.team, samples: p.counts.reduce((x, y) => x + y, 0), sha256: sha256Json(p.counts) })),
+      },
     };
   });
   // przez JSON, żeby porównywać dokładnie to, co jest w pliku (bez undefined, -0 itp.)
@@ -64,6 +70,8 @@ function summarize(r) {
     playerPos: summarizePlayerPos(r.playerPos),
   }));
 }
+
+const sha256Json = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 
 // Dane do heatmap są duże (pozycja każdego gracza w każdym ticku), więc w pliku
 // oczekiwanym tylko skrót: liczba meczów, długości list i SHA-256 całości w JSON.
@@ -434,7 +442,7 @@ describe('statystyki na atrapie pokoju', () => {
 //     z x = 450 do x = 550 w 23. Pierwszy tick ruchu to tick kopnięcia.
 describe('syntetyczne powtórki (B-19)', () => {
   const SYNTHETIC = path.join(FIXTURES, 'synthetic');
-  const NAMES = ['classic', 'space', 'real-soccer-damping', 'same-nick', 'two-matches', 'mid-match'];
+  const NAMES = ['classic', 'space', 'real-soccer-damping', 'same-nick', 'two-matches', 'mid-match', 'own-goal', 'saves', 'receiver'];
   const cache = {};
   const bytesOf = (name) => fs.readFileSync(path.join(SYNTHETIC, name + '.hbr2'));
   const load = async (name) => (cache[name] ??= (await loadCore()).analyzeReplay(bytesOf(name)));
@@ -442,6 +450,16 @@ describe('syntetyczne powtórki (B-19)', () => {
   const goalsOf = (m) => m.goals.map((g) => [g.scorer, g.assist ? g.assist.player : false, g.for, g.currentScore.join(':')]);
   // liczniki graczy meczu: [nick, gole, asysty, kopnięcia]
   const countersOf = (m) => m.player.map((p) => [p.nick, p.goals, p.assists, p.kicks]);
+  // pola bez czasu (U2: tick, gameTicks) i bez cech dodanych w statsVersion 4: do porównań z dawnymi listami
+  const NEW_FIELDS = ['tick', 'gameTicks', 'team', 'speed', 'receiver', 'intercepted'];
+  const old = (list) => list.map((e) => {
+    const o = { ...e };
+    for (const k of NEW_FIELDS) delete o[k];
+    if (o.lastShot) o.lastShot = old([o.lastShot])[0];
+    return o;
+  });
+  // [tick powtórki, czas gry] każdego wpisu
+  const timesOf = (list) => list.map((e) => [e.tick, e.gameTicks]);
   const teamStats = (m) => pick(m, ['scoreRed', 'scoreBlue', 'kicksRed', 'kicksBlue', 'shotsRed', 'shotsBlue', 'passesRed', 'passesBlue', 'possRed', 'possBlue', 'gameTicks']);
 
   for (const name of NAMES) {
@@ -467,19 +485,32 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual([m.redTeam, m.blueTeam], [['Red1', 'Red2'], ['Blue1']]);
     // akcja 1: Red1 (tick 12), Red2 (32) → gol; akcja 2: Blue1 (222) we własną bramkę;
     // akcja 3: Blue1 (522), Red1 (532), Blue1 (542), Red2 (552), każde kopnięcie w górę
-    assert.deepEqual(m.kicks, [
+    assert.deepEqual(old(m.kicks), [
       { player: 'Red1', x: 0, y: 0 }, { player: 'Red2', x: 250, y: 0 },
       { player: 'Blue1', x: 0, y: 0 },
       { player: 'Blue1', x: 0, y: 0 }, { player: 'Red1', x: 0, y: -60 }, { player: 'Blue1', x: 100, y: 60 }, { player: 'Red2', x: -100, y: 60 },
     ]);
+    // U2: tick kopnięcia i czas gry (ticku w toku, który zaraz liczy; kopnięcie z rozpoczęcia: pierwszy tick w toku)
+    // akcja 1: ticki w toku 13..59 (czas gry 0..46), akcja 2 od ticku 223 (47), akcja 3 od ticku 523 (181)
+    assert.deepEqual(timesOf(m.kicks), [[12, 0], [32, 19], [222, 47], [522, 181], [532, 190], [542, 200], [552, 210]]);
     assert.deepEqual(goalsOf(m), [['Red2', 'Red1', 'Red', '1:0'], ['Blue1 (own goal)', false, 'Red', '2:0']]);
+    // TD-046: ostatni dotykający = ostatni kopiący, więc lastKicker = strzelec
+    assert.deepEqual(m.goals.map((g) => [g.lastKicker, g.ownGoal, g.tick, g.gameTicks]), [['Red2', false, 59, 46], ['Blue1 (own goal)', true, 356, 180]]);
     assert.deepEqual(m.goals[0].shot, m.kicks[1]); // kopnięcie strzelca
     assert.deepEqual(m.goals[0].assist.shot, m.kicks[0]); // kopnięcie asystenta
     // jedno podanie: Red1 → Red2 w akcji 1; w akcji 3 każde kopnięcie po kopnięciu rywala
-    assert.deepEqual(m.passes, [{ player: 'Red1', shot: { x: 250, y: 0, vx: 5, vy: 0 }, lastShot: m.kicks[0] }]);
+    assert.deepEqual(m.passes, [{ player: 'Red1', shot: { x: 250, y: 0, vx: 5, vy: 0 }, lastShot: m.kicks[0], receiver: 'Red2', intercepted: false, team: 'Red', tick: 12, gameTicks: 0 }]);
+    assert.deepEqual(m.passNetwork, { Red: [{ from: 'Red1', to: 'Red2', count: 1 }], Blue: [] });
     // celny tylko strzał Red2 (lot wzdłuż y = 0 do bramki Blue); kopnięcia w górę nie przecinają linii bramek,
     // gol samobójczy leci we własną bramkę, a liczą się tylko bramki rywala
-    assert.deepEqual(m.shots, [{ player: 'Red2', from: { x: 250, y: 0 }, to: { x: 370, y: 0 } }]);
+    assert.deepEqual(m.shots, [{ player: 'Red2', from: { x: 250, y: 0 }, to: { x: 370, y: 0 }, team: 'Red', speed: 5, tick: 32, gameTicks: 19 }]);
+    assert.deepEqual(m.saves, []);
+    // oś czasu: wszystkie zdarzenia po ticku (podanie w chwili kopnięcia podającego)
+    assert.deepEqual(m.timeline.map((e) => [e.type, e.tick, e.player, e.i]), [
+      ['kick', 12, 'Red1', 0], ['pass', 12, 'Red1', 0], ['kick', 32, 'Red2', 1], ['shot', 32, 'Red2', 0], ['goal', 59, 'Red2', 0],
+      ['kick', 222, 'Blue1', 2], ['goal', 356, 'Blue1', 1],
+      ['kick', 522, 'Blue1', 3], ['kick', 532, 'Red1', 4], ['kick', 542, 'Blue1', 5], ['kick', 552, 'Red2', 6],
+    ]);
     // ticki w toku: akcja 1 13..59 (gol: kopnięcie 32 + 28 − 1), akcja 2 223..356 (222 + 135 − 1),
     // akcja 3 523..560 (stop w chwili 560): 47 + 134 + 38 = 219
     // posiadanie Red: 13..59 (47) + 532..541 (10) + 552..560 (9) = 66
@@ -529,7 +560,9 @@ describe('syntetyczne powtórki (B-19)', () => {
   it('space: dotknięcie A2 po dotknięciu A1 to podanie A1 (TD-069)', async () => {
     const m = (await load('space')).matches[0];
     assert.deepEqual(pick(m, ['passesRed', 'passesBlue']), { passesRed: 1, passesBlue: 0 });
-    assert.deepEqual(m.passes, ['A1']);
+    // podanie należy do A1 (tick i czas gry jego dotknięcia), odbiorca A2
+    assert.deepEqual(m.passes, [{ player: 'A1', receiver: 'A2', intercepted: false, team: 'Red', tick: 21, gameTicks: 9 }]);
+    assert.deepEqual(m.passNetwork, { Red: [{ from: 'A1', to: 'A2', count: 1 }], Blue: [] });
   });
 
   it('real-soccer-damping: nazwa „real soccer”, tłumienie 0,97 i grawitacja piłki w celnym strzale (TD-048)', async () => {
@@ -542,8 +575,8 @@ describe('syntetyczne powtórki (B-19)', () => {
     // kopnięcie 1 z x = 0: zasięg 5 / 0,03 ≈ 167 px < 370, niecelne (przy tłumieniu 0,99 byłoby celne);
     // kopnięcie 2 z x = 250: linia x = 370 w 42. ticku ruchu, celne, gol w ticku 102 + 42 − 1 = 143;
     // kopnięcie 3 z x = 250 z grawitacją 0,2 w dół: przy x = 370 piłka jest na y ≈ 116, poza słupkiem (64)
-    assert.deepEqual(m.kicks, [{ player: 'A', x: 0, y: 0 }, { player: 'A', x: 250, y: 0 }, { player: 'A', x: 250, y: 0 }]);
-    assert.deepEqual(m.shots, [{ player: 'A', from: { x: 250, y: 0 }, to: { x: 370, y: 0 } }]);
+    assert.deepEqual(old(m.kicks), [{ player: 'A', x: 0, y: 0 }, { player: 'A', x: 250, y: 0 }, { player: 'A', x: 250, y: 0 }]);
+    assert.deepEqual(old(m.shots), [{ player: 'A', from: { x: 250, y: 0 }, to: { x: 370, y: 0 } }]);
     assert.deepEqual(goalsOf(m), [['A', false, 'Red', '1:0']]); // ten sam gracz dwa razy: bez asysty i podania
     // ticki w toku: akcja 1 13..143 (131); w akcji 2 grawitacja rusza piłkę w ticku 301, więc mecz jest
     // w toku od ticku 302, a kopnięcie w ticku 302 już się liczy: 302..360 (59). Razem 190, wszystko Red
@@ -596,8 +629,11 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(m2.stadium.goals.map((g) => g.p0[0]).sort((a, b) => a - b), [-550, 550]);
     assert.deepEqual([m2.redTeam, m2.blueTeam], [['Q', 'R'], ['P']]);
     assert.deepEqual(goalsOf(m2), [['R', 'Q', 'Red', '1:0']]);
-    assert.deepEqual(m2.passes, [{ player: 'Q', shot: { x: 450, y: 0, vx: 5, vy: 0 }, lastShot: { player: 'Q', x: 0, y: 0 } }]);
-    assert.deepEqual(m2.shots, [{ player: 'R', from: { x: 450, y: 0 }, to: { x: 550, y: 0 } }]);
+    assert.deepEqual(old(m2.passes), [{ player: 'Q', shot: { x: 450, y: 0, vx: 5, vy: 0 }, lastShot: { player: 'Q', x: 0, y: 0 } }]);
+    assert.deepEqual(m2.passes.map((p) => [p.receiver, p.intercepted]), [['R', false]]);
+    assert.deepEqual(old(m2.shots), [{ player: 'R', from: { x: 450, y: 0 }, to: { x: 550, y: 0 } }]);
+    // czas gry liczy się od zera w każdym meczu; tick powtórki biegnie dalej
+    assert.deepEqual(timesOf(m2.kicks), [[322, 0], [332, 9]]); // mecz 2 w toku od ticku 323
     // ticki w toku 323..354 (32), wszystkie Red
     assert.deepEqual(teamStats(m2), {
       scoreRed: 1, scoreBlue: 0, kicksRed: 2, kicksBlue: 0, shotsRed: 1, shotsBlue: 0,
@@ -607,7 +643,7 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.deepEqual(r.goalTimes.map((g) => [g.match, g.replayTick]), [[0, 146], [1, 354]]);
   });
 
-  it('mid-match: nagranie od środka meczu, gole bez kopnięcia mają nieznanego strzelca (TD-046)', async () => {
+  it('mid-match: nagranie od środka meczu; gol bez dotknięcia ma nieznanego strzelca, gol ciałem ma strzelca (TD-046)', async () => {
     const { createReplay } = await loadCore();
     // stan na starcie nagrania: mecz w toku, 1:0 dla Red w grze (Pb = gole Red, Kb = gole Blue)
     const game = createReplay(bytesOf('mid-match')).T.K;
@@ -616,20 +652,79 @@ describe('syntetyczne powtórki (B-19)', () => {
     assert.equal(r.matches.length, 1);
     const m = r.matches[0];
     // gol 1: piłka kopnięta przed nagraniem, gol samobójczy B w ticku 126 nagrania; gol 2: B wpycha piłkę
-    // ciałem do bramki Red; gol 3: A z rozpoczęcia (tick 602, gol w ticku 736). Strzelec gola 1 i 2 nieznany
-    assert.deepEqual(goalsOf(m), [[null, false, 'Red', '1:0'], [null, false, 'Blue', '1:1'], ['A', false, 'Red', '2:1']]);
+    // ciałem do bramki Red; gol 3: A z rozpoczęcia (tick 602, gol w ticku 736). Strzelec gola 1 nieznany (nikt
+    // w nagraniu nie dotknął piłki); gol 2 ma strzelca B: ostatni dotykający, choć nie kopnął (TD-046)
+    assert.deepEqual(goalsOf(m), [[null, false, 'Red', '1:0'], ['B', false, 'Blue', '1:1'], ['A', false, 'Red', '2:1']]);
+    assert.deepEqual(m.goals.map((g) => g.lastKicker), [null, null, 'A']);
     assert.ok(m.goals[0].ballCoord && m.goals[1].ballCoord);
     assert.equal(r.goalTimes[0].replayTick, 126);
     assert.equal(r.goalTimes[2].replayTick, 736);
     // decyzja 41: wynik liczy gole z nagrania; scoreAtStart to wynik z gry na starcie (1:0 sprzed nagrania)
     assert.deepEqual(pick(m, ['scoreRed', 'scoreBlue', 'scoreAtStart']), { scoreRed: 2, scoreBlue: 1, scoreAtStart: [1, 0] });
-    assert.deepEqual(m.kicks, [{ player: 'A', x: 0, y: 0 }]);
+    assert.deepEqual(old(m.kicks), [{ player: 'A', x: 0, y: 0 }]);
     // posiadanie tylko po kopnięciu A: ticki 603..736 (134); przed nim nikt w akcji nie kopnął
     assert.deepEqual(pick(m, ['possRed', 'possBlue', 'passesRed', 'passesBlue', 'shotsRed', 'shotsBlue']), {
       possRed: 134, possBlue: 0, passesRed: 0, passesBlue: 0, shotsRed: 1, shotsBlue: 0,
     });
     assert.deepEqual([m.redTeam, m.blueTeam], [['A'], ['B']]);
-    assert.deepEqual(countersOf(m), [['A', 1, 0, 1], ['B', 0, 0, 0]]);
+    assert.deepEqual(countersOf(m), [['A', 1, 0, 1], ['B', 1, 0, 0]]);
+  });
+
+  it('own-goal: strzelec to ostatni dotykający, także ciałem; rywal jako ostatni = gol samobójczy (TD-046)', async () => {
+    const m = (await load('own-goal')).matches[0];
+    // gol 1: A podaje (tick 12), B dotyka ciałem (tick 31) i piłka wpada: strzelec B, asysta A (dawniej A bez asysty)
+    // gol 2: A kopie obok słupka (tick 242), D (Blue) dotyka ciałem (tick 261), piłka wpada do bramki Blue
+    assert.deepEqual(goalsOf(m), [['B', 'A', 'Red', '1:0'], ['D (own goal)', false, 'Red', '2:0']]);
+    assert.deepEqual(m.goals.map((g) => [g.lastKicker, g.ownGoal, g.tick]), [['A', false, 58], ['A', true, 288]]);
+    // strzał i asysta gola z dotknięcia: pozycja piłki w chwili dotknięcia
+    assert.deepEqual(m.goals[0].shot, { player: 'B', x: 300, y: 0 });
+    assert.deepEqual(m.goals[0].assist.shot, { player: 'A', x: 0, y: 0 });
+    assert.deepEqual(m.shots, []); // oba kopnięcia A niecelne
+    assert.deepEqual(countersOf(m), [['A', 0, 1, 2], ['B', 1, 0, 0], ['D', 0, 0, 1]]);
+    assert.deepEqual(m.passes, []); // podanie liczy się dalej z kopnięć (B nie kopnął)
+  });
+
+  it('saves: obrona po celnym strzale; gol mimo dotknięcia bramkarza nie jest obroną i zostaje strzelcowi (B-27)', async () => {
+    const m = (await load('saves')).matches[0];
+    // strzał 1 z rozpoczęcia (tick 12), D dotyka piłki w ticku 51 (czas gry 51 − 13 = 38) przy x = 330
+    assert.deepEqual(m.saves, [{ player: 'D', team: 'Blue', tick: 51, gameTicks: 38, x: 330, y: 0, shooter: 'A' }]);
+    assert.deepEqual([m.savesRed, m.savesBlue], [0, 1]);
+    assert.deepEqual(m.player.map((p) => [p.nick, p.saves]), [['A', 0], ['D', 1]]);
+    // strzał 2 (tick 102): D dotyka w ticku 111, piłka wpada w ticku 126: gol A, nie samobójczy D, bez obrony
+    assert.deepEqual(goalsOf(m), [['A', false, 'Red', '1:0']]);
+    assert.deepEqual(m.goals.map((g) => [g.lastKicker, g.ownGoal, g.tick]), [['A', false, 126]]);
+    assert.deepEqual(m.timeline.map((e) => [e.type, e.tick, e.player]), [
+      ['kick', 12, 'A'], ['shot', 12, 'A'], ['save', 51, 'D'], ['kick', 102, 'A'], ['shot', 102, 'A'], ['goal', 126, 'A'],
+    ]);
+  });
+
+  it('receiver: odbiorca podania i przechwyt, sieć podań (B-25)', async () => {
+    const m = (await load('receiver')).matches[0];
+    // 1: A (tick 12) → rywal D dotyka (21) → B kopie (32): odbiorca B, przechwyt
+    // 2: B (32) → C dotyka ciałem (51) → A kopie (62): odbiorca C (pierwszy z drużyny, który dotknął)
+    // 3: A (62) → B dotyka ciałem (71) i kopie (82): odbiorca B
+    assert.deepEqual(m.passes.map((p) => [p.player, p.receiver, p.intercepted, p.tick, p.gameTicks]), [
+      ['A', 'B', true, 12, 0], ['B', 'C', false, 32, 19], ['A', 'B', false, 62, 49],
+    ]);
+    assert.deepEqual(pick(m, ['passesRed', 'passesBlue']), { passesRed: 3, passesBlue: 0 });
+    assert.deepEqual(m.passNetwork, { Red: [{ from: 'A', to: 'B', count: 2 }, { from: 'B', to: 'C', count: 1 }], Blue: [] });
+  });
+
+  it('heatmapGrid: siatka 64 × 32 na boisko + 10%, próbka co 6 ticków meczu w toku (B-23)', async () => {
+    const m = (await load('classic')).matches[0];
+    const g = m.heatmapGrid;
+    // tło Classic 370 × 170 (połowy) + 10%
+    assert.deepEqual(pick(g, ['cols', 'rows', 'xMin', 'xMax', 'yMin', 'yMax', 'sampleEvery']), { cols: 64, rows: 32, xMin: -407, xMax: 407, yMin: -187, yMax: 187, sampleEvery: 6 });
+    assert.deepEqual(g.players.map((p) => [p.nick, p.team]), [['Red1', 'Red'], ['Red2', 'Red'], ['Blue1', 'Blue']]);
+    // czas gry 0..218: próbki w 0, 6, …, 216 = 37 na gracza
+    for (const p of g.players) {
+      assert.ok(Array.isArray(p.counts) && p.counts.length === 64 * 32);
+      assert.equal(p.counts.reduce((a, b) => a + b, 0), 37);
+    }
+    // komórka punktu (x, y): kolumna floor((x + 407) · 64 / 814), wiersz floor((y + 187) · 32 / 374)
+    const cell = (x, y) => Math.floor((y + 187) * 32 / 374) * 64 + Math.floor((x + 407) * 64 / 814);
+    // Red1 stoi w (-300, -150) od ticku 30 do gola (czas gry 17..46: próbki 18, 24, …, 42 = 5)
+    assert.ok(g.players[0].counts[cell(-300, -150)] >= 5);
   });
 
   // B-12: pełny plik (nie sam nagłówek) z wersją 4: dekoder odrzuca go po numerze wersji, a Web Worker
@@ -707,7 +802,8 @@ describe('celny strzał (shotTarget)', () => {
     stats.detach();
     const [m] = stats.match;
     assert.equal(m.shotsRed, 1);
-    assert.deepEqual(m.shots, [{ player: 'a', from: { x: 0, y: 10 }, to: { x: 450, y: 10 } }]);
+    // bez powtórki (options.replay) tick jest null; czas gry z meczu (przed startem: -1 + 1)
+    assert.deepEqual(m.shots, [{ player: 'a', from: { x: 0, y: 10 }, to: { x: 450, y: 10 }, team: 'Red', speed: 5, tick: null, gameTicks: 0 }]);
   });
 });
 

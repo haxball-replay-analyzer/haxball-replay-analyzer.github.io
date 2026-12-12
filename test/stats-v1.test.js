@@ -1,4 +1,4 @@
-// Testy przelicznika toStatsV1 w @hbra/replay-core (plan-api.md, schemat v1.1).
+// Testy przelicznika toStatsV1 w @hbra/replay-core (plan-api.md, schemat v1.2).
 //   npm test
 //   HBRA_UPDATE_FIXTURES=1 npm test
 'use strict';
@@ -53,6 +53,7 @@ describe('toStatsV1: próbki publiczne i niezmienniki', () => {
         assert.equal(sum('kicks'), m.teamStats.kicks.red + m.teamStats.kicks.blue);
         assert.equal(sum('passes'), m.teamStats.passes.red + m.teamStats.passes.blue);
         assert.equal(sum('shotsOnGoal'), m.teamStats.shotsOnGoal.red + m.teamStats.shotsOnGoal.blue);
+        assert.equal(sum('saves'), m.teamStats.saves.red + m.teamStats.saves.blue); // 1.2 (B-27)
         assert.equal(m.stadium.family, null);
       }
 
@@ -106,6 +107,18 @@ describe('toStatsV1: próbki syntetyczne i przypadki brzegowe', () => {
         assert.ok(g.gameTicks === null || Number.isInteger(g.gameTicks));
       }
     }
+  });
+
+  it('saves (1.2, B-27): obrony gracza i drużyny z próbki saves', async () => {
+    const { analyzeReplay, toStatsV1, STATS_V1_SCHEMA_VERSION } = await loadCore();
+    const bytes = readBytes(path.join(SYNTHETIC, 'saves.hbr2'));
+    const v1 = toStatsV1(analyzeReplay(bytes, { collectPlayerPos: false }), bytes);
+    assert.equal(STATS_V1_SCHEMA_VERSION, '1.2');
+    const [m] = v1.matches;
+    assert.deepEqual(m.teamStats.saves, { red: 0, blue: 1 });
+    assert.deepEqual(m.players.map((p) => [p.nick, p.saves]), [['A', 0], ['D', 1]]);
+    // gol po dotknięciu bramkarza: strzelec A, nie gol samobójczy
+    assert.deepEqual(m.goals.map((g) => [g.scorer, g.ownGoal]), [['A', false]]);
   });
 
   it('race (1.1): null bez wyścigu i bez okrążeń; pełna klasyfikacja, fastestLap bez bota, limity sesji i kierowców', async () => {
