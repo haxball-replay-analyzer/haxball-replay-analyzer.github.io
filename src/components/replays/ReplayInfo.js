@@ -69,7 +69,7 @@ function ReplayInfo(props) {
   // B-52: profil meczu („3v3 Big”); profil z ocenami graczy dostaje podpowiedź.
   const profile = !isRace && match ? listMatchProfile(match, players, { connectedHalves: Boolean(replay.ConnectedHalves) }) : null;
   const mode = isRace ? 'Racing' : profile ? profile.label : null;
-  const modeTitle = profile && profile.key && PROFILE_LABELS[profile.key] ? 'Match profile with player ratings' : 'Match profile';
+  const modeTitle = profile && profile.key && PROFILE_LABELS[profile.key] ? 'Match profile (supports player ratings)' : 'Match profile';
   const unit = isRace ? 'session' : 'match';
   const sent = replay.SentDate ? new Date(replay.SentDate) : null;
   const views = replay.ViewsCount + (replay.ViewsCount === 1 ? ' view' : ' views');
