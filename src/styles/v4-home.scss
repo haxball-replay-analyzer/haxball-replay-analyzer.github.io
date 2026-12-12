@@ -751,3 +751,12 @@ $v4-link: #8fb4f5;
     display: none;
   }
 }
+
+// B-36, TD-033: informacja o braku sieci
+.v4-offline {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: rgba(184, 134, 11, 0.25);
+  border: 1px solid darkgoldenrod;
+  font-size: 13px;
+}

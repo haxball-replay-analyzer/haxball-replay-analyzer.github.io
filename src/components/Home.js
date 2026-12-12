@@ -199,6 +199,7 @@ function Home() {
   const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
   // v4: ServerStatus — przy scalaniu z pakietem LISTA stan serwera z src/components/replays/ServerStatus.js
   const serverOnline = SOCKET_URL !== null && readyState === ReadyState.OPEN;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).
@@ -829,6 +830,31 @@ function Home() {
     checkParams();
   }
 
+  // B-36: plik .hbr2 otwarty z systemu w zainstalowanej aplikacji (manifest.json, file_handlers).
+  const incomingFileRef = useRef(handleIncomingFile);
+  incomingFileRef.current = handleIncomingFile;
+  useEffect(() => {
+    if (!('launchQueue' in window) || typeof window.launchQueue.setConsumer !== 'function') return;
+    window.launchQueue.setConsumer(async (params) => {
+      const handle = params && params.files && params.files[0];
+      if (!handle) return;
+      const file = await handle.getFile().catch(() => null);
+      if (file) incomingFileRef.current(file);
+    });
+  }, []);
+
+  // B-36, TD-033: bez sieci strona działa z pamięci podręcznej Service Workera; informacja na stronie głównej.
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => {
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
+    };
+  }, []);
+
   // B-14: „Highlights” pobiera raz listę najnowszych powtórek, gdy połączenie z serwerem jest otwarte.
   useEffect(() => {
     if (!serverOnline || highlightsRequestedRef.current) return;
@@ -852,6 +878,7 @@ function Home() {
       <div className='roomlist-view v4-home' style={{ zIndex: 5 }}>
         <HomePage
           onFileInput={handleChange}
+          offline={!online}
           uploads={uploadsPossible}
           unlisted={unlisted}
           onUnlistedChange={setUnlisted}

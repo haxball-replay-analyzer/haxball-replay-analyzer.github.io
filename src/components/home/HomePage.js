@@ -59,6 +59,7 @@ export function ModeSegment({ modes, override, onOverride, onAction }) {
 // stan z src/components/replays/ServerStatus.js).
 //
 //   onFileInput(ev)     zmiana <input type=file> (ten sam plik wybrany drugi raz też działa: Home czyści value)
+//   offline             przeglądarka bez sieci (B-36, TD-033): informacja nad przyciskiem
 //   uploads             plik pójdzie na serwer (PrivacyNote)
 //   unlisted, onUnlistedChange   pole „Don't add this replay to the public list” (B-13)
 //   serverOnline        serwer powtórek działa (listy, „Highlights”)
@@ -68,7 +69,7 @@ export function ModeSegment({ modes, override, onOverride, onAction }) {
 //   onOpenApi()         podstrona API (B-16)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
-  onFileInput, uploads, unlisted, onUnlistedChange, serverOnline, highlights, onWatchHighlight,
+  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, onWatchHighlight,
   onShowReplays, onOpenLink, onOpenApi, segment
 }) {
   const [link, setLink] = useState('');
@@ -86,6 +87,11 @@ function HomePage({
       <div className='v4-row'>
         <section className='v4-panel v4-load' aria-labelledby='v4-load-title'>
           <h1 id='v4-load-title' className='v4-load-title'>Analyze a HaxBall replay</h1>
+          {offline && (
+            <p className='v4-offline' role='status'>
+              You are offline. Replays from your disk still open if this page was opened online before; the player needs its game files saved from that visit.
+            </p>
+          )}
           <div className='file-btn v4-file-btn'>
             <label htmlFor='replayfile' className='v4-btn-main'>
               <svg aria-hidden='true' width='30' height='30' viewBox='0 0 44 44' fill='none' stroke='currentColor' strokeWidth='3.5' strokeLinecap='round' strokeLinejoin='round'>
