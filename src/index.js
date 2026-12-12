@@ -20,6 +20,8 @@ export {
   smoothClosed
 } from './stats/raceGeometry.js';
 export { STADIUM_SUMMARY_VERSION, stadiumSummary } from './stadiumFamily.js';
+export { createHeatmapGrid, heatmapCell, HEATMAP_COLS, HEATMAP_ROWS, HEATMAP_SAMPLE_EVERY } from './stats/heatmapGrid.js';
+export { buildPassNetwork } from './stats/passNetwork.js';
 export { toStatsV1, STATS_V1_SCHEMA_VERSION, ANALYZER_VERSION, RACE_V1_MAX_DRIVERS } from './stats/v1.js';
 export { packAnalysis, unpackAnalysis, packPlayerPos, unpackPlayerPos } from './transfer.js';
 export { trimReplay, readReplayContainer, writeReplayContainer } from './trim.js';

@@ -164,7 +164,7 @@ function analyze(bytes, options) {
   var t1 = performance.now(),
     steps = 0,
     target = rep.mf,
-    stats = createFootballStats({ collectPlayerPos: collectPlayerPos });
+    stats = createFootballStats({ collectPlayerPos: collectPlayerPos, replay: rep });
   stats.attach(rep.T);
   var eventCollectors = [],
     tickCollectors = [],
@@ -184,7 +184,7 @@ function analyze(bytes, options) {
       seenMatches = 0,
       seenGoals = 0;
     function watchGoals() {
-      var match = stats.match;
+      var match = stats.rawMatch; // bez syncPlayers: tylko liczba meczów i goli
       match.length !== seenMatches && (seenMatches = match.length, seenGoals = 0);
       for (var cur = match[match.length - 1]; cur.goals.length > seenGoals;) goalTimes.push({ match: match.length - 1, goal: seenGoals, replayTick: rep.Y, gameTicks: cur.gameTicks, time: parseTime(cur.gameTicks) }), seenGoals++
     }
@@ -210,6 +210,7 @@ function analyze(bytes, options) {
       }
       onProgress && 0 === steps % progressEvery && onProgress(rep.Y / target)
     }
+    stats.finish(); // timeline, passNetwork, heatmapGrid (U2)
     // koniec symulacji = 1; raport co progressEvery ticków zwykle kończy się niżej (wyścig: 98%, TD-041)
     onProgress && 0 !== steps % progressEvery && onProgress(1);
   } finally {
