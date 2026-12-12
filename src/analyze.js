@@ -71,6 +71,7 @@ function normalizeDecoderError(e, maxInflatedBytes) {
 //   options.simulate (domyślnie true): false = tylko nagłówek, znaczniki i zdarzenia
 //   options.positionsEvery: co ile ticków zapisać pozycje piłki i graczy (0 = wcale)
 //   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM)
+//   options.xgFeatures (domyślnie false): strzały z surowymi cechami modelu xG (shots[k].xgFeatures, B-21)
 //   options.collectors: dodatkowi słuchacze pokoju ({ attach(room), detach() }), np. inne statystyki
 //   options.onProgress(ułamek), options.progressEvery (ticki, domyślnie 6000); ostatni raport to 1
 //   options.maxTicks: limit długości z nagłówka (domyślnie 12 h gry); przy simulate przekroczony
@@ -164,7 +165,7 @@ function analyze(bytes, options) {
   var t1 = performance.now(),
     steps = 0,
     target = rep.mf,
-    stats = createFootballStats({ collectPlayerPos: collectPlayerPos, replay: rep });
+    stats = createFootballStats({ collectPlayerPos: collectPlayerPos, replay: rep, xgFeatures: !!options.xgFeatures });
   stats.attach(rep.T);
   var eventCollectors = [],
     tickCollectors = [],
@@ -210,7 +211,7 @@ function analyze(bytes, options) {
       }
       onProgress && 0 === steps % progressEvery && onProgress(rep.Y / target)
     }
-    stats.finish(); // timeline, passNetwork, heatmapGrid (U2)
+    stats.finish(); // timeline, passNetwork, heatmapGrid (U2), xG (B-21)
     // koniec symulacji = 1; raport co progressEvery ticków zwykle kończy się niżej (wyścig: 98%, TD-041)
     onProgress && 0 !== steps % progressEvery && onProgress(1);
   } finally {
