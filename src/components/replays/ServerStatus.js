@@ -102,7 +102,8 @@ function startProbe() {
       clearTimeout(timer);
       ws.onopen = ws.onerror = ws.onclose = null;
       try { ws.close(1000); } catch { /* już zamknięte */ }
-      if (result !== null && !reported) setSnapshot({ ...result, source: 'probe' });
+      // Odpowiedź serwera na zapytanie (`request`) jest pewniejsza niż próba.
+      if (result !== null && !reported && snapshot.source !== 'request') setSnapshot({ ...result, source: 'probe' });
     }
   };
   probe = current;
