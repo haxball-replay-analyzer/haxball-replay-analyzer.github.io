@@ -5632,6 +5632,10 @@ x.fj = function (a) {
     }),
       b]).then(function () {
         gameResources.ready = true;
+        var fieldTex = { grass: n.Ko, concrete: n.Vn, concrete2: n.Tn };
+        fieldTextureListeners.splice(0).forEach(function (fn) {
+          try { fn(fieldTex); } catch (err) { console.error(err); }
+        });
         x.us(a);
         // powtórka wczytana, zanim doszły zasoby: odtwarzacz teraz
         var pending = gameResources.pending;
@@ -5651,6 +5655,20 @@ x.fj = function (a) {
 };
 // zasoby gry z res.dat (dźwięki, obrazki boiska); bez nich odtwarzacz nie ruszy, statystyki tak
 var gameResources = { ready: false, error: null, pending: null };
+var fieldTextureListeners = [];
+export function getFieldTextures() {
+  return gameResources.ready ? { grass: n.Ko, concrete: n.Vn, concrete2: n.Tn } : null;
+}
+export function onFieldTexturesReady(fn) {
+  if (gameResources.ready) {
+    fn(getFieldTextures());
+    return function () {};
+  }
+  fieldTextureListeners.push(fn);
+  return function () {
+    fieldTextureListeners = fieldTextureListeners.filter(function (f) { return f !== fn; });
+  };
+}
 var RESOURCES_ERROR_MESSAGE = 'Error: game resources didn\'t load, so the replay player can\'t start. Check your connection and refresh the page.';
 // kontener okien (x.La); tworzony przy pierwszym użyciu, żeby komunikat błędu działał także przed x.us
 x.kontener = function () {

@@ -1215,4 +1215,71 @@ describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
       assert.throws(() => createReplay(sample), (e) => e instanceof Error && e.code === 'corrupt_replay');
     }
   });
+
+  it('watchGoals nie dubluje goli po usunięciu pustego meczu (gameTicks == -1)', async () => {
+    const { analyzeReplay } = await loadCore();
+    const { fa, h, w, m, kc, p, oa, S, Ma, La, Ga, ob } = await import('@hbra/replay-core/haxball');
+    const pako = require('pako');
+    kc.fj();
+    const st = new h();
+    st.ad('Classic', 420, 200, 370, 170, 64, 75);
+    const room = new fa();
+    room.S = st;
+    const ev = w.ha(4096);
+    const mk = w.ha(16);
+    let tick = 0;
+    let lastEv = 0;
+    mk.Ub(0);
+    room.ga(ev);
+    const act = (a, from = 0) => {
+      a.P = from;
+      a.apply(room);
+      ev.lb(tick - lastEv);
+      lastEv = tick;
+      ev.Ub(a.P);
+      m.lj(a, ev);
+    };
+    const to = (t) => { while (tick < t) { tick++; room.C(1); } };
+    const disc = (isPlayer, idx, props) => {
+      const a = new ob();
+      a.ze = idx;
+      a.Sm = isPlayer;
+      a.Ka = ['x', 'y', 'xspeed', 'yspeed', 'xgravity', 'ygravity', 'radius', 'bCoef', 'invMass', 'damping'].map((k) => (k in props ? props[k] : null));
+      a.Rc = [null, null, null];
+      act(a);
+    };
+    const inp = (id, bits) => { const a = new Ga(); a.input = bits; act(a, id); };
+    act(oa.la(1, 'Red1', 'pl', null));
+    act(S.la(1, p.fa));
+    act(new Ma());
+    // Kopnięcie z rozpoczęcia w prawo (tick 10..11) i strzał przed linią bramkową (tick 20)
+    to(10);
+    disc(true, 1, { x: -27, y: 0, xspeed: 0, yspeed: 0 });
+    inp(1, 16);
+    to(11);
+    inp(1, 0);
+    to(20);
+    disc(false, 0, { x: 350, y: 0, xspeed: 10, yspeed: 0 });
+    to(50);
+    act(new La());
+    // Krótki pusty „mecz” (np. ekran formacji bez wznowienia, gameTicks = -1) -> football.js go usuwa w vf
+    to(60);
+    act(new Ma());
+    to(70);
+    act(new La());
+    to(80);
+    mk.o.setUint16(0, 0, mk.Sa);
+    mk.Vb(ev.Sb());
+    const z = pako.deflateRaw(mk.Sb());
+    const out = w.ha(z.byteLength + 32);
+    out.Og('HBR2');
+    out.tb(3);
+    out.tb(tick);
+    out.Vb(z);
+    const res = analyzeReplay(out.Sb(), { collectPlayerPos: false });
+    assert.equal(res.matches.length, 1);
+    assert.equal(res.matches[0].goals.length, 1);
+    assert.equal(res.goalTimes.length, 1, 'goalTimes nie może zawierać duplikatu z końca pustego meczu');
+    assert.ok(res.goalTimes[0].replayTick < 50);
+  });
 });

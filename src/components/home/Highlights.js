@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createReplay } from "@hbra/replay-core";
 import { podiumTime } from "../replays/MatchInfo";
-import { drawStadium } from "../game stats/StadiumCanvas";
+import { getFieldTextures, onFieldTexturesReady } from "../../game2";
 
 // B-14 (makieta A2, decyzja 19, R1 + D1): „Highlights” na całą szerokość — połączenie kart z animacją i paskiem
-// postępu z lekkim mini-odtwarzaczem Canvas opartym na @hbra/replay-core i StadiumCanvas (bez edycji src/game2.js).
+// postępu z lekkim mini-odtwarzaczem Canvas opartym na @hbra/replay-core i wiernym rysowaniem HaxBalla z game2.js.
 // Gdy serwer nie ma jeszcze klipów z migracji 016, komponent bezpiecznie pokazuje zastępcze karty z listy publicznej.
 
 const ROTATE_MS = 6000;
-const MIN_CLIP_MS = 5000;
+const TRANSITION_MS = 800;
+const MIN_CLIP_MS = 4000;
 const MAX_CLIP_MS = 8000;
 const MAX_ITEMS = 6;
-const STADIUM_CACHE_SCALE = 1;
 const TEAM_SHOWN = 4; // tyle nicków na drużynę w wierszu „Public replays”, reszta jako „+N”
 const OWN_GOAL = '(own goal)';
 
@@ -96,55 +96,182 @@ export function timeAgo(date) {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+const clipBytesCache = new Map();
+
 function base64ToBytes(b64) {
+  let bytes = clipBytesCache.get(b64);
+  if (bytes) return bytes;
   const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
+  bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (clipBytesCache.size >= 24) clipBytesCache.delete(clipBytesCache.keys().next().value);
+  clipBytesCache.set(b64, bytes);
   return bytes;
 }
 
-function hexColor(x) {
-  if (x == null || x < 0) return 'transparent';
-  if (x === 0) return '000000';
-  return (x >>> 0).toString(16).padStart(6, '0').slice(-6);
+function rgbOf(color, fallback = '#718c5a') {
+  if (typeof color !== 'number' || color < 0) return fallback;
+  const c = color >>> 0;
+  return `rgb(${(c & 0xff0000) >>> 16},${(c & 0xff00) >>> 8},${c & 0xff})`;
 }
 
-// Konwersja wewnętrznego stadionu `room.S` na kształt .hbs wymagany przez StadiumCanvas.drawStadium.
-function roomStadiumToHbs(st) {
-  if (!st) return false;
-  const vertexes = (st.J || []).map((v) => ({ x: v.a.x, y: v.a.y }));
-  const segments = (st.U || []).map((s) => {
-    let v0 = s.W && typeof s.W.ud === 'number' ? s.W.ud : 0;
-    let v1 = s.ca && typeof s.ca.ud === 'number' ? s.ca.ud : 0;
-    if (v0 === 0 && v1 === 0 && s.W && s.ca) {
-      for (let j = 0; j < vertexes.length; j++) {
-        if (vertexes[j].x === s.W.a.x && vertexes[j].y === s.W.a.y) v0 = j;
-        else if (vertexes[j].x === s.ca.a.x && vertexes[j].y === s.ca.a.y) v1 = j;
+const patternCache = new WeakMap();
+
+// Prawdziwe wzory z `res.dat` (`grass.png`, `concrete.png`, `concrete2.png`), tworzone dopiero po załadowaniu.
+function pitchPatterns(ctx, tex) {
+  if (!tex || !tex.grass || !tex.concrete || !tex.concrete2) {
+    return { grass: null, concrete: null, concrete2: null };
+  }
+  let byTex = patternCache.get(ctx);
+  if (byTex && byTex.tex === tex) return byTex.patterns;
+  const patterns = {
+    grass: ctx.createPattern(tex.grass, null),
+    concrete: ctx.createPattern(tex.concrete, null),
+    concrete2: ctx.createPattern(tex.concrete2, null)
+  };
+  patternCache.set(ctx, { tex, patterns });
+  return patterns;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+  const right = x + w;
+  const bottom = y + h;
+  ctx.beginPath();
+  ctx.moveTo(right - rad, y);
+  ctx.arcTo(right, y, right, y + rad, rad);
+  ctx.lineTo(right, bottom - rad);
+  ctx.arcTo(right, bottom, right - rad, bottom, rad);
+  ctx.lineTo(x + rad, bottom);
+  ctx.arcTo(x, bottom, x, bottom - rad, rad);
+  ctx.lineTo(x, y + rad);
+  ctx.arcTo(x, y, x + rad, y, rad);
+  ctx.closePath();
+}
+
+// Wierny odpowiednik `Sq` z game2.js: identyczne wzory z `res.dat` (z `scale(2, 2)` i wyłączonym wygładzaniem),
+// kolory tła i obsługa `ld = 1` (grass), `ld = 2` (hockey / wyścigi) oraz `ld = 0` (`none` / własny kolor).
+function drawWorldBackground(ctx, st, cam, canvasW, canvasH, tex) {
+  const pat = pitchPatterns(ctx, tex);
+  const ld = st ? st.ld : 1;
+  const c = st ? (st.Td || 0) : 370;
+  const d = st ? (st.Sd || 0) : 170;
+  const uc = st ? (st.Uc || 0) : 0;
+  const kd = st ? (st.kd || 0) : 75;
+  ctx.imageSmoothingEnabled = false;
+
+  if (ld === 1) {
+    ctx.save();
+    ctx.resetTransform();
+    ctx.fillStyle = st && typeof st.jd === 'number' && st.jd >= 0 ? rgbOf(st.jd) : '#718c5a';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    ctx.restore();
+    if (c > 0 && d > 0) {
+      ctx.strokeStyle = '#C7E6BD';
+      ctx.lineWidth = 3;
+      drawRoundedRect(ctx, -c, -d, 2 * c, 2 * d, uc);
+      ctx.save();
+      ctx.scale(2, 2);
+      ctx.fillStyle = pat.grass || '#718c5a';
+      ctx.fill();
+      ctx.restore();
+      ctx.moveTo(0, -d);
+      ctx.lineTo(0, d);
+      ctx.stroke();
+      if (kd > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, kd, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
-    const curve = 0 !== 0 * s.vb ? 0 : (114.59155902616465 * Math.atan(1 / s.vb));
-    return { v0, v1, curve, vis: s.Za !== false, color: hexColor(s.R) };
-  });
-  const discs = (st.F || []).slice(1).map((d) => ({
-    pos: [d.a.x, d.a.y],
-    radius: d.Z,
-    color: hexColor(d.R)
-  }));
-  return {
-    width: st.$b || 420,
-    height: st.qc || 200,
-    bg: {
-      type: st.ld === 1 ? 'grass' : (st.ld === 2 ? 'hockey' : 'none'),
-      width: st.Td || 0,
-      height: st.Sd || 0,
-      kickOffRadius: st.kd || 0,
-      cornerRadius: st.Uc || 0,
-      color: hexColor(st.jd)
-    },
-    vertexes,
-    segments,
-    discs
-  };
+  } else if (ld === 2) {
+    // Tło hockey (ld = 2, w tym tory wyścigowe) zawsze rysuje beton z res.dat (`concrete2.png` + `concrete.png`), ignorując st.jd.
+    ctx.strokeStyle = '#E9CC6E';
+    ctx.lineWidth = 3;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cam.x - 10000, cam.y - 10000, 20000, 20000);
+    ctx.scale(2, 2);
+    ctx.fillStyle = pat.concrete2 || '#555555';
+    ctx.fill();
+    ctx.restore();
+    if (c > 0 && d > 0) {
+      ctx.save();
+      drawRoundedRect(ctx, -c, -d, 2 * c, 2 * d, uc);
+      ctx.scale(2, 2);
+      ctx.fillStyle = pat.concrete || '#555555';
+      ctx.fill();
+      ctx.restore();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -d);
+      ctx.setLineDash([15, 15]);
+      ctx.lineTo(0, d);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const fe = st && typeof st.Fe === 'number' ? st.Fe : 0;
+      const lineX = fe < uc ? 0 : c - fe;
+      const drawHalf = (color, xLine, ccw) => {
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.arc(0, 0, kd, -Math.PI / 2, Math.PI / 2, ccw);
+        if (xLine !== 0) {
+          ctx.moveTo(xLine, -d);
+          ctx.lineTo(xLine, d);
+        }
+        ctx.stroke();
+      };
+      drawHalf('#85ACF3', lineX, false);
+      drawHalf('#E18977', -lineX, true);
+    }
+  } else {
+    ctx.save();
+    ctx.resetTransform();
+    ctx.fillStyle = st && typeof st.jd === 'number' && st.jd >= 0 ? rgbOf(st.jd) : '#718c5a';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+    ctx.restore();
+  }
+
+  ctx.imageSmoothingEnabled = true;
+}
+
+// Wierny algorytm segmentów z game2.js Qq: korzysta bezpośrednio ze środka łuku `s.Xd` z silnika HaxBalla.
+function drawSegments(ctx, st) {
+  if (!st || !Array.isArray(st.U)) return;
+  ctx.lineWidth = 3;
+  for (const s of st.U) {
+    if (!s || !s.Za) continue;
+    ctx.beginPath();
+    ctx.strokeStyle = rgbOf(s.R, '#000000');
+    const b = s.W.a;
+    const c = s.ca.a;
+    if (0 !== 0 * s.vb) {
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(c.x, c.y);
+    } else {
+      const ctr = s.Xd;
+      const dx = b.x - ctr.x;
+      const dy = b.y - ctr.y;
+      ctx.arc(ctr.x, ctr.y, Math.hypot(dx, dy), Math.atan2(dy, dx), Math.atan2(c.y - ctr.y, c.x - ctr.x));
+    }
+    ctx.stroke();
+  }
+}
+
+function drawJoints(ctx, discs, joints) {
+  if (!Array.isArray(discs) || !Array.isArray(joints) || joints.length === 0) return;
+  ctx.lineWidth = 3;
+  for (const j of joints) {
+    if (!j || j.R < 0) continue;
+    const a = discs[j.Yd];
+    const b = discs[j.Zd];
+    if (!a || !b || !a.a || !b.a) continue;
+    ctx.beginPath();
+    ctx.strokeStyle = rgbOf(j.R, '#000000');
+    ctx.moveTo(a.a.x, a.a.y);
+    ctx.lineTo(b.a.x, b.a.y);
+    ctx.stroke();
+  }
 }
 
 function stepTick(rep) {
@@ -161,29 +288,20 @@ function teamColorsOf(room, teamId) {
   const rec = room.kb && room.kb[teamId];
   const fb = rec && Array.isArray(rec.fb) && rec.fb.length > 0 ? rec.fb : null;
   const stripes = fb
-    ? fb.map((c) => '#' + hexColor(c))
+    ? fb.map((c) => rgbOf(c, '#ffffff'))
     : [teamId === 1 ? '#e56e56' : '#5689e5'];
-  const avatarColor = rec && rec.ed != null ? '#' + hexColor(rec.ed) : '#ffffff';
+  const avatarColor = rec && rec.ed != null ? rgbOf(rec.ed, '#ffffff') : '#ffffff';
   const angleRad = rec && typeof rec.hd === 'number' ? (rec.hd * Math.PI) / 128 : 0;
   return { stripes, avatarColor, angleRad };
 }
 
-function drawPlayerDisc(ctx, pl, room, isFocus) {
+function drawPlayerDisc(ctx, pl, room) {
+  if (!pl || !pl.H || !pl.H.a || pl.H.Z < 0) return;
   const x = pl.H.a.x;
   const y = pl.H.a.y;
   const r = pl.H.Z || 15;
   const teamId = pl.ea ? pl.ea.$ : 0;
   const { stripes, avatarColor, angleRad } = teamColorsOf(room, teamId);
-
-  if (isFocus) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, r + 5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(245, 200, 76, 0.82)';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.restore();
-  }
 
   ctx.save();
   ctx.beginPath();
@@ -229,34 +347,40 @@ function drawPlayerDisc(ctx, pl, room, isFocus) {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
     ctx.strokeText(pl.w, x, y + r + 5);
-    ctx.fillStyle = isFocus ? '#ffe594' : 'rgba(255, 255, 255, 0.92)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.fillText(pl.w, x, y + r + 5);
     ctx.restore();
   }
 }
 
-function drawClipFrame(ctx, cssW, cssH, dpr, rep, stCache, cam, focusNick, race) {
+function drawOtherDiscs(ctx, discs, playerDiscs) {
+  if (!Array.isArray(discs)) return;
+  ctx.lineWidth = 2;
+  for (const d of discs) {
+    if (!d || !d.a || playerDiscs.has(d)) continue;
+    // W HaxBallu pierwszy dysk spoza graczy o ujemnym promieniu kończy rysowanie pozostałych dysków.
+    if (d.Z < 0) break;
+    ctx.beginPath();
+    ctx.arc(d.a.x, d.a.y, d.Z, 0, Math.PI * 2);
+    if ((d.R | 0) !== -1) {
+      ctx.fillStyle = rgbOf(d.R, '#ffffff');
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+  }
+}
+
+function drawClipFrame(ctx, cssW, cssH, dpr, pw, ph, rep, cam, focusNick, race, tex) {
   const room = rep.T;
   const st = room.S;
-  if (!stCache.hbs || stCache.src !== st) {
-    const hbs = roomStadiumToHbs(st);
-    stCache.src = st;
-    stCache.hbs = hbs;
-    const w = hbs ? Math.max(2, Math.round(hbs.width * 2 * STADIUM_CACHE_SCALE)) : 840;
-    const h = hbs ? Math.max(2, Math.round(hbs.height * 2 * STADIUM_CACHE_SCALE)) : 400;
-    const off = document.createElement('canvas');
-    off.width = w;
-    off.height = h;
-    const octx = off.getContext('2d');
-    if (octx) drawStadium(octx, hbs, STADIUM_CACHE_SCALE, { plain: false });
-    stCache.canvas = off;
-  }
-
-  const hbs = stCache.hbs;
   const players = (room.I || []).filter((pl) => pl && pl.H && pl.H.a);
   const focusPlayer = focusNick ? players.find((pl) => pl.w === focusNick) : null;
   const game = room.K;
-  const ball = game && game.ta && game.ta.F ? game.ta.F[0] : null;
+  const activeState = game && game.ta ? game.ta : null;
+  const discs = activeState && Array.isArray(activeState.F) ? activeState.F : (st && Array.isArray(st.F) ? st.F : []);
+  const joints = activeState && Array.isArray(activeState.pb) ? activeState.pb : (st && Array.isArray(st.pb) ? st.pb : []);
+  const ball = discs[0] || null;
 
   let tx = 0;
   let ty = 0;
@@ -294,45 +418,39 @@ function drawClipFrame(ctx, cssW, cssH, dpr, rep, stCache, cam, focusNick, race)
     cam.y += (ty - cam.y) * 0.14;
   }
 
-  const mapW = hbs ? hbs.width : 420;
-  const mapH = hbs ? hbs.height : 200;
+  const mapW = (st && st.$b) || 420;
+  const mapH = (st && st.qc) || 200;
   const zoom = race
-    ? Math.max(0.68, Math.min(1.05, cssH / 340))
-    : Math.max(0.45, Math.min(0.95, Math.min(cssW / (mapW * 1.45), cssH / (mapH * 1.45))));
+    ? Math.max(0.72, Math.min(1.05, cssH / 340))
+    : Math.max(0.74, Math.min(1.0, cssH / 400));
+
+  const viewW = cssW / zoom;
+  const viewH = cssH / zoom;
+  if (viewW > 2 * mapW) cam.x = 0;
+  else cam.x = Math.max(-mapW + 0.5 * viewW, Math.min(mapW - 0.5 * viewW, cam.x));
+  if (viewH > 2 * mapH) cam.y = 0;
+  else cam.y = Math.max(-mapH + 0.5 * viewH, Math.min(mapH - 0.5 * viewH, cam.y));
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const bgHex = hbs && hbs.bg && /^[A-Fa-f0-9]{6}$/.test(hbs.bg.color) ? '#' + hbs.bg.color : (hbs && hbs.bg && hbs.bg.type === 'hockey' ? '#555555' : '#718c5a');
-  ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, cssW, cssH);
-
   ctx.save();
-  ctx.translate(cssW / 2, cssH * 0.44);
+  ctx.translate(cssW * 0.5, cssH * 0.44);
   ctx.scale(zoom, zoom);
   ctx.translate(-cam.x, -cam.y);
 
-  if (stCache.canvas) {
-    ctx.drawImage(stCache.canvas, -mapW, -mapH, mapW * 2, mapH * 2);
-  }
+  drawWorldBackground(ctx, st, cam, pw, ph, tex);
+  drawSegments(ctx, st);
+  drawJoints(ctx, discs, joints);
 
+  const playerDiscs = new Set();
   for (const pl of players) {
-    drawPlayerDisc(ctx, pl, room, Boolean(focusNick && pl.w === focusNick));
+    if (pl.H) playerDiscs.add(pl.H);
+    drawPlayerDisc(ctx, pl, room);
   }
-
-  if (ball && ball.a) {
-    const br = ball.Z || 10;
-    const bCol = hexColor(ball.R);
-    ctx.beginPath();
-    ctx.arc(ball.a.x, ball.a.y, br, 0, Math.PI * 2);
-    ctx.fillStyle = bCol === 'transparent' ? '#ffffff' : '#' + bCol;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#000000';
-    ctx.stroke();
-  }
+  drawOtherDiscs(ctx, discs, playerDiscs);
   ctx.restore();
 
   if (!race && game) {
-    const gt = Math.max(0, Math.round((game.Hc || 0) / 60));
+    const gt = Math.max(0, Math.floor(game.Hc || 0));
     const mm = Math.floor(gt / 60);
     const ss = gt % 60;
     const label = `${game.Pb || 0} : ${game.Kb || 0} · ${mm}:${ss < 10 ? '0' + ss : ss}`;
@@ -350,11 +468,15 @@ function drawClipFrame(ctx, cssW, cssH, dpr, rep, stCache, cam, focusNick, race)
   }
 }
 
-function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
+function ClipPlayer({ clip, race, focusNick, paused, still, loop }) {
   const canvasRef = useRef(null);
+  const focusRef = useRef(focusNick);
+  focusRef.current = focusNick;
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  // useLayoutEffect rysuje pierwszą klatkę synchronicznie przed pierwszym odmalowaniem ekranu,
+  // dzięki czemu wjeżdżający slajd nie miga pustym tłem.
+  useLayoutEffect(() => {
     setFailed(false);
     if (!clip || typeof clip !== 'string') {
       setFailed(true);
@@ -376,7 +498,6 @@ function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
       return undefined;
     }
 
-    const stCache = { src: null, hbs: null, canvas: null };
     const cam = { x: 0, y: 0, ready: false };
     let rep;
     try {
@@ -386,7 +507,19 @@ function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
       return undefined;
     }
 
-    const state = { rep, bytes, accMs: 0, lastTs: 0, raf: 0, dead: false };
+    const state = {
+      rep,
+      bytes,
+      cam,
+      accMs: 0,
+      lastTs: 0,
+      raf: 0,
+      dead: false,
+      ended: false,
+      lastW: 0,
+      lastH: 0,
+      tex: getFieldTextures()
+    };
 
     function syncSize() {
       const cssW = Math.max(1, Math.floor(canvas.clientWidth || 800));
@@ -394,45 +527,61 @@ function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
       const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? Math.min(window.devicePixelRatio, 2) : 1;
       const pw = Math.floor(cssW * dpr);
       const ph = Math.floor(cssH * dpr);
+      state.lastW = cssW;
+      state.lastH = cssH;
       if (canvas.width !== pw || canvas.height !== ph) {
         canvas.width = pw;
         canvas.height = ph;
       }
-      return { cssW, cssH, dpr };
+      return { cssW, cssH, dpr, pw, ph };
     }
+
+    state.drawNow = () => {
+      const { cssW, cssH, dpr, pw, ph } = syncSize();
+      drawClipFrame(ctx, cssW, cssH, dpr, pw, ph, state.rep, cam, focusRef.current, race, state.tex);
+    };
+
+    const unsubTex = onFieldTexturesReady((tex) => {
+      state.tex = tex;
+      if (!state.dead) state.drawNow();
+    });
 
     if (still) {
       const mid = Math.floor((rep.mf || 0) * 0.5);
       for (let t = 0; t < mid; t++) {
         if (!stepTick(rep)) break;
       }
-      const { cssW, cssH, dpr } = syncSize();
-      drawClipFrame(ctx, cssW, cssH, dpr, rep, stCache, cam, focusNick, race);
-      return undefined;
+      state.drawNow();
+      return () => {
+        state.dead = true;
+        unsubTex();
+      };
     }
 
-    state.drawNow = () => {
-      const { cssW, cssH, dpr } = syncSize();
-      drawClipFrame(ctx, cssW, cssH, dpr, state.rep, stCache, cam, focusNick, race);
-    };
-
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => state.drawNow()) : null;
+    const ro = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          const cw = Math.floor(canvas.clientWidth || 0);
+          const ch = Math.floor(canvas.clientHeight || 0);
+          if (cw > 0 && ch > 0 && (cw !== state.lastW || ch !== state.lastH)) state.drawNow();
+        })
+      : null;
     if (ro) ro.observe(canvas);
     state.drawNow();
     canvas._hbraClip = state;
 
     return () => {
       state.dead = true;
+      unsubTex();
       if (state.raf) cancelAnimationFrame(state.raf);
       if (ro) ro.disconnect();
       if (canvas._hbraClip === state) canvas._hbraClip = null;
     };
-  }, [clip, race, focusNick, still]);
+  }, [clip, race, still]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const state = canvas && canvas._hbraClip;
-    if (!state || still || !active || paused) {
+    if (!state || still || paused || state.ended) {
       if (state && state.raf) {
         cancelAnimationFrame(state.raf);
         state.raf = 0;
@@ -452,16 +601,25 @@ function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
       while (state.accMs >= TICK_MS) {
         state.accMs -= TICK_MS;
         if (!stepTick(state.rep)) {
-          try {
-            state.rep = createReplay(state.bytes);
-          } catch {
+          if (loop) {
+            try {
+              state.rep = createReplay(state.bytes);
+              state.cam.ready = false;
+            } catch {
+              state.ended = true;
+              break;
+            }
+          } else {
+            // Przy wielu slajdach zatrzymujemy klip na ostatniej klatce, żeby przed wyjazdem nie skoczył do ticku 0.
+            state.ended = true;
             break;
           }
         }
         stepped = true;
       }
       if (stepped) state.drawNow();
-      state.raf = requestAnimationFrame(tick);
+      if (!state.ended) state.raf = requestAnimationFrame(tick);
+      else state.raf = 0;
     };
     state.raf = requestAnimationFrame(tick);
     return () => {
@@ -471,7 +629,7 @@ function ClipPlayer({ clip, race, focusNick, active, paused, still }) {
         state.lastTs = 0;
       }
     };
-  }, [clip, active, paused, still]);
+  }, [clip, paused, still, loop]);
 
   if (failed) return <Pitch race={race} />;
   return <canvas ref={canvasRef} className='v4-hl-canvas' aria-hidden='true' />;
@@ -502,8 +660,8 @@ function Pitch({ race }) {
 
 function slideDurationMs(item) {
   if (item && item.clip && Number.isFinite(item.startTick) && Number.isFinite(item.endTick) && item.endTick > item.startTick) {
-    const ms = Math.round(((item.endTick - item.startTick) * 1000) / 60);
-    return Math.max(MIN_CLIP_MS, Math.min(MAX_CLIP_MS, ms));
+    const clipMs = Math.round(((item.endTick - item.startTick) * 1000) / 60);
+    return Math.max(MIN_CLIP_MS, Math.min(MAX_CLIP_MS, clipMs - TRANSITION_MS));
   }
   return ROTATE_MS;
 }
@@ -546,11 +704,13 @@ function Highlights({ items, onWatch }) {
         ];
 
     return (
-      <article key={cls === 'v4-hl-out' ? it.key + '-out' : it.key} className={'v4-hl-slide ' + cls} aria-label={cls === 'v4-hl-out' ? undefined : `Highlight ${i + 1} of ${count}`}
+      <article key={it.key} className={'v4-hl-slide ' + cls} aria-label={cls === 'v4-hl-out' ? undefined : `Highlight ${i + 1} of ${count}`}
         aria-hidden={cls === 'v4-hl-out' ? true : undefined}
-        onAnimationEnd={cls === 'v4-hl-out' ? () => setPrev(null) : undefined}>
+        onAnimationEnd={cls === 'v4-hl-in' ? (e) => {
+          if (e.target === e.currentTarget && e.animationName === 'v4-hl-from-right') setPrev(null);
+        } : undefined}>
         {it.clip ? (
-          <ClipPlayer clip={it.clip} race={it.race} focusNick={it.focusNick} active={cls !== 'v4-hl-out'} paused={paused} still={still} />
+          <ClipPlayer clip={it.clip} race={it.race} focusNick={it.focusNick} paused={paused} still={still} loop={count === 1} />
         ) : (
           <Pitch race={it.race} />
         )}
@@ -590,8 +750,10 @@ function Highlights({ items, onWatch }) {
       <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}
         onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-        {prev !== null && prev < count && !still && slide(prev, 'v4-hl-out')}
-        {slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')}
+        {[
+          prev !== null && prev < count && prev !== at && !still ? slide(prev, 'v4-hl-out') : null,
+          slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')
+        ]}
         <div className='v4-hl-progress' aria-hidden='true'>
           {items.map((it, i) => (
             <button type='button' key={it.key} tabIndex={-1} className='v4-hl-dot' onClick={() => go(i)}>
