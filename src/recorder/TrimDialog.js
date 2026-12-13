@@ -52,6 +52,39 @@ export function cutRange(fromTick, toTick, totalTicks) {
   };
 }
 
+export function tickFromRatio(ratio, totalTicks) {
+  var total = Math.max(0, Math.floor(Number(totalTicks) || 0));
+  var r = Number(ratio);
+  if (!isFinite(r)) r = 0;
+  r = Math.max(0, Math.min(1, r));
+  return Math.round(r * total);
+}
+
+// Zakresy meczów dla przycisków „Match 1 (2:0)” w oknie Clip; odrzuca puste/błędne zakresy.
+export function buildMatchRanges(rawMatches, totalTicks) {
+  var total = Math.max(0, Math.floor(Number(totalTicks) || 0));
+  if (!Array.isArray(rawMatches) || 0 >= total) return [];
+  var out = [];
+  for (var i = 0; i < rawMatches.length; i++) {
+    var m = rawMatches[i];
+    if (!m || 'number' !== typeof m.startTick || 'number' !== typeof m.endTick) continue;
+    var start = clampTick(m.startTick, total);
+    var end = clampTick(m.endTick, total);
+    if (end <= start) continue;
+    var index = out.length + 1;
+    var hasScore = 'number' === typeof m.scoreRed && 'number' === typeof m.scoreBlue;
+    var scoreText = hasScore ? m.scoreRed + ':' + m.scoreBlue : null;
+    out.push({
+      index: index,
+      startTick: start,
+      endTick: end,
+      scoreText: scoreText,
+      label: hasScore ? 'Match ' + index + ' (' + scoreText + ')' : 'Match ' + index
+    });
+  }
+  return out;
+}
+
 export function formatTick(tick) {
   var s = Math.floor(tick / TICKS_PER_SEC), m = Math.floor(s / 60);
   return m + ':' + (10 > s % 60 ? '0' : '') + (s % 60);
@@ -221,7 +254,8 @@ export function openTrimDialog(player, options) {
   var total = player.totalTicks;
   var anchorTick = player.currentTick();
   var first = clipRange(anchorTick, DEFAULT_SECONDS, DEFAULT_SECONDS, total);
-  var state = { fromTick: first.fromTick, toTick: first.toTick, region: null, job: null, url: null, cut: 'loading' };
+  var matches = buildMatchRanges(typeof player.matches === 'function' ? player.matches() : (player.matches || []), total);
+  var state = { fromTick: first.fromTick, toTick: first.toTick, region: null, job: null, url: null, cut: 'loading', drag: null };
   var video = supportedVideoType();
 
   var startInput = el('input', { type: 'text', inputmode: 'decimal', className: 'clip-time', 'aria-label': 'Start time', spellcheck: 'false' });
@@ -231,6 +265,57 @@ export function openTrimDialog(player, options) {
   var before = el('input', { type: 'number', min: '0', max: String(MAX_CLIP_SECONDS), step: '1', value: String(DEFAULT_SECONDS), 'aria-label': 'Seconds before' });
   var after = el('input', { type: 'number', min: '0', max: String(MAX_CLIP_SECONDS), step: '1', value: String(DEFAULT_SECONDS), 'aria-label': 'Seconds after' });
   var aroundNow = el('button', { type: 'button', text: 'Around now', title: 'Seconds before and after the current moment of the player' });
+  var timelineSelection = el('div', { className: 'clip-timeline-selection' });
+  var timelinePlayhead = el('div', { className: 'clip-timeline-playhead' });
+  var fromHandle = el('button', {
+    type: 'button',
+    className: 'clip-handle clip-handle-from',
+    role: 'slider',
+    'aria-label': 'Clip start',
+    'aria-valuemin': '0',
+    'aria-valuemax': String(total)
+  });
+  var toHandle = el('button', {
+    type: 'button',
+    className: 'clip-handle clip-handle-to',
+    role: 'slider',
+    'aria-label': 'Clip end',
+    'aria-valuemin': '0',
+    'aria-valuemax': String(total)
+  });
+  var trackChildren = [timelineSelection];
+  matches.forEach(function (m) {
+    if (0 < m.startTick && total > 0) {
+      var mark = el('div', { className: 'clip-timeline-marker', title: m.label });
+      mark.style.left = (m.startTick / total) * 100 + '%';
+      trackChildren.push(mark);
+    }
+  });
+  trackChildren.push(timelinePlayhead, fromHandle, toHandle);
+  var timelineTrack = el('div', { className: 'clip-timeline-track' }, trackChildren);
+  var timelineWrap = el('div', { className: 'clip-timeline' }, [timelineTrack]);
+  if (0 >= total) timelineWrap.hidden = true;
+  var matchPresets = [];
+  var matchesRow = el('div', { className: 'clip-matches' });
+  if (0 < matches.length) {
+    matchesRow.appendChild(el('label', { text: 'Matches' }));
+    var addPreset = function (label, from, to, title) {
+      var btn = el('button', { type: 'button', className: 'clip-match-btn', text: label, title: title });
+      btn.addEventListener('click', function () {
+        if (null != state.job) return;
+        error.textContent = '';
+        setRange(from, to);
+      });
+      matchesRow.appendChild(btn);
+      matchPresets.push({ btn: btn, from: from, to: to });
+    };
+    addPreset('Full replay', 0, total, '0:00 – ' + formatTick(total));
+    matches.forEach(function (m) {
+      addPreset(m.label, m.startTick, m.endTick, formatTick(m.startTick) + ' – ' + formatTick(m.endTick));
+    });
+  } else {
+    matchesRow.hidden = true;
+  }
   var rangeText = el('span', { className: 'clip-range-text' });
   var camera = el('select', { 'aria-label': 'Camera' }, [option('current', 'Current camera', true), option('ball', 'Ball')]);
   player.players.forEach(function (nick) { camera.appendChild(option('p:' + nick, nick)) });
@@ -269,6 +354,8 @@ export function openTrimDialog(player, options) {
     el('div', { className: 'clip-row' }, [el('label', { text: 'Start' }), startInput, startHere]),
     el('div', { className: 'clip-row' }, [el('label', { text: 'End' }), endInput, endHere]),
     el('div', { className: 'clip-row' }, [el('label', { text: 'Around' }), before, el('span', { text: 's before,' }), after, el('span', { text: 's after' }), aroundNow]),
+    timelineWrap,
+    matchesRow,
     el('div', { className: 'clip-row' }, [el('label', { text: 'Length' }), rangeText]),
     el('div', { className: 'clip-section' }, [
       el('h3', { text: 'GIF or video' }),
@@ -335,10 +422,28 @@ export function openTrimDialog(player, options) {
     recordBtn.disabled = !r.canRecord || busy;
     recordHint.textContent = !r.error && !r.canRecord ? 'Clips can be up to ' + MAX_CLIP_SECONDS + ' s (the replay file has no limit).' : '';
     cutBtn.disabled = !!r.error || busy || 'ok' !== state.cut;
+    if (0 < total) {
+      var fp = (r.fromTick / total) * 100;
+      var tp = (r.toTick / total) * 100;
+      timelineSelection.style.left = fp + '%';
+      timelineSelection.style.width = Math.max(0, tp - fp) + '%';
+      fromHandle.style.left = fp + '%';
+      toHandle.style.left = tp + '%';
+      fromHandle.setAttribute('aria-valuenow', String(r.fromTick));
+      toHandle.setAttribute('aria-valuenow', String(r.toTick));
+      if (!busy) {
+        timelinePlayhead.style.left = (clampTick(player.currentTick(), total) / total) * 100 + '%';
+      }
+    }
+    matchPresets.forEach(function (p) {
+      p.btn.classList.toggle('active', Math.abs(r.fromTick - p.from) <= 6 && Math.abs(r.toTick - p.to) <= 6);
+    });
   }
   function setBusy(busy) {
     progressRow.hidden = !busy;
-    [startInput, endInput, startHere, endHere, before, after, aroundNow, camera, areaBtn, areaReset, formatGif, fps, width, recordBtn, cutBtn].forEach(function (c) { c.disabled = busy });
+    timelineWrap.classList.toggle('disabled', busy);
+    [startInput, endInput, startHere, endHere, before, after, aroundNow, camera, areaBtn, areaReset, formatGif, fps, width, recordBtn, cutBtn, fromHandle, toHandle].forEach(function (c) { c.disabled = busy });
+    matchPresets.forEach(function (p) { p.btn.disabled = busy });
     formatVideo.disabled = busy || !video;
   }
   function clearResult() {
@@ -386,6 +491,58 @@ export function openTrimDialog(player, options) {
     c.addEventListener('input', function () { setAround(anchorTick) });
   });
   aroundNow.addEventListener('click', function () { setAround(player.currentTick()) });
+  function applyDragTick(kind, tick) {
+    error.textContent = '';
+    if ('from' === kind) {
+      var nextFrom = total > 0 ? Math.min(tick, Math.max(0, state.toTick - 1)) : 0;
+      setRange(nextFrom, state.toTick);
+    } else {
+      var nextTo = total > 0 ? Math.max(tick, Math.min(total, state.fromTick + 1)) : 0;
+      setRange(state.fromTick, nextTo);
+    }
+  }
+  function trackTickFromEvent(e) {
+    var rect = timelineTrack.getBoundingClientRect();
+    return rect.width > 0 ? tickFromRatio((e.clientX - rect.left) / rect.width, total) : 0;
+  }
+  function onPointerMove(e) {
+    if (!state.drag || null != state.job) return;
+    applyDragTick(state.drag, trackTickFromEvent(e));
+  }
+  function onPointerUp() {
+    if (!state.drag) return;
+    state.drag = null;
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+  }
+  function startDrag(kind, e) {
+    if (null != state.job || 0 >= total) return;
+    e.preventDefault();
+    state.drag = kind;
+    applyDragTick(kind, trackTickFromEvent(e));
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  }
+  fromHandle.addEventListener('pointerdown', function (e) { e.stopPropagation(); startDrag('from', e); });
+  toHandle.addEventListener('pointerdown', function (e) { e.stopPropagation(); startDrag('to', e); });
+  timelineTrack.addEventListener('pointerdown', function (e) {
+    if (null != state.job || 0 >= total) return;
+    var tick = trackTickFromEvent(e);
+    var kind = Math.abs(tick - state.fromTick) <= Math.abs(tick - state.toTick) ? 'from' : 'to';
+    startDrag(kind, e);
+  });
+  function onHandleKey(kind, e) {
+    if (null != state.job || 0 >= total) return;
+    var delta = ('ArrowLeft' === e.key ? -1 : 'ArrowRight' === e.key ? 1 : 0) * (e.shiftKey ? 300 : TICKS_PER_SEC);
+    if (!delta) return;
+    e.preventDefault();
+    var base = 'from' === kind ? state.fromTick : state.toTick;
+    applyDragTick(kind, clampTick(base + delta, total));
+  }
+  fromHandle.addEventListener('keydown', function (e) { onHandleKey('from', e); });
+  toHandle.addEventListener('keydown', function (e) { onHandleKey('to', e); });
   [width, fps].forEach(function (c) { c.addEventListener('input', update); c.addEventListener('change', update) });
   [formatGif, formatVideo].forEach(function (c) { c.addEventListener('change', function () { fillFps(); update() }) });
   areaBtn.addEventListener('click', function () {
@@ -464,6 +621,7 @@ export function openTrimDialog(player, options) {
     state.job && state.job.cancel();
   });
   function close() {
+    onPointerUp();
     if (state.job) state.job.cancel();
     window.removeEventListener('keydown', onKey, true);
     clearResult();

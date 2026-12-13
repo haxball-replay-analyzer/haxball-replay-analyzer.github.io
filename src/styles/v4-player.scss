@@ -252,6 +252,110 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .clip-timeline {
+    padding: 8px 6px 4px;
+    margin: 4px 0 2px;
+    user-select: none;
+    touch-action: none;
+
+    &.disabled {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  }
+
+  .clip-timeline-track {
+    position: relative;
+    height: 8px;
+    background: #111a1f;
+    border: 1px solid #3a4a55;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .clip-timeline-selection {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: #2e6bb2;
+    border-radius: 3px;
+    pointer-events: none;
+  }
+
+  .clip-timeline-marker {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: rgba(255, 255, 255, 0.35);
+    transform: translateX(-1px);
+    pointer-events: none;
+  }
+
+  .clip-timeline-playhead {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    background: #ffd166;
+    transform: translateX(-1px);
+    pointer-events: none;
+  }
+
+  .clip-handle {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 18px;
+    padding: 0;
+    border-radius: 4px;
+    background: #e8e8e8;
+    border: 1px solid #10161a;
+    transform: translate(-50%, -50%);
+    cursor: ew-resize;
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+      background: #ffffff;
+      outline: 2px solid #8fc1ff;
+    }
+  }
+
+  .clip-matches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0;
+
+    > label:first-child {
+      min-width: 62px;
+      color: #9fb4c4;
+    }
+  }
+
+  .clip-match-btn {
+    padding: 3px 8px;
+    font-size: 12px;
+    background: #111a1f;
+    color: #cfd8de;
+    border: 1px solid #3a4a55;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: #6b889c;
+      color: #ffffff;
+    }
+
+    &.active {
+      background: #2e6bb2;
+      border-color: #2e6bb2;
+      color: #ffffff;
+      font-weight: 600;
+    }
+  }
+
   .clip-buttons {
     display: flex;
     gap: 8px;

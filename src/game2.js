@@ -907,6 +907,22 @@ function recorderPlayer(b) {
     canvas: b.j.Fb.Eb.sa,
     totalTicks: b.ya.mf,
     players: uniqueNicks(players.filter(function (p) { return p.V != 0 })),
+    matches: function () {
+      var raw = replayInfo && Array.isArray(replayInfo.matches) ? replayInfo.matches : [];
+      var stats = lastAnalysis && Array.isArray(lastAnalysis.matches) ? lastAnalysis.matches : null;
+      var sameLen = stats && stats.length === raw.length;
+      return raw.map(function (m, i) {
+        var a = sameLen ? stats[i] : null;
+        var r0 = a && Array.isArray(a.scoreAtStart) ? (a.scoreAtStart[0] || 0) : 0;
+        var b0 = a && Array.isArray(a.scoreAtStart) ? (a.scoreAtStart[1] || 0) : 0;
+        return {
+          startTick: m.startTick,
+          endTick: m.endTick,
+          scoreRed: a ? r0 + (a.scoreRed || 0) : null,
+          scoreBlue: a ? b0 + (a.scoreBlue || 0) : null
+        };
+      });
+    },
     replayName: meta && meta.name ? String(meta.name).replace(/\.hbr2?$/i, '') : 'replay',
     replayBytes: function () { return currentReplayBytes },
     currentTick: function () { return playerShortcutTarget(b).currentTick() },

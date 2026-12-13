@@ -293,3 +293,112 @@ export function labelOffsets(nodes, fs, maxChars = 10) {
     return dy;
   });
 }
+
+// Dwuwymiarowe rozmieszczanie podpisów kropek (poniżej, powyżej, prawo, lewo, skosy i dalsze miejsca)
+// z unikaniem innych podpisów, kropek i wyjścia poza boisko (`bounds`).
+// Wynik: [{ dx, dy, anchor, far }] w kolejności `nodes`.
+export function labelPositions(nodes, fs, bounds = null, maxChars = 10) {
+  if (!Array.isArray(nodes) || nodes.length === 0) return [];
+  const step = fs * 1.35;
+  const labelBox = (n, dx, dy, anchor) => {
+    const chars = Math.max(1, Math.min(Array.from(String(n.nick || '')).length, maxChars));
+    const w = Math.max(fs * 1.4, chars * fs * 0.72 + fs * 0.8);
+    const cx = n.x + dx;
+    const x0 = anchor === 'start' ? cx : anchor === 'end' ? cx - w : cx - w / 2;
+    const x1 = x0 + w;
+    const cy = n.y + dy;
+    return { x0, x1, y0: cy - fs * 0.95, y1: cy + fs * 0.30 };
+  };
+  const overlapArea = (a, b, pad = 0) => {
+    const ox = Math.min(a.x1 + pad, b.x1 + pad) - Math.max(a.x0 - pad, b.x0 - pad);
+    if (ox <= 0) return 0;
+    const oy = Math.min(a.y1 + pad, b.y1 + pad) - Math.max(a.y0 - pad, b.y0 - pad);
+    return oy > 0 ? ox * oy : 0;
+  };
+  const dotBoxes = nodes.map((n) => {
+    const p = n.r + fs * 0.15;
+    return { x0: n.x - p, x1: n.x + p, y0: n.y - p, y1: n.y + p };
+  });
+  const order = nodes.map((_, i) => i).sort((a, b) => nodes[a].y - nodes[b].y || nodes[a].x - nodes[b].x || a - b);
+  const placed = [];
+  const out = new Array(nodes.length);
+
+  for (const i of order) {
+    const n = nodes[i];
+    const r = n.r;
+    const below = r + fs * 1.05;
+    const above = -(r + fs * 0.35);
+    const mid = fs * 0.35;
+    const g = r + fs * 0.45;
+    const candidates = [
+      { dx: 0, dy: below, anchor: 'middle' },
+      { dx: 0, dy: above, anchor: 'middle' },
+      { dx: g, dy: mid, anchor: 'start' },
+      { dx: -g, dy: mid, anchor: 'end' },
+      { dx: g, dy: below, anchor: 'start' },
+      { dx: -g, dy: below, anchor: 'end' },
+      { dx: g, dy: above, anchor: 'start' },
+      { dx: -g, dy: above, anchor: 'end' }
+    ];
+    for (let k = 1; k <= 5; k++) {
+      candidates.push(
+        { dx: 0, dy: below + k * step, anchor: 'middle' },
+        { dx: 0, dy: above - k * step, anchor: 'middle' }
+      );
+      const sx = g + k * fs * 1.1;
+      for (const dy of [mid, below, above, below + step, above - step, below + 2 * step, above - 2 * step]) {
+        candidates.push(
+          { dx: sx, dy, anchor: 'start' },
+          { dx: -sx, dy, anchor: 'end' }
+        );
+      }
+      candidates.push(
+        { dx: g, dy: below + k * step, anchor: 'start' },
+        { dx: -g, dy: below + k * step, anchor: 'end' },
+        { dx: g, dy: above - k * step, anchor: 'start' },
+        { dx: -g, dy: above - k * step, anchor: 'end' }
+      );
+    }
+
+    const penalty = (c) => {
+      const b = labelBox(n, c.dx, c.dy, c.anchor);
+      let cost = 0;
+      for (const p of placed) {
+        const area = overlapArea(b, p, fs * 0.12);
+        if (area > 0) cost += 500 + (1000 * area) / (fs * fs);
+      }
+      for (let j = 0; j < dotBoxes.length; j++) {
+        if (j === i) continue;
+        if (overlapArea(b, dotBoxes[j], 0) > 0) cost += 200;
+      }
+      if (bounds) {
+        const m = fs * 0.2;
+        if (b.x0 < bounds.minX + m) cost += 300 + (bounds.minX + m - b.x0);
+        if (b.x1 > bounds.maxX - m) cost += 300 + (b.x1 - (bounds.maxX - m));
+        if (b.y0 < bounds.minY + m) cost += 300 + (bounds.minY + m - b.y0);
+        if (b.y1 > bounds.maxY - m) cost += 300 + (b.y1 - (bounds.maxY - m));
+      }
+      cost += (Math.hypot(c.dx, c.dy) / fs) * 0.01;
+      return cost;
+    };
+
+    let best = candidates[0];
+    let bestCost = Infinity;
+    for (const c of candidates) {
+      const v = penalty(c);
+      if (v < bestCost) {
+        bestCost = v;
+        best = c;
+      }
+      if (v < 1) break;
+    }
+    placed.push(labelBox(n, best.dx, best.dy, best.anchor));
+    out[i] = {
+      dx: best.dx,
+      dy: best.dy,
+      anchor: best.anchor,
+      far: Math.hypot(best.dx, best.dy) > r + fs * 1.9
+    };
+  }
+  return out;
+}

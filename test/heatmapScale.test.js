@@ -198,4 +198,40 @@ describe('player labels on team maps', () => {
     const far = labelOffsets([{ x: 0, y: 0, r: 5, nick: 'A' }, { x: 500, y: 0, r: 5, nick: 'B' }], fs);
     assert.deepEqual(far, [5 + fs * 1.05, 5 + fs * 1.05]);
   });
+
+  it('places clustered 2D labels without overlaps and inside pitch bounds', async () => {
+    const { labelPositions } = await load();
+    const fs = 12;
+    const bounds = { minX: -550, maxX: 550, minY: -250, maxY: 250 };
+    const single = labelPositions([{ x: 0, y: 0, r: 7, nick: 'A' }], fs, bounds);
+    assert.deepEqual(single, [{ dx: 0, dy: 7 + fs * 1.05, anchor: 'middle', far: false }]);
+
+    const cluster = Array.from({ length: 12 }, (_, i) => ({
+      x: ((i % 4) - 1.5) * 14,
+      y: (Math.floor(i / 4) - 1) * 12,
+      r: 8,
+      nick: `Player_${i + 1}`,
+    }));
+    const pos = labelPositions(cluster, fs, bounds);
+    assert.equal(pos.length, 12);
+
+    const boxOf = (n, p) => {
+      const chars = Math.max(1, Math.min(Array.from(String(n.nick)).length, 10));
+      const w = Math.max(fs * 1.4, chars * fs * 0.72 + fs * 0.8);
+      const cx = n.x + p.dx;
+      const x0 = p.anchor === 'start' ? cx : p.anchor === 'end' ? cx - w : cx - w / 2;
+      const cy = n.y + p.dy;
+      return { x0, x1: x0 + w, y0: cy - fs * 0.95, y1: cy + fs * 0.30 };
+    };
+    const boxes = cluster.map((n, i) => boxOf(n, pos[i]));
+    for (let i = 0; i < boxes.length; i++) {
+      assert.ok(boxes[i].x0 >= bounds.minX && boxes[i].x1 <= bounds.maxX, `label ${i} inside X bounds`);
+      assert.ok(boxes[i].y0 >= bounds.minY && boxes[i].y1 <= bounds.maxY, `label ${i} inside Y bounds`);
+      for (let j = i + 1; j < boxes.length; j++) {
+        const overlaps = boxes[i].x0 < boxes[j].x1 && boxes[j].x0 < boxes[i].x1 &&
+          boxes[i].y0 < boxes[j].y1 && boxes[j].y0 < boxes[i].y1;
+        assert.equal(overlaps, false, `labels ${i} and ${j} should not overlap`);
+      }
+    }
+  });
 });

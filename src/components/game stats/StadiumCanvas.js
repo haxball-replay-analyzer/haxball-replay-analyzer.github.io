@@ -275,7 +275,7 @@ export function PitchView({ stadium, label, maxHeightRatio = 0.8, children }) {
         <div className="v4s-pitch" style={{ width: css.width, height: css.height }}>
           <canvas ref={canvasRef} width={pxW} height={pxH} style={{ width: css.width, height: css.height }} aria-hidden="true" />
           <svg className="v4s-pitch-svg" viewBox={`${-st.width} ${-st.height} ${size.width} ${size.height}`} role="img" aria-label={label}>
-            {children(css.width / size.width)}
+            {children(css.width / size.width, { minX: -st.width, maxX: st.width, minY: -st.height, maxY: st.height })}
           </svg>
         </div>
       )}

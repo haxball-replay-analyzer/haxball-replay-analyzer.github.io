@@ -204,3 +204,24 @@ describe('wycinarka .hbr2 (B-34)', () => {
     assert.equal(core.readReplayContainer(a).totalFrames, 100);
   });
 });
+
+describe('Clip Match Splitter and timeline helpers', () => {
+  it('builds valid clamped match presets with optional score labels', async () => {
+    const { buildMatchRanges, tickFromRatio } = await import('../src/recorder/TrimDialog.js');
+    const ranges = buildMatchRanges([
+      { startTick: 100, endTick: 900, scoreRed: 2, scoreBlue: 1 },
+      { startTick: 1000, endTick: 2500, scoreRed: 0, scoreBlue: null },
+      { startTick: 500, endTick: 500 },
+      { startTick: -50, endTick: 2600 },
+    ], 2000);
+    assert.deepEqual(ranges, [
+      { index: 1, startTick: 100, endTick: 900, scoreText: '2:1', label: 'Match 1 (2:1)' },
+      { index: 2, startTick: 1000, endTick: 2000, scoreText: null, label: 'Match 2' },
+      { index: 3, startTick: 0, endTick: 2000, scoreText: null, label: 'Match 3' },
+    ]);
+    assert.deepEqual(buildMatchRanges([], 2000), []);
+    assert.equal(tickFromRatio(-0.5, 1200), 0);
+    assert.equal(tickFromRatio(0.25, 1200), 300);
+    assert.equal(tickFromRatio(1.5, 1200), 1200);
+  });
+});

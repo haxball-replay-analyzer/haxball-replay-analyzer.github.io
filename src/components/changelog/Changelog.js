@@ -6,31 +6,19 @@ import { useEffect } from 'react';
 const changelog = [
   {
     version: '4.0.0',
-    date: '12.12.2026',
+    date: '13.12.2026',
     changes: [
-      'New home page: drop a .hbr2 file anywhere on the page or paste a replay link',
-      'New look of Game stats, also on phones: goals you can click to watch, team comparison bars, a sortable player table and ball-by-thirds on the real map',
+      'New home page with live Highlights clips (top plays, goals and racing overtakes — hover to pause, click to jump right to that moment in the replay)',
+      'Mode switcher on the home page ("For you", Football, Futsal, Racing), cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
+      'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
-      'Game stats: saves for players and teams',
-      "Pass network: see who passes to whom, drawn at the players' average positions",
-      'Average positions of both teams and a shot map with goals',
-      'Clearer heatmaps with a color scale and a legend',
+      'Game stats: saves for players and teams, Pass network and Average positions with smarter label placement, Shot map with goals, and clearer log-scale heatmaps with a legend',
       'Match card: download or copy an image with the score, goals and team stats',
-      'The goal scorer is now the last player who touched the ball, also with the body (deflections included); own goals are marked OG',
-      'Passes are now counted in Space mode too',
-      'New Clip button in the player: record a GIF or video of a moment (± 5 s, any area, camera on any player)',
-      'Cut a replay: in the Clip window set the start and end and download that part as a .hbr2 file that opens like any replay',
-      'Keyboard shortcuts in the player: Space, ←/→ (5 s), comma/period (one frame)',
-      'Live race order table in the race player; click a driver to follow them',
-      'Replay links can open the player on a player and a moment: ?follow=<nick>&t=1:30',
-      'New Racing tab with track lap records, and a track outline on race replay cards',
-      'Replay server status is shown on the home page and the replay list; when it is offline, your replay stays in your browser',
-      'The "Don\'t add this replay to the public list" box is back',
-      'A replay that is already on the server opens right away instead of being uploaded again',
-      'Replay files from newer HaxBall versions show a clear message instead of an error',
-      'New API page: get Game stats as JSON for your league, bot or website',
-      'The page can be installed as an app',
-      'Search in the replay list treats % and _ as normal characters'
+      'Goal scorer updates: the last player who touched the ball (including body deflections) gets the goal; own goals are marked OG, and passes now count in Space mode too',
+      'New Clip button in the player: interactive timeline range bar, one-click Match Splitter presets to pick full matches, GIF or video recording (± 5 s, any area, camera on ball or any player), and direct .hbr2 replay cutting',
+      'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
+      'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order tower in the player',
+      'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots'
     ]
   },
   {

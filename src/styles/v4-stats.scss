@@ -1562,6 +1562,11 @@ input.v4s-team-name {
   }
 }
 
+.v4s-node-leader {
+  stroke: rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
 .v4s-node-label {
   fill: #fff;
   stroke: rgba(16, 22, 26, 0.85);
