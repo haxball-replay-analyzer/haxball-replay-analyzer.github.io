@@ -180,14 +180,21 @@ function analyze(bytes, options) {
       'function' === typeof collectors[i].onEvent && eventCollectors.push(collectors[i]);
       'function' === typeof collectors[i].onTick && tickCollectors.push(collectors[i]);
     }
-    // czas gola: statystyki go nie zapisują, więc sprawdzamy, kiedy przybywa goli w bieżącym meczu
+    // czas gola: statystyki go nie zapisują, więc sprawdzamy, kiedy przybywa goli w bieżącym meczu;
+    // kluczowany po obiekcie meczu, żeby usunięcie pustego kolejnego meczu (match.splice w football.js)
+    // nie zerowało licznika na poprzednim meczu i nie dublowało goli.
     var goalTimes = [],
-      seenMatches = 0,
-      seenGoals = 0;
+      seenGoalsByMatch = new WeakMap();
     function watchGoals() {
       var match = stats.rawMatch; // bez syncPlayers: tylko liczba meczów i goli
-      match.length !== seenMatches && (seenMatches = match.length, seenGoals = 0);
-      for (var cur = match[match.length - 1]; cur.goals.length > seenGoals;) goalTimes.push({ match: match.length - 1, goal: seenGoals, replayTick: rep.Y, gameTicks: cur.gameTicks, time: parseTime(cur.gameTicks) }), seenGoals++
+      var idx = match.length - 1;
+      var cur = match[idx];
+      if (!cur) return;
+      var seen = seenGoalsByMatch.get(cur) || 0;
+      for (; cur.goals.length > seen; seen++) {
+        goalTimes.push({ match: idx, goal: seen, replayTick: rep.Y, gameTicks: cur.gameTicks, time: parseTime(cur.gameTicks) });
+      }
+      seenGoalsByMatch.set(cur, seen);
     }
     while (rep.Y < target) {
       for (; null != rep.gg && rep.hg == rep.Y;) {
