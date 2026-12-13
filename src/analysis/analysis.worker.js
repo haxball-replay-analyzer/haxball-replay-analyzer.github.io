@@ -23,6 +23,11 @@ self.onmessage = function (ev) {
       }
     });
     result.race = race.result;
+    // B-23: dla meczów z siatką heatmapy (poza wyścigiem) nie przesyłamy i nie trzymamy milionów punktów playerPos.
+    if (!(result.race && result.race.detection && result.race.detection.mode === 'racing') &&
+      Array.isArray(result.matches) && result.matches.every(function (m) { return 'heatmapGrid' in m })) {
+      result.playerPos = [];
+    }
     var packed = packAnalysis(result);
     self.postMessage({ type: 'result', result: packed.message }, packed.transfer)
   } catch (e) {

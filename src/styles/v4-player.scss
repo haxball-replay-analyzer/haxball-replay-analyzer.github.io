@@ -226,6 +226,15 @@
 
   .clip-hbr2 {
     background-color: #2e6bb2;
+    color: #ffffff;
+    border: 0;
+    border-radius: 4px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background-color: #397bc9;
+    }
   }
 
   select {
@@ -255,6 +264,20 @@
 
   .clip-record {
     background-color: #b23b2e;
+    color: #ffffff;
+    border: 0;
+    border-radius: 4px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background-color: #c94638;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
   }
 
   .clip-progress {

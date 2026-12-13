@@ -60,7 +60,7 @@ $v4s-blue-bar: #4f84e8;
 .v4s-root {
   position: fixed;
   inset: 0;
-  z-index: 7;
+  z-index: 20;
   font-family: 'Open Sans', system-ui, sans-serif;
 
   &.closing {

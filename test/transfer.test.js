@@ -57,5 +57,14 @@ for (const [name, file] of replays) {
       assert.deepStrictEqual(unpacked.race, withRace.race);
       assert.deepStrictEqual(unpacked, withRace);
     });
+
+    it('B-23: puste playerPos (gdy heatmapGrid zastępuje punkty poza wyścigiem) daje zero buforów transfer', () => {
+      const lean = Object.assign({}, r, { playerPos: [] });
+      const { message, transfer } = core.packAnalysis(lean);
+      assert.equal(transfer.length, 0);
+      const unpacked = core.unpackAnalysis(structuredClone(message));
+      assert.deepStrictEqual(unpacked.playerPos, []);
+      assert.ok(unpacked.matches.every((m) => 'heatmapGrid' in m));
+    });
   });
 }
