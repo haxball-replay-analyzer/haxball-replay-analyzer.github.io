@@ -385,9 +385,20 @@
     background: #2e353b;
   }
 
-  .trackName {
+  .trackTitle,
+  .trackHolderInner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .trackName,
+  .trackHolderNick {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .trackHolder {

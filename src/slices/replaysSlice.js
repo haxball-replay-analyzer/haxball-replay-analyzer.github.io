@@ -120,11 +120,13 @@ export function parseTrack(t) {
   return {
     trackHash: t.trackHash.trim().slice(0, 128),
     name: text(t.name, 100).trim() || 'Unnamed track',
+    country: countryOf(t.country),
     races: count(t.races),
     drivers: count(t.drivers),
     bestLap: ms === null ? null : {
       ms,
       nick: text(b.nick, 30),
+      country: countryOf(b.country),
       replayPublicId: replayTarget(b.replayPublicId),
       date: text(b.date, 30) || null
     },
@@ -156,6 +158,8 @@ export function parseRecord(r) {
     nick,
     country: countryOf(r.country),
     lapMs,
+    lapStartTick: Number.isSafeInteger(r.lapStartTick) && r.lapStartTick >= 0 ? r.lapStartTick : null,
+    clean: r.clean === undefined ? true : Boolean(r.clean),
     replayPublicId: replayTarget(r.replayPublicId),
     date: text(r.date, 30) || null
   };
@@ -239,6 +243,7 @@ export const replaysSlice = createSlice({
     loadingMore: false,
     allReplaysLoaded: false,
     listTimedOut: false,
+    listError: false,
     racing: initialRacing
   },
   reducers: {
@@ -275,6 +280,7 @@ export const replaysSlice = createSlice({
     setReplays: (state, action) => {
       state.replays = action.payload
       state.allReplaysLoaded = action.payload.replays.length < 10
+      state.listError = false
     },
     addMoreReplays: (state, action) => {
       if (!state.allReplaysLoaded) {
@@ -296,10 +302,20 @@ export const replaysSlice = createSlice({
     setReplaysLoaded: (state, action) => {
       state.loaded = action.payload
       state.listTimedOut = false
+      if (action.payload) state.listError = false
     },
     // B-15: serwer nie odpowiedział na listę w czasie (ReplaysList); nowe zapytanie (setReplaysLoaded) czyści.
     listTimedOut: (state) => {
       if (!state.loaded) state.listTimedOut = true
+    },
+    listFailed: (state) => {
+      state.listError = true
+      state.loaded = false
+      state.listTimedOut = false
+    },
+    moreListFailed: (state) => {
+      state.listError = true
+      state.loadingMore = false
     },
     setSearchIn: (state, action) => {
       if (SEARCH_IN.includes(action.payload)) state.filters.searchIn = action.payload
@@ -354,7 +370,7 @@ export const replaysSlice = createSlice({
 export const {
   setReplays, addMoreReplays, setReplaysType, setReplaysLoaded, setSearchIn, setSearchText, addPlayer, removePlayer,
   setStadium, showOnly, resetFilters, setModes, setRatingProfile, setStartDate, setEndDate, setPeriodState,
-  setLoadingMore, setAllReplaysLoaded, listTimedOut, requestTracks, receiveTracks, tracksTimedOut, selectTrack, requestTrackRecords,
+  setLoadingMore, setAllReplaysLoaded, listTimedOut, listFailed, moreListFailed, requestTracks, receiveTracks, tracksTimedOut, selectTrack, requestTrackRecords,
   receiveTrackRecords, trackRecordsTimedOut
 } = replaysSlice.actions
 

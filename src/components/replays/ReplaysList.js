@@ -27,6 +27,7 @@ function ReplaysList() {
   const loadingMore = useSelector(state => state.replays.loadingMore)
   const allReplaysLoaded = useSelector(state => state.replays.allReplaysLoaded)
   const listTimedOutNow = useSelector(state => state.replays.listTimedOut)
+  const listError = useSelector(state => state.replays.listError)
 
   function callbackFn() {
     dispatch(setMainMode('home'))
@@ -74,13 +75,13 @@ function ReplaysList() {
   }
 
   // B-46: „kolejne 10” bez nowych powtórek (np. dokładnie 20 wyników) to koniec listy; dawniej każde
-  // przewinięcie na dół wysyłało nowe zapytanie.
+  // przewinięcie na dół wysyłało nowe zapytanie. Błąd `list_failed` nie kończy listy.
   useEffect(() => {
     if (loadingMore || moreFromRef.current === null) return;
-    if (list.length === moreFromRef.current) dispatch(setAllReplaysLoaded(true));
+    if (!listError && list.length === moreFromRef.current) dispatch(setAllReplaysLoaded(true));
     moreFromRef.current = null;
-    reportServerAnswer();
-  }, [loadingMore, list.length, dispatch]);
+    if (!listError) reportServerAnswer();
+  }, [loadingMore, list.length, listError, dispatch]);
 
   // B-15: serwer nie odpowiada na listę (pierwsze 10 albo kolejne): stan „offline” zamiast wiecznego kółka.
   useEffect(() => {
@@ -120,7 +121,7 @@ function ReplaysList() {
         left: '50%',
       }, { duration: 700, easing: 'swing', queue: false });
     }
-  })
+  }, [mainMode])
 
   const nickFilter = filters.players.length > 0;
 
@@ -172,6 +173,8 @@ function ReplaysList() {
           </>
         ) : listTimedOutNow ? (
           <div className="replaysEmpty">No answer from the replay server.</div>
+        ) : listError ? (
+          <div className="replaysEmpty">Could not load the replay list. Please try again.</div>
         ) : (<div className="replaysSpinner replaysSpinner--full"><CircularProgress /></div>)}
       </div>
     </div>

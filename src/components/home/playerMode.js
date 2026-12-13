@@ -68,9 +68,12 @@ export function setOverride(state, mode) {
 export function visibleModes(state) {
   const s = normalize(state);
   if (s.override) return [s.override];
-  if (!s.primary) return [];
   const c = counts(s.history);
   const total = s.history.length;
+  if (!s.primary) {
+    const tied = MODES.filter(m => qualifies(c[m], total, BOTH_SHARE));
+    return tied.length >= 2 ? tied : [];
+  }
   const out = [s.primary];
   for (const m of MODES) {
     if (m !== s.primary && qualifies(c[m], total, BOTH_SHARE)) out.push(m);

@@ -115,3 +115,19 @@ export function replaySearchFromLink(text) {
   const uuid = UUID_IN_TEXT.exec(s);
   return uuid && uuid[0].length === s.length ? '?replayId=' + uuid[0].toLowerCase() : null;
 }
+
+// B-41: adres otwarcia rekordu okrążenia („Watch lap”): ?replayId=<id>&t=<tick>&follow=<nick>
+// Domyślnie start 2 s (120 ticków) przed linią mety, żeby było widać dojazd i start okrążenia.
+export function watchReplayUrl(publicId, { lapStartTick, nick, leadTicks = 120 } = {}) {
+  const id = publicId == null ? '' : String(publicId).trim();
+  if (id === '') return null;
+  const params = new URLSearchParams();
+  params.set('replayId', id);
+  if (Number.isSafeInteger(lapStartTick) && lapStartTick >= 0) {
+    params.set('t', String(Math.max(0, lapStartTick - leadTicks)));
+  }
+  if (typeof nick === 'string' && nick.trim() !== '') {
+    params.set('follow', nick.trim());
+  }
+  return '?' + params.toString();
+}

@@ -107,3 +107,20 @@ describe('replaySearchFromLink', () => {
     }
   });
 });
+
+describe('watchReplayUrl', () => {
+  it('builds replayId with optional lap start tick (-2 s) and nick', async () => {
+    const { watchReplayUrl } = await load();
+    assert.equal(watchReplayUrl('abc-123'), '?replayId=abc-123');
+    assert.equal(
+      watchReplayUrl('abc-123', { lapStartTick: 600, nick: 'Driver One' }),
+      '?replayId=abc-123&t=480&follow=Driver+One'
+    );
+    assert.equal(
+      watchReplayUrl('abc-123', { lapStartTick: 50 }),
+      '?replayId=abc-123&t=0'
+    );
+    assert.equal(watchReplayUrl(''), null);
+    assert.equal(watchReplayUrl(null), null);
+  });
+});

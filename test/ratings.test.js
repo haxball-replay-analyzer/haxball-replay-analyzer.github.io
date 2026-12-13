@@ -412,4 +412,42 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     state = reducer(state, resetFilters());
     assert.deepEqual(state.filters, initialFilters);
   });
+
+  it('keeps track country, lapStartTick, clean and handles listFailed / moreListFailed in replaysSlice', async () => {
+    const { default: reducer, parseTrack, parseRecord, listFailed, moreListFailed, setReplaysLoaded } = await loadReplaysSlice();
+
+    const track = parseTrack({
+      trackHash: 'ab'.repeat(32),
+      name: 'F1 Tallinn',
+      country: 'EE',
+      races: 4,
+      drivers: 3,
+      bestLap: { ms: 21500, nick: 'Senna', country: 'br', replayPublicId: '123', date: '2026-12-01' }
+    });
+    assert.equal(track.country, 'ee');
+    assert.equal(track.bestLap.country, 'br');
+
+    const record = parseRecord({
+      rank: 1,
+      nick: 'Senna',
+      country: 'BR',
+      lapMs: 21500,
+      lapStartTick: 900,
+      clean: 0,
+      replayPublicId: '123'
+    });
+    assert.equal(record.lapStartTick, 900);
+    assert.equal(record.clean, false);
+    assert.equal(record.country, 'br');
+
+    let state = reducer(undefined, { type: '@@INIT' });
+    state = reducer(state, listFailed());
+    assert.equal(state.listError, true);
+    assert.equal(state.loaded, false);
+    state = reducer(state, setReplaysLoaded(true));
+    assert.equal(state.listError, false);
+    state = reducer(state, moreListFailed());
+    assert.equal(state.listError, true);
+    assert.equal(state.loadingMore, false);
+  });
 });

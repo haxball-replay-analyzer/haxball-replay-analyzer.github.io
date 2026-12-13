@@ -11,9 +11,9 @@ import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
 import ReplaysList from "./replays/ReplaysList";
-import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage, racingMessageAction } from "../slices/replaysSlice";
+import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage, racingMessageAction, listFailed, moreListFailed } from "../slices/replaysSlice";
 import RacingPage from "./racing/RacingPage";
-import { reportServerConnection, useServerStatus } from "./replays/ServerStatus";
+import { reportServerConnection, reportServerNoAnswer, useServerStatus } from "./replays/ServerStatus";
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
@@ -41,6 +41,7 @@ var waitingForStats = true;
 var waitingForSocket = true;
 var replayIdToSend;
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
+var loadedFromPastedLink = false; // B-38: odróżnia link wklejony w pole na stronie głównej w GA4
 var listedForUpload = true; // B-13, decyzja 25: stan pola „Don't add this replay to the public list” przy wczytaniu pliku
 
 // Pomiar w Google Analytics (B-43): czy po wczytaniu powtórki gość od razu otwiera „Game Stats”.
@@ -160,8 +161,9 @@ function Home() {
   const ratingsAbortRef = useRef(null);
   const lastRatingsRequestRef = useRef(null);
   const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
-  const highlightsPendingRef = useRef(null); // B-14: następna odpowiedź `top10 stats` jest dla strony głównej: 'latest' albo 'mostViewed'
+  const pendingTop10Ref = useRef([]); // B-14: kolejka FIFO celów dla `top10 stats` ('home:latest' | 'home:mostViewed' | 'list')
   const highlightsRequestedRef = useRef(false);
+  const mostViewedRequestedRef = useRef(false);
   const STATIC_OPTIONS = {
     onOpen: () => {
       // console.log('Connected with WebSocket')
@@ -175,6 +177,9 @@ function Home() {
     },
     onClose: (e) => {
       console.log('Connection closed', e.reason);
+      pendingTop10Ref.current = [];
+      highlightsRequestedRef.current = false;
+      mostViewedRequestedRef.current = false;
     },
     shouldReconnect: () => wasOpenRef.current,
     reconnectAttempts: RECONNECT_ATTEMPTS,
@@ -208,17 +213,23 @@ function Home() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
   // B-15: stan serwera jeden dla listy, Racing i strony głównej (src/components/replays/ServerStatus.js)
   useEffect(() => reportServerConnection(readyState), [readyState]);
+  const prevMainModeRef = useRef(mainMode);
   // Ekrany ładowania czekają poza prawą krawędzią (left: 100%). Klik na podstronie (API, Racing) potrafi przewinąć
   // `.container` w bok (overflow: hidden); po zmianie trybu wracamy do zera, inaczej strona główna jest przesunięta.
+  // Przy powrocie do 'home' bez otwartego odtwarzacza upewniamy się, że `.roomlist-view` wraca na 0% (np. po przejściu lista -> Racing/API -> Back).
   useEffect(() => {
     document.querySelectorAll('.container').forEach((el) => { if (el.scrollLeft !== 0) el.scrollLeft = 0; });
+    if (prevMainModeRef.current !== 'home' && mainMode === 'home' && !replayActive) {
+      $('.roomlist-view').stop(true).css('left', '0%');
+    }
+    prevMainModeRef.current = mainMode;
     // Adres pokazuje podstronę (#racing, #api), żeby link i odświeżenie otwierały ten sam widok (mainModeSlice).
     const hash = window.location.hash;
     const wanted = HASH_MODES.includes(mainMode) ? `#${mainMode}` : '';
     if (hash !== wanted && (wanted || HASH_MODES.includes(hash.slice(1)))) {
       window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${wanted}`);
     }
-  }, [mainMode]);
+  }, [mainMode, replayActive]);
   const serverStatus = useServerStatus();
   const serverOnline = SOCKET_URL !== null && serverStatus.online;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).
@@ -350,36 +361,57 @@ function Home() {
       setReplayId(null);
       cancelRatingsFetch();
       openModal(UPLOAD_REJECTED_MESSAGES[x.reason] || 'The replay was not uploaded to the server.', 'darkgoldenrod', 6)
-    } else if (x.header === 'top10 stats' && highlightsPendingRef.current) {
-      // B-14: lista dla strony głównej („Highlights”, tabela „Public replays”), bez przejścia do widoku list
-      const kind = highlightsPendingRef.current;
-      highlightsPendingRef.current = null;
-      if (kind === 'mostViewed') setMostViewed(highlightsFromList(x.replays));
-      else setHighlights(highlightsFromList(x.replays));
     } else if (x.header === 'top10 stats') {
-      for (let i = 0; i < x.replays.replays.length; i++) {
-        if (x.replays.replays[i].ConnectedHalves) {
-          connectHalves(x.replays, i)
+      const target = pendingTop10Ref.current.length > 0 ? pendingTop10Ref.current.shift() : 'list';
+      if (target === 'home:latest' || target === 'home:mostViewed') {
+        if (x.error === 'list_failed') {
+          if (target === 'home:mostViewed') {
+            mostViewedRequestedRef.current = false;
+            setMostViewed([]);
+          }
+          reportServerNoAnswer();
+        } else {
+          applyConnectedHalves(x.replays);
+          if (target === 'home:mostViewed') setMostViewed(highlightsFromList(x.replays));
+          else setHighlights(highlightsFromList(x.replays));
         }
+      } else if (x.error === 'list_failed') {
+        dispatch(listFailed());
+        reportServerNoAnswer();
+        dispatch(setMainMode('replays'));
+        openModal('Could not load the replay list. Please try again.', 'darkred', 5);
+      } else {
+        applyConnectedHalves(x.replays);
+        // console.log(x.replays);
+        dispatch(setReplaysLoaded(true));
+        dispatch(setReplays(x.replays));
+        dispatch(setMainMode('replays'));
       }
-      // console.log(x.replays);
-      dispatch(setReplaysLoaded(true));
-      dispatch(setReplays(x.replays));
-      dispatch(setMainMode('replays'));
     } else if (x.header === 'invalidLink') {
       hideDownloadingScreen();
       openModal('Invalid link - replay with given ID doesn\'t exist', 'darkgoldenrod', 4)
     } else if (x.header === 'next10 stats') {
-      for (let i = 0; i < x.replays.replays.length; i++) {
-        if (x.replays.replays[i].ConnectedHalves) {
-          connectHalves(x.replays, i)
-        }
+      if (x.error === 'list_failed') {
+        dispatch(moreListFailed());
+        reportServerNoAnswer();
+        openModal('Could not load more replays. Please try again.', 'darkred', 5);
+      } else {
+        applyConnectedHalves(x.replays);
+        if (x.replays.replays.length > 0) dispatch(addMoreReplays(x.replays));
+        dispatch(setLoadingMore(false))
       }
-      if (x.replays.replays.length > 0) dispatch(addMoreReplays(x.replays));
-      dispatch(setLoadingMore(false))
     } else {
       const racing = racingMessageAction(x); // B-41: `tracks`, `trackRecords` (zakładka Racing)
       if (racing) dispatch(racing);
+    }
+  }
+
+  function applyConnectedHalves(list) {
+    if (!list || !Array.isArray(list.replays)) return;
+    for (let i = 0; i < list.replays.length; i++) {
+      if (list.replays[i] && list.replays[i].ConnectedHalves) {
+        connectHalves(list, i);
+      }
     }
   }
 
@@ -438,6 +470,7 @@ function Home() {
   }
 
   function hideDownloadingScreen() {
+    loadedFromPastedLink = false;
     setReplayActive(false);
     $(function () {
       $('#downloading-screen').animate({
@@ -539,6 +572,7 @@ function Home() {
         replaysType: type
       }
       lastListMessage = null;
+      pendingTop10Ref.current.push('list');
       sendMessage(JSON.stringify(toSend))
     } else if (connectionStatus === 'Connecting') {
       openModal('Connecting to server... Please try again after few seconds.', 'darkgoldenrod', 4)
@@ -547,17 +581,21 @@ function Home() {
     }
   }
 
+  function gaSource() {
+    return loadedFromPastedLink ? 'pasted_link' : (replaySource || 'unknown');
+  }
+
   function playerOpenedExp() {
     playerOpenedAt = Date.now();
     statsOpenedSinceLoad = false;
-    trackEvent('replay_loaded', { source: replaySource || 'unknown' });
+    trackEvent('replay_loaded', { source: gaSource() });
   }
 
   function showStatsExp(elStyle, info) {
     if (playerOpenedAt !== null && !statsOpenedSinceLoad) {
       statsOpenedSinceLoad = true;
       trackEvent('stats_opened', {
-        source: replaySource || 'unknown',
+        source: gaSource(),
         seconds_since_load: Math.round((Date.now() - playerOpenedAt) / 1000),
         played_before: info && info.played ? 'yes' : 'no'
       });
@@ -780,6 +818,7 @@ function Home() {
     if (SOCKET_URL === null) return;
     lastListMessage = toSend;
     dispatch(setReplaysLoaded(false));
+    if (toSend && String(toSend.header).startsWith('top10')) pendingTop10Ref.current.push('list');
     sendMessage(JSON.stringify(toSend))
   }
 
@@ -798,6 +837,7 @@ function Home() {
     onProgress: setAnalysisProgress,
     onLeave: () => {
       cancelRatingsFetch();
+      loadedFromPastedLink = false;
       setReplayActive(false);
     },
     onReplayReady: applyViewParams // U1: odtwarzacz woła raz po wczytaniu powtórki (pakiet ODTW)
@@ -842,6 +882,7 @@ function Home() {
 
     setReplayActive(true);
     replaySource = 'file';
+    loadedFromPastedLink = false;
     listedForUpload = !unlisted; // stan pola w chwili wczytania; późniejsza zmiana dotyczy następnego pliku
     activeServerReplayIdRef.current = null;
     activeThehaxUuidRef.current = null;
@@ -885,12 +926,14 @@ function Home() {
   function openLink(text) {
     const search = replaySearchFromLink(text);
     if (search === null) return false;
+    loadedFromPastedLink = true;
     window.history.replaceState(null, null, window.location.pathname + search);
     checkParams();
     return true;
   }
 
   function watchHighlight(item) {
+    loadedFromPastedLink = false;
     window.history.replaceState(null, null, window.location.pathname + '?replayId=' + encodeURIComponent(item.id));
     checkParams();
   }
@@ -924,13 +967,14 @@ function Home() {
   useEffect(() => {
     if (!serverOnline || highlightsRequestedRef.current) return;
     highlightsRequestedRef.current = true;
-    highlightsPendingRef.current = 'latest';
+    pendingTop10Ref.current.push('home:latest');
     sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
   }, [serverOnline, sendMessage]);
 
   function loadMostViewed() {
-    if (!serverOnline || highlightsPendingRef.current) return;
-    highlightsPendingRef.current = 'mostViewed';
+    if (!serverOnline || mostViewedRequestedRef.current) return;
+    mostViewedRequestedRef.current = true;
+    pendingTop10Ref.current.push('home:mostViewed');
     sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'mostViewed' }));
   }
 

@@ -66,7 +66,7 @@ const SEGMENTS = {
   },
   futsal: {
     title: 'Futsal ratings',
-    text: '3v3 Futsal EU and LatAm matches get player ratings once the replay is on the server.',
+    text: 'Futsal (EU and LatAm) matches get player ratings once the replay is on the server.',
     action: 'How ratings work'
   },
   football: {

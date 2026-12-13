@@ -65,6 +65,23 @@ describe('primary mode', () => {
     assert.deepEqual(visibleModes(s), ['racing', 'football']);
   });
 
+  it('shows both segments when starting from zero with two tied modes', async () => {
+    const { emptyState, recordReplay, visibleModes } = await load();
+    let s = emptyState();
+    for (let i = 0; i < 25; i++) {
+      s = recordReplay(s, 'racing');
+      s = recordReplay(s, 'futsal');
+    }
+    assert.equal(s.primary, null);
+    assert.deepEqual(visibleModes(s), ['futsal', 'racing']);
+
+    let one = await replay(emptyState(), 'futsal', 8);
+    one = await replay(one, 'football', 7);
+    one = await replay(one, 'racing', 10);
+    assert.equal(one.primary, null);
+    assert.deepEqual(visibleModes(one), []);
+  });
+
   it('a manual choice overrides the computed mode', async () => {
     const { emptyState, setOverride, visibleModes } = await load();
     let s = await replay(emptyState(), 'racing', 20);

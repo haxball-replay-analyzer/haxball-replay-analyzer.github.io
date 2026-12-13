@@ -4,7 +4,7 @@ import { drawStadium, stadiumSize, fitSize, useElementWidth, redAttacksRight } f
 import { matchPlayers, playerCounts, resolveMapPlayer } from './PlayerStats';
 import { selectHeatmap, selectPlayer } from '../../slices/gameStatsSlice';
 import { classic } from '../../vendor/classic';
-import { gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss } from './heatmapScale';
+import { goalScorer, gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss } from './heatmapScale';
 
 // Limit płótna eksportu: przeglądarki mają ok. 32767 px na bok i 268 Mpx powierzchni.
 const EXPORT_MAX_SIDE = 16384, EXPORT_MAX_AREA = 200e6;
@@ -156,7 +156,7 @@ function drawHeatmap(ctx, scale, data) {
   } else if (layer.id === 'Goals') {
     for (const goal of m.goals) {
       // w trybie „space” gol nie ma współrzędnych strzału
-      if (goal.scorer === player && goal.shot && goal.ballCoord) {
+      if (goal.scorer === player && !goalScorer(goal).ownGoal && goal.shot && goal.ballCoord) {
         strokeHalo(ctx, () => { ctx.moveTo(goal.shot.x, goal.shot.y); ctx.lineTo(goal.ballCoord.x, goal.ballCoord.y); }, col.solid, 5);
         dot(ctx, goal.shot.x, goal.shot.y, 9, '#ffffff', col.solid);
       }

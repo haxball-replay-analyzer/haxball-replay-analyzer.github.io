@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import $ from 'jquery'
 import CircularProgress from '@mui/material/CircularProgress';
 import { setMainMode } from "../../slices/mainModeSlice";
 import {
@@ -30,11 +29,6 @@ function RacingPage() {
     sendMessageExp({ header: 'tracks' });
   }
 
-  // Widok jak lista powtórek: strona główna odsuwa się w lewo (ReplaysList.js), przy zamknięciu wraca.
-  useEffect(() => {
-    $('.roomlist-view').animate({ left: '-150%' }, { duration: 700, easing: 'swing', queue: false });
-  }, []);
-
   // Tory przy wejściu, chyba że są świeże (ponowne otwarcie zakładki w ciągu TRACKS_FRESH_MS).
   useEffect(() => {
     const fresh = racing.tracksStatus === 'ready' && racing.tracksLoadedAt !== null && Date.now() - racing.tracksLoadedAt < TRACKS_FRESH_MS;
@@ -58,7 +52,6 @@ function RacingPage() {
 
   function close() {
     dispatch(selectTrack(null));
-    $('.roomlist-view').animate({ left: '0%' }, { duration: 700, easing: 'swing', queue: false });
     dispatch(setMainMode('home'));
   }
 
@@ -131,13 +124,23 @@ function RacingPage() {
                   <td>
                     <button className="trackOpen" onClick={(ev) => { ev.stopPropagation(); dispatch(selectTrack(t.trackHash)); }} title={'Lap records on ' + t.name}>
                       <span className="trackThumb">{t.outline ? <RaceOutline outline={t.outline} variant="thumb" /> : null}</span>
-                      <span className="trackName">{t.name}</span>
+                      <span className="trackTitle">
+                        {t.country && <span className={'flagico playerFlag f-' + t.country} role="img" aria-label={t.country.toUpperCase()} title={t.country.toUpperCase()}></span>}
+                        <span className="trackName">{t.name}</span>
+                      </span>
                     </button>
                   </td>
                   <td className="trackCount">{t.races}</td>
                   <td className="trackCount">{t.drivers}</td>
                   <td className="trackRecordTime">{t.bestLap ? formatRaceTime(t.bestLap.ms) : '—'}</td>
-                  <td className="trackHolder">{t.bestLap ? t.bestLap.nick : ''}</td>
+                  <td className="trackHolder">
+                    {t.bestLap ? (
+                      <span className="trackHolderInner">
+                        {t.bestLap.country && <span className={'flagico playerFlag f-' + t.bestLap.country} role="img" aria-label={t.bestLap.country.toUpperCase()} title={t.bestLap.country.toUpperCase()}></span>}
+                        <span className="trackHolderNick">{t.bestLap.nick}</span>
+                      </span>
+                    ) : ''}
+                  </td>
                 </tr>
               ))}
             </tbody>

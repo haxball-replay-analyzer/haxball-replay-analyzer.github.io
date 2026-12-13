@@ -7,6 +7,7 @@ import {
 } from "../../slices/replaysSlice";
 import { setMainMode } from "../../slices/mainModeSlice";
 import { sendMessageExp, checkParamsExp, search4Replays } from "../Home";
+import { watchReplayUrl } from "../../urlParams";
 import ServerStatus, { reportServerAnswer, reportServerNoAnswer } from "../replays/ServerStatus";
 import RaceOutline from "../replays/RaceOutline";
 import { formatRaceTime, formatGap } from "../replays/MatchInfo";
@@ -23,10 +24,11 @@ export function formatRecordDate(value) {
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : '';
 }
 
-// Powtórka z rekordem w odtwarzaczu (jak „Watch” na liście powtórek: `?replayId=` i Home.checkParams).
-export function watchReplay(publicId, dispatch) {
-  if (!publicId) return;
-  window.history.replaceState(null, null, '?replayId=' + encodeURIComponent(publicId));
+// Powtórka z rekordem w odtwarzaczu (jak „Watch” na liście powtórek: `?replayId=&t=&follow=` i Home.checkParams).
+export function watchReplay(publicId, dispatch, opts) {
+  const url = watchReplayUrl(publicId, opts);
+  if (!url) return;
+  window.history.replaceState(null, null, url);
   checkParamsExp();
   dispatch(setMainMode('home'));
 }
@@ -94,7 +96,12 @@ function TrackRecords({ trackHash }) {
             : <span className="trackMapEmpty">No track map</span>}
         </div>
         <div className="trackRecordsInfo">
-          <h2 id="trackRecordsTitle">{name}</h2>
+          <h2 id="trackRecordsTitle" className="trackTitle">
+            {track && track.country && (
+              <span className={'flagico playerFlag f-' + track.country} role="img" aria-label={track.country.toUpperCase()} title={track.country.toUpperCase()}></span>
+            )}
+            <span>{name}</span>
+          </h2>
           {track && (
             <p className="trackRecordsMeta">
               <span>{track.races} {track.races === 1 ? 'race' : 'races'}</span>
@@ -144,7 +151,7 @@ function TrackRecords({ trackHash }) {
                   <td className="recordDate">{formatRecordDate(r.date)}</td>
                   <td className="recordWatch">
                     {r.replayPublicId && (
-                      <button className="ghostButton watchLapButton" onClick={() => watchReplay(r.replayPublicId, dispatch)} aria-label={'Watch lap of ' + r.nick}>
+                      <button className="ghostButton watchLapButton" onClick={() => watchReplay(r.replayPublicId, dispatch, { lapStartTick: r.lapStartTick, nick: r.nick })} aria-label={'Watch lap of ' + r.nick}>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
                         Watch lap
                       </button>
