@@ -17,6 +17,9 @@ describe('modeOfReplay', () => {
     const { modeOfReplay } = await load();
     assert.equal(modeOfReplay({ isRace: true, stadiumNames: ['Futsal x3'] }), 'racing');
     assert.equal(modeOfReplay({ isRace: false, stadiumNames: ['Classic', 'FUTSAL 3v3'] }), 'futsal');
+    assert.equal(modeOfReplay({ isRace: false, stadiumNames: ['Indoor Arena'], bgTypes: ['hockey'], ballRadii: [6.4] }), 'futsal');
+    assert.equal(modeOfReplay({ isRace: false, stadiumNames: ['Hockey 3v3'], bgTypes: ['hockey'], ballRadii: [6.4] }), 'football');
+    assert.equal(modeOfReplay({ isRace: false, stadiumNames: ['Big Indoor'], bgTypes: ['hockey'], ballRadii: [10] }), 'football');
     assert.equal(modeOfReplay({ isRace: false, stadiumNames: ['Big'] }), 'football');
     assert.equal(modeOfReplay(), 'football');
   });

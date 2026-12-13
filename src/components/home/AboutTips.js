@@ -1,52 +1,57 @@
-// B-14, B-39, decyzja 20 wariant 1 „Tips” (autonomicznie, sesja 4.0.0): panel „Did you know?”, 4 wskazówki
-// w rzędzie (na telefonie 2×2), każda to mały schemat i jedno zdanie. Treść z decyzji 20.
+// B-14, B-39, decyzja 20 (wariant 1 „Tips”, oprawa G1): 4 kluczowe funkcje HBRA 4.0.0 z natywnymi
+// elementami naszego interfejsu zamiast obcych ilustracji SVG.
 
 const TIPS = [
   {
-    key: 'goal',
-    text: 'Click a goal in Game stats to watch it in the player.',
-    icon: (
-      <svg viewBox='0 0 64 40' aria-hidden='true'>
-        <rect x='2' y='2' width='60' height='36' rx='3' className='v4-tip-pitch' />
-        <rect x='56' y='13' width='6' height='14' className='v4-tip-line' />
-        <circle cx='50' cy='20' r='4' className='v4-tip-ball' />
-        <path d='M20 14l10 6-10 6z' className='v4-tip-accent' />
-      </svg>
+    key: 'clip',
+    title: 'Clip & .hbr2 trimmer',
+    text: 'Record a GIF or video with the camera on any player, or cut any moment into a small standalone .hbr2 file.',
+    preview: (
+      <>
+        <span className='v4-ui-pill v4-ui-pill-accent'>Clip</span>
+        <span className='v4-ui-pill'>±5 s</span>
+        <span className='v4-ui-pill'>GIF</span>
+        <span className='v4-ui-pill'>.hbr2</span>
+      </>
     )
   },
   {
-    key: 'numbers',
-    text: 'Click any number in the players table to see those kicks, passes or shots on the pitch.',
-    icon: (
-      <svg viewBox='0 0 64 40' aria-hidden='true'>
-        <rect x='2' y='2' width='60' height='36' rx='3' className='v4-tip-pitch' />
-        <path d='M12 30L28 14M28 14l-6 1M28 14l-1 6' className='v4-tip-arrow' />
-        <path d='M34 28L52 12M52 12l-6 1M52 12l-1 6' className='v4-tip-arrow' />
-      </svg>
+    key: 'stats',
+    title: 'Game stats & Match card',
+    text: 'Click a goal to watch it in the player, click any number to map kicks, passes, shots or saves, or export a Match card PNG.',
+    preview: (
+      <>
+        <span className='v4-ui-goal'>▶ 2:1</span>
+        <span className='v4-ui-pill'>xG 1.42</span>
+        <span className='v4-ui-pill'>Match card PNG</span>
+      </>
     )
   },
   {
     key: 'camera',
-    text: 'Click a player on the pitch to follow them with the camera. Click the ball to go back.',
-    icon: (
-      <svg viewBox='0 0 64 40' aria-hidden='true'>
-        <rect x='2' y='2' width='60' height='36' rx='3' className='v4-tip-pitch' />
-        <rect x='18' y='8' width='28' height='24' rx='2' className='v4-tip-frame' />
-        <circle cx='32' cy='20' r='5' className='v4-tip-red' />
-        <circle cx='50' cy='28' r='3' className='v4-tip-ball' />
-      </svg>
+    title: 'Camera, shortcuts & links',
+    text: 'Click a player to follow them, Shift+click to pin the camera, step frame by frame in pause, or share a moment with ?t=1:30&follow=Nick.',
+    preview: (
+      <>
+        <kbd className='v4-ui-kbd'>Space</kbd>
+        <kbd className='v4-ui-kbd'>←</kbd>
+        <kbd className='v4-ui-kbd'>→</kbd>
+        <kbd className='v4-ui-kbd'>,</kbd>
+        <kbd className='v4-ui-kbd'>.</kbd>
+        <span className='v4-ui-pill'>?t=1:30</span>
+      </>
     )
   },
   {
-    key: 'png',
-    text: 'Download any heatmap as a PNG at the full size of the map.',
-    icon: (
-      <svg viewBox='0 0 64 40' aria-hidden='true'>
-        <rect x='2' y='2' width='60' height='36' rx='3' className='v4-tip-pitch' />
-        <circle cx='22' cy='18' r='9' className='v4-tip-heat' />
-        <circle cx='40' cy='24' r='6' className='v4-tip-heat' />
-        <path d='M52 8v14M47 17l5 5 5-5' className='v4-tip-arrow' />
-      </svg>
+    key: 'ratings',
+    title: 'AI ratings & Racing mode',
+    text: '3v3 Big and Futsal (EU/LatAm) matches get 1.0–10.0 ratings with roles, while race replays auto-detect laps, live order and track records.',
+    preview: (
+      <>
+        <span className='v4-ui-rate'>★ 8.9</span>
+        <span className='v4-ui-role'>MID</span>
+        <span className='v4-ui-race'>P1 · 0:37.2</span>
+      </>
     )
   }
 ];
@@ -58,8 +63,9 @@ function AboutTips() {
       <ul className='v4-tips-list'>
         {TIPS.map(tip => (
           <li key={tip.key} className='v4-tip'>
-            {tip.icon}
-            <span>{tip.text}</span>
+            <div className='v4-tip-preview' aria-hidden='true'>{tip.preview}</div>
+            <h3>{tip.title}</h3>
+            <p className='v4-muted'>{tip.text}</p>
           </li>
         ))}
       </ul>

@@ -26,11 +26,20 @@ function isMode(m) {
   return MODES.indexOf(m) !== -1;
 }
 
-// Wyścig z kolektora wyścigu (B-09); futsal po nazwie stadionu; reszta to piłka.
-export function modeOfReplay({ isRace, stadiumNames } = {}) {
+// Wyścig z kolektora wyścigu (B-09); futsal po nazwie stadionu albo hali z małą piłką; reszta to piłka.
+export function modeOfReplay({ isRace, stadiumNames, bgTypes, ballRadii } = {}) {
   if (isRace) return 'racing';
   const names = Array.isArray(stadiumNames) ? stadiumNames : [];
   if (names.some(n => typeof n === 'string' && /futsal/i.test(n))) return 'futsal';
+  const bgs = Array.isArray(bgTypes) ? bgTypes : [];
+  const radii = Array.isArray(ballRadii) ? ballRadii : [];
+  for (let i = 0; i < bgs.length; i++) {
+    const name = typeof names[i] === 'string' ? names[i] : '';
+    const r = radii[i];
+    if (bgs[i] === 'hockey' && !/hockey|ice|puck/i.test(name) && typeof r === 'number' && r > 0 && r < 8) {
+      return 'futsal';
+    }
+  }
   return 'football';
 }
 

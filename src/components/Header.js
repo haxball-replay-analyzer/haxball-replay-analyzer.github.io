@@ -1,6 +1,34 @@
+import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setMainMode, setPrivacyOpen, setRatingsInfoOpen } from "../slices/mainModeSlice";
 import RatingsInfo from "./RatingsInfo";
+import { showReplaysExp } from "./Home";
+
+const EXTERNAL_GROUPS = [
+  {
+    label: 'HaxBall',
+    items: [
+      { label: 'Play HaxBall', href: 'https://www.haxball.com/play' },
+      { label: 'News', href: 'http://blog.haxball.com' },
+      { label: 'Community', href: 'https://www.haxball.com/community' }
+    ]
+  },
+  {
+    label: 'Ecosystem',
+    items: [
+      { label: 'HaxRacing', href: 'https://haxracing.com' },
+      { label: 'Stadium Editor', href: 'https://haxball-stadium-editor.github.io' }
+    ]
+  },
+  {
+    label: 'Project',
+    items: [
+      { label: 'Help', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme' },
+      { label: 'Report Bugs', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' },
+      { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
+    ]
+  }
+];
 
 function Header() {
 
@@ -9,11 +37,30 @@ function Header() {
   const ratingsInfoOpen = useSelector((state) => state.mainMode.ratingsInfoOpen);
   const privacyOpen = useSelector((state) => state.mainMode.privacyOpen);
   const dispatch = useDispatch();
+  const [linksOpen, setLinksOpen] = useState(false);
+  const linksBtnRef = useRef(null);
+  const linksMenuRef = useRef(null);
 
-  function openPrivacy(ev) {
-    ev.preventDefault();
-    dispatch(setPrivacyOpen(true));
-  }
+  useEffect(() => {
+    if (!linksOpen) return undefined;
+    function onDocMouseDown(ev) {
+      if (linksMenuRef.current && linksMenuRef.current.contains(ev.target)) return;
+      if (linksBtnRef.current && linksBtnRef.current.contains(ev.target)) return;
+      setLinksOpen(false);
+    }
+    function onDocKey(ev) {
+      if (ev.key === 'Escape') {
+        setLinksOpen(false);
+        if (linksBtnRef.current) linksBtnRef.current.focus();
+      }
+    }
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onDocKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onDocKey);
+    };
+  }, [linksOpen]);
 
   // Adres z #privacy albo #ratings otwiera okno od razu (mainModeSlice); po zamknięciu kotwica znika,
   // żeby odświeżenie go nie otwierało.
@@ -23,8 +70,51 @@ function Header() {
     }
   }
 
+  function closeOverlays() {
+    setLinksOpen(false);
+    if (ratingsInfoOpen) {
+      dispatch(setRatingsInfoOpen(false));
+      clearHash('#ratings');
+    }
+    if (privacyOpen) {
+      dispatch(setPrivacyOpen(false));
+      clearHash('#privacy');
+    }
+  }
+
+  function goHome(ev) {
+    ev.preventDefault();
+    closeOverlays();
+    dispatch(setMainMode('home'));
+  }
+
+  function openPublicReplays(ev) {
+    ev.preventDefault();
+    closeOverlays();
+    if (mainMode === 'replays') {
+      dispatch(setMainMode('home'));
+    } else {
+      showReplaysExp('latest');
+    }
+  }
+
+  function openPrivacy(ev) {
+    ev.preventDefault();
+    setLinksOpen(false);
+    if (ratingsInfoOpen) {
+      dispatch(setRatingsInfoOpen(false));
+      clearHash('#ratings');
+    }
+    dispatch(setPrivacyOpen(true));
+  }
+
   function openRatingsInfo(ev) {
     ev.preventDefault();
+    setLinksOpen(false);
+    if (privacyOpen) {
+      dispatch(setPrivacyOpen(false));
+      clearHash('#privacy');
+    }
     dispatch(setRatingsInfoOpen(true));
   }
 
@@ -32,27 +122,83 @@ function Header() {
   function toggleMode(mode) {
     return function (ev) {
       ev.preventDefault();
+      closeOverlays();
       dispatch(setMainMode(mainMode === mode ? 'home' : mode));
     };
   }
 
   return (
     <>
-      <div className="header">
-        <span className="title">Haxball Replay Analyzer <a href="#changelog" className="v4-version" title="Changelog" onClick={toggleMode('changelog')}>v{version}</a></span>
-        <a href="#racing" className={mainMode === 'racing' ? 'v4-nav-active' : undefined} onClick={toggleMode('racing')}>Racing</a>
-        <a href="#api" className={mainMode === 'api' ? 'v4-nav-active' : undefined} onClick={toggleMode('api')}>API</a>
-        <a href="http://blog.haxball.com" target="_blank" rel='noreferrer'>News</a>
-        <a href="https://www.haxball.com/play" className="active" target="_blank" rel='noreferrer'>Play</a>
-        <a href="https://www.haxball.com/community" target="_blank" rel='noreferrer'>Community</a>
-        <a href="https://haxracing.com" target="_blank" rel='noreferrer'>HaxRacing</a>
-        <a href="https://haxball-stadium-editor.github.io" target="_blank" rel='noreferrer'>Stadium Editor</a>
-        <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues" target="_blank" rel='noreferrer'>Report Bugs</a>
-        <a href="https://kpias760.github.io/haxball-replay-analyzer.github.io/" target="_blank" rel='noreferrer'>Old version</a>
-        <a href="https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme" target="_blank" rel='noreferrer'>Help</a>
-        <a href="#ratings" onClick={openRatingsInfo}>Ratings</a>
-        <a href="#privacy" onClick={openPrivacy}>Privacy</a>
-      </div >
+      <header className="header v4-header">
+        <div className="v4-header-brand">
+          <a href="#home" className="v4-brand" onClick={goHome} title="Haxball Replay Analyzer">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#0d1113" strokeWidth="2.2" />
+              <circle cx="9" cy="9.5" r="2.2" fill="#e56e56" />
+            </svg>
+            <span>HBRA</span>
+          </a>
+          <a
+            href="#changelog"
+            className={'v4-version' + (mainMode === 'changelog' ? ' v4-nav-active' : '')}
+            title="Changelog"
+            onClick={toggleMode('changelog')}
+          >
+            v{version}
+          </a>
+        </div>
+        <nav className="v4-nav" aria-label="Main navigation">
+          <a href="#home" className={mainMode === 'home' && !ratingsInfoOpen && !privacyOpen ? 'v4-nav-active' : undefined} onClick={goHome}>
+            Analyze
+          </a>
+          <a href="#replays" className={mainMode === 'replays' ? 'v4-nav-active' : undefined} onClick={openPublicReplays}>
+            Public replays
+          </a>
+          <a href="#racing" className={mainMode === 'racing' ? 'v4-nav-active' : undefined} onClick={toggleMode('racing')}>
+            Racing
+          </a>
+          <a href="#api" className={mainMode === 'api' ? 'v4-nav-active' : undefined} onClick={toggleMode('api')}>
+            API
+          </a>
+          <a href="#ratings" className={ratingsInfoOpen ? 'v4-nav-active' : undefined} onClick={openRatingsInfo}>
+            Ratings
+          </a>
+          <a href="#privacy" className={privacyOpen ? 'v4-nav-active' : undefined} onClick={openPrivacy}>
+            Privacy
+          </a>
+        </nav>
+        <button
+          ref={linksBtnRef}
+          type="button"
+          className={'v4-links-btn' + (linksOpen ? ' is-open' : '')}
+          aria-expanded={linksOpen}
+          aria-haspopup="menu"
+          onClick={() => setLinksOpen(v => !v)}
+        >
+          Links ▾
+        </button>
+      </header>
+      {linksOpen && (
+        <div ref={linksMenuRef} className="v4-links-menu" role="menu" aria-label="External links">
+          {EXTERNAL_GROUPS.map(group => (
+            <div key={group.label} className="v4-links-group">
+              <div className="v4-links-group-title">{group.label}</div>
+              {group.items.map(item => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  role="menuitem"
+                  onClick={() => setLinksOpen(false)}
+                >
+                  {item.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
       {ratingsInfoOpen && <RatingsInfo onClose={() => { dispatch(setRatingsInfoOpen(false)); clearHash('#ratings'); }} />}
       {privacyOpen && <PrivacyInfo onClose={() => { dispatch(setPrivacyOpen(false)); clearHash('#privacy'); }} />}
     </>

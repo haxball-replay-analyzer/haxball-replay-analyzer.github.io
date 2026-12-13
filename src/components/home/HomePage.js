@@ -4,6 +4,7 @@ import PrivacyNote from "./PrivacyNote";
 import ApiTile from "./ApiTile";
 import Highlights, { timeAgo, TEAM_SHOWN } from "./Highlights";
 import ServerStatus from "../replays/ServerStatus";
+import { formatRaceTime } from "../replays/MatchInfo";
 import AboutTips from "./AboutTips";
 
 function Nick({ p }) {
@@ -57,49 +58,128 @@ function PublicRow({ r, onOpen }) {
   );
 }
 
-// B-44: segment strony wg trybu gracza (playerMode.js). Pokazuje się, gdy jest tryb główny albo wybór ręczny.
+// B-44: segment strony wg trybu gracza (playerMode.js). Zawsze widoczny (przełącznik trybu także dla nowych gości)
+// i z realnymi danymi z serwera (tory wyścigowe, najnowsze powtórki futsalu / piłki).
 const SEGMENTS = {
   racing: {
-    title: 'Track records',
-    text: 'Best laps on every track from public race replays, one line per driver.',
-    action: 'Open Racing'
+    title: 'Latest track records',
+    action: 'Open Racing →'
   },
   futsal: {
-    title: 'Futsal ratings',
-    text: 'Futsal (EU and LatAm) matches get player ratings once the replay is on the server.',
-    action: 'How ratings work'
+    title: 'Latest futsal matches',
+    action: 'Browse futsal replays →'
   },
   football: {
-    title: 'Public matches',
-    text: 'Watch the latest matches with full stats, or search by nick and map.',
-    action: 'Latest replays'
+    title: 'Latest football matches',
+    action: 'Browse football replays →'
   }
 };
 
-export function ModeSegment({ modes, override, onOverride, onAction }) {
+const MODE_OPTIONS = [
+  { key: null, label: 'Auto' },
+  { key: 'football', label: 'Football' },
+  { key: 'futsal', label: 'Futsal' },
+  { key: 'racing', label: 'Racing' }
+];
+
+function FlagBadge({ country }) {
+  if (!country) return null;
+  return <span className={'flagico playerFlag f-' + country} role='img' aria-label={country.toUpperCase()} title={country.toUpperCase()}></span>;
+}
+
+export function ModeSegment({
+  modes, override, historyCount = 0, serverOnline = false, tracks = [], tracksStatus = 'idle',
+  modeReplays = {}, onOverride, onAction, onOpenReplay, onOpenTrack, onOpenRatings
+}) {
+  const progress = Math.min(historyCount, 10);
   return (
     <section className='v4-panel v4-segment' aria-labelledby='v4-segment-title'>
       <div className='v4-panel-head'>
         <h2 id='v4-segment-title' className='v4-panel-title'>For you</h2>
-        <label className='v4-muted'>
-          Show:{' '}
-          <select value={override || ''} onChange={ev => onOverride(ev.target.value || null)}>
-            <option value=''>Auto (from your replays)</option>
-            <option value='football'>Football</option>
-            <option value='futsal'>Futsal</option>
-            <option value='racing'>Racing</option>
-          </select>
-        </label>
+        <div className='v4-tabs' role='group' aria-label='Tailor home page mode'>
+          {MODE_OPTIONS.map(opt => (
+            <button
+              key={opt.label}
+              type='button'
+              aria-pressed={override === opt.key}
+              onClick={() => onOverride(opt.key)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className='v4-segment-cards'>
-        {modes.map(mode => (
-          <div key={mode} className='v4-segment-card'>
-            <h3>{SEGMENTS[mode].title}</h3>
-            <p className='v4-muted'>{SEGMENTS[mode].text}</p>
-            <button type='button' className='v4-btn v4-btn-primary' onClick={() => onAction(mode)}>{SEGMENTS[mode].action}</button>
-          </div>
-        ))}
-      </div>
+      {modes.length === 0 ? (
+        <p className='v4-muted'>
+          Open 10 replays to tailor this section automatically ({progress}/10), or pick your mode above.
+        </p>
+      ) : (
+        <div className='v4-segment-cards'>
+          {modes.map(mode => {
+            let body;
+            if (!serverOnline) {
+              body = <p className='v4-muted'>Connect to the replay server to see live matches and records for this mode.</p>;
+            } else if (mode === 'racing') {
+              if (tracksStatus === 'loading' && tracks.length === 0) {
+                body = <p className='v4-muted'>Loading track records…</p>;
+              } else if (tracks.length === 0) {
+                body = <p className='v4-muted'>No track records yet.</p>;
+              } else {
+                body = (
+                  <ul className='v4-seg-list'>
+                    {tracks.slice(0, 4).map(t => (
+                      <li key={t.trackHash}>
+                        <button type='button' className='v4-seg-track' onClick={() => onOpenTrack(t.trackHash)}>
+                          <span className='v4-seg-track-name'>
+                            <FlagBadge country={t.country} />
+                            <span>{t.name}</span>
+                          </span>
+                          <span className='v4-seg-track-rec'>
+                            {t.bestLap ? (
+                              <>
+                                <strong>{formatRaceTime(t.bestLap.ms)}</strong>
+                                <span className='v4-muted v4-seg-holder'>
+                                  <FlagBadge country={t.bestLap.country} />
+                                  {t.bestLap.nick}
+                                </span>
+                              </>
+                            ) : <span className='v4-muted'>{t.races} races</span>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              }
+            } else {
+              const items = modeReplays[mode] ?? null;
+              if (items === null) {
+                body = <p className='v4-muted'>Loading {mode} replays…</p>;
+              } else if (items.length === 0) {
+                body = <p className='v4-muted'>No public {mode} replays this week yet.</p>;
+              } else {
+                body = (
+                  <ul className='v4-pr-list v4-seg-replays'>
+                    {items.slice(0, 4).map(r => <PublicRow key={r.key} r={r} onOpen={onOpenReplay} />)}
+                  </ul>
+                );
+              }
+            }
+            return (
+              <div key={mode} className='v4-segment-card'>
+                <h3>{SEGMENTS[mode].title}</h3>
+                {body}
+                <div className='v4-seg-actions'>
+                  <button type='button' className='v4-btn v4-btn-primary' onClick={() => onAction(mode)}>{SEGMENTS[mode].action}</button>
+                  {mode === 'futsal' && typeof onOpenRatings === 'function' && (
+                    <button type='button' className='v4-link-btn' onClick={onOpenRatings}>How ratings work →</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

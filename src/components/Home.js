@@ -11,7 +11,7 @@ import GameStats from "./game stats/GameStats";
 import useWebSocket, { ReadyState } from 'react-use-websocket';
 import { useEffect, useRef, useState } from "react";
 import ReplaysList from "./replays/ReplaysList";
-import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage, racingMessageAction, listFailed, moreListFailed } from "../slices/replaysSlice";
+import { setReplays, setReplaysLoaded, setReplaysType, setLoadingMore, addMoreReplays, resetFilters, listMessage, racingMessageAction, listFailed, moreListFailed, initialFilters, showOnly, requestTracks, selectTrack, sortTracks } from "../slices/replaysSlice";
 import RacingPage from "./racing/RacingPage";
 import { reportServerConnection, reportServerNoAnswer, useServerStatus } from "./replays/ServerStatus";
 import { openModal } from "./Modal";
@@ -28,6 +28,7 @@ import { ChangelogPage } from "./changelog/Changelog";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let search4Replays = function () { }; // podmieniana w Home() przy każdym renderze
+export let showReplaysExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let checkParamsExp = function () { }; // podmieniana w Home() przy każdym renderze
 export let changeTeamNames = function () { }; // podmieniana w Home() przy każdym renderze
 export let loadMoreReplays = function () { }; // podmieniana w Home() przy każdym renderze
@@ -161,9 +162,10 @@ function Home() {
   const ratingsAbortRef = useRef(null);
   const lastRatingsRequestRef = useRef(null);
   const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
-  const pendingTop10Ref = useRef([]); // B-14: kolejka FIFO celów dla `top10 stats` ('home:latest' | 'home:mostViewed' | 'list')
+  const pendingTop10Ref = useRef([]); // B-14: kolejka FIFO celów dla `top10 stats` ('home:latest' | 'home:mostViewed' | 'home:futsal' | 'home:football' | 'list')
   const highlightsRequestedRef = useRef(false);
   const mostViewedRequestedRef = useRef(false);
+  const modeRequestedRef = useRef({ futsal: false, football: false });
   const STATIC_OPTIONS = {
     onOpen: () => {
       // console.log('Connected with WebSocket')
@@ -180,6 +182,7 @@ function Home() {
       pendingTop10Ref.current = [];
       highlightsRequestedRef.current = false;
       mostViewedRequestedRef.current = false;
+      modeRequestedRef.current = { futsal: false, football: false };
     },
     shouldReconnect: () => wasOpenRef.current,
     reconnectAttempts: RECONNECT_ATTEMPTS,
@@ -205,9 +208,12 @@ function Home() {
   const replaysType = useSelector(state => state.replays.type);
   const replays = useSelector(state => state.replays.replays);
   const replaysQty = replays.replays?.length;
+  const racingTracks = useSelector(state => state.replays.racing.tracks);
+  const racingStatus = useSelector(state => state.replays.racing.tracksStatus);
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
   const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej (też tabela „Public replays”)
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
+  const [modeReplays, setModeReplays] = useState({ futsal: null, football: null }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
@@ -374,6 +380,16 @@ function Home() {
           applyConnectedHalves(x.replays);
           if (target === 'home:mostViewed') setMostViewed(highlightsFromList(x.replays));
           else setHighlights(highlightsFromList(x.replays));
+        }
+      } else if (target === 'home:futsal' || target === 'home:football') {
+        const key = target.slice(5);
+        if (x.error === 'list_failed') {
+          modeRequestedRef.current[key] = false;
+          setModeReplays(prev => ({ ...prev, [key]: [] }));
+          reportServerNoAnswer();
+        } else {
+          applyConnectedHalves(x.replays);
+          setModeReplays(prev => ({ ...prev, [key]: highlightsFromList(x.replays) }));
         }
       } else if (x.error === 'list_failed') {
         dispatch(listFailed());
@@ -581,6 +597,8 @@ function Home() {
     }
   }
 
+  showReplaysExp = showReplays;
+
   function gaSource() {
     return loadedFromPastedLink ? 'pasted_link' : (replaySource || 'unknown');
   }
@@ -626,7 +644,12 @@ function Home() {
   function rememberReplayMode(validStats, race) {
     const isRace = Boolean(race && race.detection && race.detection.mode === 'racing');
     if (!isRace && validStats.length === 0) return;
-    const mode = modeOfReplay({ isRace, stadiumNames: validStats.map(m => m.stadium && m.stadium.name) });
+    const mode = modeOfReplay({
+      isRace,
+      stadiumNames: validStats.map(m => m.stadium && m.stadium.name),
+      bgTypes: validStats.map(m => m.stadiumSummary?.bgType || m.stadium?.bg?.type || null),
+      ballRadii: validStats.map(m => m.stadiumSummary?.ballRadius ?? null)
+    });
     setModeState(prev => {
       const next = recordReplay(prev, mode);
       saveState(browserStorage(), next);
@@ -642,10 +665,31 @@ function Home() {
     });
   }
 
+  function openModeReplays(modes) {
+    if (SOCKET_URL === null) {
+      openModal('Replay server is temporarily offline.', 'darkgoldenrod', 4);
+      return;
+    }
+    if (connectionStatus === 'Open') {
+      dispatch(showOnly({ modes }));
+      dispatch(setReplaysType('latest'));
+      search4Replays(listMessage({ ...initialFilters, modes }, 'latest'));
+    } else if (connectionStatus === 'Connecting') {
+      openModal('Connecting to server... Please try again after few seconds.', 'darkgoldenrod', 4);
+    } else {
+      openModal('Error: Can\'t connect to server. Try again later.', 'darkred', 4);
+    }
+  }
+
+  function openTrack(trackHash) {
+    dispatch(selectTrack(trackHash));
+    dispatch(setMainMode('racing'));
+  }
+
   function segmentAction(mode) {
     if (mode === 'racing') dispatch(setMainMode('racing'));
-    else if (mode === 'futsal') dispatch(setRatingsInfoOpen(true));
-    else showReplays('latest');
+    else if (mode === 'futsal') openModeReplays(['futsal']);
+    else openModeReplays(['football']);
   }
 
   function setGameStatsExp(stats, race) {
@@ -987,6 +1031,31 @@ function Home() {
   // Upuszczanie pliku (B-53): tylko na stronie głównej, gdy nic się nie wczytuje i odtwarzacz jest zamknięty.
   const homeVisible = mainMode === 'home' && !replayActive;
   const segmentModes = visibleModes(modeState);
+  const segRacing = segmentModes.includes('racing');
+  const segFutsal = segmentModes.includes('futsal');
+  const segFootball = segmentModes.includes('football');
+
+  // B-44: dociągamy świeże dane do widocznych kart w panelu „For you” (tylko przy działającym serwerze).
+  useEffect(() => {
+    if (!serverOnline) return;
+    if (segRacing && racingStatus === 'idle') {
+      dispatch(requestTracks());
+      sendMessage(JSON.stringify({ header: 'tracks' }));
+    }
+    if (segFutsal && !modeRequestedRef.current.futsal) {
+      modeRequestedRef.current.futsal = true;
+      pendingTop10Ref.current.push('home:futsal');
+      sendMessage(JSON.stringify(listMessage({ ...initialFilters, modes: ['futsal'] }, 'latest')));
+    }
+    if (segFootball && !modeRequestedRef.current.football) {
+      modeRequestedRef.current.football = true;
+      pendingTop10Ref.current.push('home:football');
+      sendMessage(JSON.stringify(listMessage({ ...initialFilters, modes: ['football'] }, 'latest')));
+    }
+  }, [serverOnline, segRacing, segFutsal, segFootball, racingStatus, dispatch, sendMessage]);
+
+  const tracksWithLap = sortTracks(racingTracks.filter(t => t.bestLap), 'recent');
+  const topTracks = (tracksWithLap.length >= 4 ? tracksWithLap : sortTracks(racingTracks, 'races')).slice(0, 4);
 
   return (
     <>
@@ -1007,9 +1076,22 @@ function Home() {
           onOpenLink={openLink}
           onOpenApi={() => dispatch(setMainMode('api'))}
           onOpenChangelog={() => dispatch(setMainMode('changelog'))}
-          segment={segmentModes.length > 0
-            ? <ModeSegment modes={segmentModes} override={modeState.override} onOverride={changeModeOverride} onAction={segmentAction} />
-            : null}
+          segment={(
+            <ModeSegment
+              modes={segmentModes}
+              override={modeState.override}
+              historyCount={modeState.history.length}
+              serverOnline={serverOnline}
+              tracks={topTracks}
+              tracksStatus={racingStatus}
+              modeReplays={modeReplays}
+              onOverride={changeModeOverride}
+              onAction={segmentAction}
+              onOpenReplay={watchHighlight}
+              onOpenTrack={openTrack}
+              onOpenRatings={() => dispatch(setRatingsInfoOpen(true))}
+            />
+          )}
         />
       </div>
       <DropZone enabled={homeVisible} onFile={handleIncomingFile} />
