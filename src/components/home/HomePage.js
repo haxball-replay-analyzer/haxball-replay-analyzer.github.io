@@ -195,7 +195,7 @@ export function ModeSegment({
 //   uploads             plik pójdzie na serwer (PrivacyNote)
 //   unlisted, onUnlistedChange   pole „Don't add this replay to the public list” (B-13)
 //   serverOnline        serwer powtórek działa (listy, „Highlights”)
-//   highlights, onWatchHighlight  karty „Highlights” i otwarcie powtórki (też wiersza tabeli „Public replays”)
+//   highlights, highlightClips, onWatchHighlight  karty „Highlights” (klipy D1/R1 lub fallback z listy) i wiersze „Public replays”
 //   mostViewed          najczęściej oglądane (null: jeszcze nie pobrane); onLoadMostViewed() pobiera
 //   onShowReplays(type) 'latest' albo 'mostViewed'
 //   onOpenLink(text)    wklejony link albo identyfikator; zwraca false, gdy tekst nie jest linkiem do powtórki
@@ -203,7 +203,7 @@ export function ModeSegment({
 //   onOpenChangelog()   podstrona z pełnym changelogiem (#changelog)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
-  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, onWatchHighlight,
+  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, highlightClips = null, onWatchHighlight,
   onShowReplays, onOpenLink, onOpenApi, onOpenChangelog, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
@@ -257,7 +257,9 @@ function HomePage({
         <ApiTile onOpen={onOpenApi} />
       </div>
 
-      {serverOnline && highlights.length > 0 && <Highlights items={highlights} onWatch={onWatchHighlight} />}
+      {serverOnline && (highlightClips || highlights.length > 0) && (
+        <Highlights items={highlightClips && highlightClips.length > 0 ? highlightClips : highlights} onWatch={onWatchHighlight} />
+      )}
 
       {segment}
 

@@ -131,3 +131,17 @@ export function watchReplayUrl(publicId, { lapStartTick, nick, leadTicks = 120 }
   }
   return '?' + params.toString();
 }
+
+// B-14 (D1/R1): adres otwarcia klipu Highlights („Watch full replay”): ?replayId=<id>&t=<startTick>&follow=<focusNick>
+export function highlightWatchSearch(item) {
+  if (!item || item.id == null) return '';
+  const params = new URLSearchParams();
+  params.set('replayId', String(item.id));
+  if (Number.isSafeInteger(item.startTick) && item.startTick > 0) {
+    params.set('t', String(item.startTick));
+  }
+  if (typeof item.focusNick === 'string' && item.focusNick.trim() !== '') {
+    params.set('follow', item.focusNick.trim());
+  }
+  return '?' + params.toString();
+}

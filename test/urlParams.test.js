@@ -124,3 +124,39 @@ describe('watchReplayUrl', () => {
     assert.equal(watchReplayUrl(null), null);
   });
 });
+
+describe('highlightWatchSearch & clip playback', () => {
+  it('builds replayId with optional startTick and focusNick', async () => {
+    const { highlightWatchSearch } = await load();
+    assert.equal(highlightWatchSearch({ id: 'abc-123' }), '?replayId=abc-123');
+    assert.equal(
+      highlightWatchSearch({ id: 'abc-123', startTick: 480, focusNick: 'Alice Player' }),
+      '?replayId=abc-123&t=480&follow=Alice+Player'
+    );
+    assert.equal(
+      highlightWatchSearch({ id: 42, startTick: 0, focusNick: '   ' }),
+      '?replayId=42'
+    );
+  });
+
+  it('decodes and steps a trimmed .hbr2 highlight clip frame by frame', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const core = await import('@hbra/replay-core');
+    const bytes = new Uint8Array(fs.readFileSync(path.resolve(__dirname, 'fixtures', '2020-05-07.hbr2')));
+    const clip = core.trimReplay(bytes, { fromTick: 120, toTick: 360 });
+    const rep = core.createReplay(clip);
+    assert.equal(rep.mf, 240);
+    let steps = 0;
+    while (rep.Y < rep.mf) {
+      for (; rep.gg != null && rep.hg === rep.Y;) {
+        rep.gg.apply(rep.T);
+        rep.Dl();
+      }
+      rep.Y++;
+      rep.T.C(1);
+      steps++;
+    }
+    assert.equal(steps, 240);
+  });
+});

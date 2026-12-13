@@ -18,7 +18,7 @@ import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
 import { resolveApiBaseUrl, hasSupportedRatingMatch, pollReplayRatings } from "../ratings/client";
-import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink } from "../urlParams";
+import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
 import DropZone from "./home/DropZone";
@@ -211,7 +211,8 @@ function Home() {
   const racingTracks = useSelector(state => state.replays.racing.tracks);
   const racingStatus = useSelector(state => state.replays.racing.tracksStatus);
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
-  const [highlights, setHighlights] = useState([]); // B-14: karty „Highlights” z listy publicznej (też tabela „Public replays”)
+  const [highlights, setHighlights] = useState([]); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”)
+  const [serverHighlights, setServerHighlights] = useState(null); // B-14 D1/R1: wycinki klipów .hbr2 z serwera
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
   const [modeReplays, setModeReplays] = useState({ futsal: null, football: null }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
@@ -403,6 +404,8 @@ function Home() {
         dispatch(setReplays(x.replays));
         dispatch(setMainMode('replays'));
       }
+    } else if (x.header === 'highlights') {
+      setServerHighlights(Array.isArray(x.items) ? x.items : []);
     } else if (x.header === 'invalidLink') {
       hideDownloadingScreen();
       openModal('Invalid link - replay with given ID doesn\'t exist', 'darkgoldenrod', 4)
@@ -978,7 +981,7 @@ function Home() {
 
   function watchHighlight(item) {
     loadedFromPastedLink = false;
-    window.history.replaceState(null, null, window.location.pathname + '?replayId=' + encodeURIComponent(item.id));
+    window.history.replaceState(null, null, window.location.pathname + highlightWatchSearch(item));
     checkParams();
   }
 
@@ -1007,12 +1010,13 @@ function Home() {
     };
   }, []);
 
-  // B-14: „Highlights” pobiera raz listę najnowszych powtórek, gdy połączenie z serwerem jest otwarte.
+  // B-14: „Highlights” (wycinki klipów + lista najnowszych powtórek) pobiera się raz, gdy połączenie jest otwarte.
   useEffect(() => {
     if (!serverOnline || highlightsRequestedRef.current) return;
     highlightsRequestedRef.current = true;
     pendingTop10Ref.current.push('home:latest');
     sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
+    sendMessage(JSON.stringify({ header: 'highlights' }));
   }, [serverOnline, sendMessage]);
 
   function loadMostViewed() {
@@ -1069,6 +1073,7 @@ function Home() {
           onUnlistedChange={setUnlisted}
           serverOnline={serverOnline}
           highlights={highlights}
+          highlightClips={serverHighlights && serverHighlights.length > 0 ? serverHighlights : null}
           onWatchHighlight={watchHighlight}
           mostViewed={mostViewed}
           onLoadMostViewed={loadMostViewed}
