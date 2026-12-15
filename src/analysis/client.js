@@ -1,6 +1,7 @@
 // Analiza powtórki w Web Workerze (analysis.worker.js), kod HBRA, MIT.
 //
-//   analyzeInWorker(bytes, { onProgress, progressEvery }) → Promise<wynik jak z analyzeReplay()>
+//   analyzeInWorker(bytes, { onProgress, progressEvery, framePreview }) → Promise<wynik jak z analyzeReplay()>
+//     (+ race: wyścig; frames: klatki podglądu nad paskiem czasu przy framePreview, B-60)
 //   cancelAnalysis()  przerywa trwającą analizę (jej Promise kończy się błędem z cancelled = true)
 //
 // Każda analiza dostaje nowy Worker, kończony po wyniku: nowa powtórka przerywa poprzednią,
@@ -9,6 +10,7 @@
 // (jak przed TD-019). Błąd wersji pliku: Error z polem replayVersion (z Workera nie da się
 // przekazać obiektu błędu HaxBalla; game2.js odtwarza go jako Kb).
 import { analyzeReplay, createRaceStats, unpackAnalysis } from '@hbra/replay-core';
+import { createFrameCollector } from '../player/framePreview.js';
 
 var current = null;
 
@@ -43,12 +45,14 @@ export function analyzeInWorker(bytes, options) {
       if (settled) return;
       try {
         var race = createRaceStats();
+        var frames = options.framePreview ? createFrameCollector() : null;
         var result = analyzeReplay(bytes, {
-          collectors: [race],
+          collectors: frames ? [race, frames] : [race],
           onProgress: options.onProgress,
           progressEvery: options.progressEvery
         });
         result.race = race.result;
+        result.frames = frames ? frames.result : null;
         finish();
         resolve(result)
       } catch (e) {
@@ -92,6 +96,6 @@ export function analyzeInWorker(bytes, options) {
     };
     // kopia bajtów: oryginał jest dalej potrzebny odtwarzaczowi (i wysyłce na serwer)
     var copy = new Uint8Array(bytes).slice();
-    worker.postMessage({ bytes: copy.buffer, progressEvery: options.progressEvery }, [copy.buffer])
+    worker.postMessage({ bytes: copy.buffer, progressEvery: options.progressEvery, framePreview: !!options.framePreview }, [copy.buffer])
   })
 }

@@ -533,3 +533,102 @@ describe('recorder: encoder.worker.js, wiadomość trim (B-34)', () => {
     }
   });
 });
+
+describe('player: klatki podglądu nad paskiem czasu (B-60)', () => {
+  const files = ['HBReplay-2020-04-02-23h11m.hbr2', '2020-05-07.hbr2', 'synthetic/classic.hbr2', 'synthetic/two-matches.hbr2'];
+  const load = async () => ({ core: await import('@hbra/replay-core'), fp: await import('../src/player/framePreview.js') });
+  const plain = (r) => JSON.parse(JSON.stringify({ ...r, simulateMs: 0 }));
+
+  for (const file of files) {
+    it('klatki zgodne z pozycjami z silnika, statystyki bez zmian: ' + file, async () => {
+      const { core, fp } = await load();
+      const bytes = fs.readFileSync(path.join(FIXTURES, file));
+      const collector = fp.createFrameCollector();
+      const options = { positionsEvery: fp.FRAME_EVERY, collectPlayerPos: false };
+      const bare = core.analyzeReplay(bytes, options);
+      const withFrames = core.analyzeReplay(bytes, { ...options, collectors: [collector] });
+      assert.deepEqual(plain(withFrames), plain(bare));
+
+      const frames = structuredClone(collector.result); // tak wraca z Web Workera
+      assert.equal(frames.layoutOf.length, Math.floor(bare.ticks / fp.FRAME_EVERY) + 1, 'klatka 0 i po jednej na sekundę');
+      let inGame = 0;
+      for (const pos of bare.positions) {
+        const room = fp.frameRoom(frames, fp.frameIndexAt(frames, pos.tick));
+        assert.equal(room.K !== null, pos.ball !== null);
+        if (room.K) {
+          inGame++;
+          assert.deepEqual([room.K.ta.F[0].a.x, room.K.ta.F[0].a.y], pos.ball.map(Math.fround));
+        }
+        const byId = (a, b) => a[0] - b[0];
+        assert.deepEqual(room.I.map((p) => [p.V, p.H.a.x, p.H.a.y]).sort(byId),
+          pos.players.map((p) => [p[0], Math.fround(p[1]), Math.fround(p[2])]).sort(byId));
+      }
+      assert.ok(inGame > 0);
+    });
+  }
+
+  it('nicki i awatary graczy są w klatkach', async () => {
+    const { core, fp } = await load();
+    const collector = fp.createFrameCollector();
+    const r = core.analyzeReplay(fs.readFileSync(path.join(FIXTURES, '2020-05-07.hbr2')), { collectors: [collector], collectPlayerPos: false });
+    const names = new Map(r.playerEntries.map((p) => [p.id, p.name]));
+    const room = fp.frameRoom(collector.result, 1040);
+    assert.equal(room.I.length, 8);
+    for (const p of room.I) {
+      assert.equal(p.w, names.get(p.V));
+      assert.equal(typeof p.Xb, 'string');
+    }
+  });
+
+  it('gracze, piłka i nicki w skali boiska, bez powiększania', async () => {
+    const { fp } = await load();
+    const calls = [];
+    const ctx = new Proxy({}, {
+      get: (o, k) => k in o ? o[k] : k === 'measureText' ? (s) => ({ width: s.length * 7 }) : (...a) => { calls.push([k, ...a, o.font]); },
+      set: (o, k, v) => { o[k] = v; return true; }
+    });
+    const frames = {
+      every: 60, layoutOf: [0], offsets: [0], positions: [0, 0, 100, 50],
+      stadiums: [{ ld: 0, Td: 0, Sd: 0, Uc: 0, kd: 0, jd: 0, Fe: 0, $b: 2000, qc: 1000, U: [] }],
+      layouts: [{ stadium: 0, inGame: true, radii: [10, 15], colors: [0, 0], teams: [-1, 1], ids: [-1, 7], nicks: [null, 'Bob'], avatars: [null, '1'], kb: [null, null, null], pb: [] }]
+    };
+    fp.drawPreview({ width: 320, height: 160, getContext: () => ctx }, frames, 0, { width: 320, height: 160, dpr: 1, labels: true, racing: true });
+    assert.deepEqual(calls.filter((c) => c[0] === 'scale').map((c) => c.slice(1, 3)), [[0.3, 0.3]], 'jedna wspólna skala');
+    const radii = new Set(calls.filter((c) => c[0] === 'arc').map((c) => c[3]));
+    assert.deepEqual([...radii].sort(), [10, 15], 'promienie z silnika');
+    assert.deepEqual(calls.filter((c) => c[0] === 'fillText' && c[1] === 'Bob'), [['fillText', 'Bob', 100, 80.5, '13px sans-serif']]);
+  });
+
+  it('numer klatki: pełna sekunda w dół, w granicach powtórki', async () => {
+    const { fp } = await load();
+    const frames = { every: 60, layoutOf: new Uint32Array(11) };
+    assert.deepEqual([-5, 0, 59, 60, 119.9, 600, 9999, NaN].map((t) => fp.frameIndexAt(frames, t)), [0, 0, 0, 1, 1, 10, 10, 0]);
+  });
+
+  it('błąd zbierania wyłącza tylko podgląd', async (t) => {
+    const { fp } = await load();
+    t.mock.method(console, 'error', () => {});
+    const collector = fp.createFrameCollector();
+    collector.attach({});
+    collector.onTick(60, {});
+    assert.equal(collector.result, null);
+  });
+
+  it('kadr: całe boisko w meczu, śledzone auto albo grupa aut na wyścigu', async () => {
+    const { fp } = await load();
+    const player = (id, x, y) => ({ V: id, H: { a: { x, y }, Z: 15 }, ea: { $: 1 } });
+    const size = { width: 240, height: 135 };
+    const pitch = { S: { $b: 700, qc: 350 }, K: { ta: { F: [{ a: { x: 100, y: 0 } }] } }, I: [player(1, 5, 5)] };
+    assert.deepEqual(fp.previewCamera(pitch, { ...size, racing: false, followIds: [1] }), { x: 0, y: 0, scale: 240 / 1400, followed: pitch.I[0] });
+
+    const track = { S: { $b: 2000, qc: 1700 }, K: { ta: { F: [{ a: { x: 0, y: 0 } }] } }, I: [player(1, -900, 900), player(2, 500, 500), player(3, 520, 500), player(4, 540, 500)] };
+    const at = (opts) => { const c = fp.previewCamera(track, { ...size, racing: true, ...opts }); return [c.x, c.y]; };
+    assert.deepEqual(at({}), [520, 500], 'bez wyboru: największa grupa, nie samotne auto');
+    assert.deepEqual(at({ followIds: [1] }), [-900, 900]);
+    assert.deepEqual(at({ followIds: [1], point: { x: 10, y: 20 } }), [10, 20], 'przypięty punkt ma pierwszeństwo jak w odtwarzaczu');
+    assert.deepEqual(at({ point: { x: 1990, y: 0 } }), [2000 - 400, 0], 'kadr nie wychodzi poza stadion');
+    assert.equal(fp.previewCamera({ ...track, K: null, I: [] }, { ...size, racing: true }).scale, 135 / 3400, 'przerwa między sesjami: cały tor');
+    track.I[1].H.a.x = NaN;
+    assert.ok(at({ followIds: [2] }).every(Number.isFinite), 'pozycja NaN nie psuje kadru');
+  });
+});

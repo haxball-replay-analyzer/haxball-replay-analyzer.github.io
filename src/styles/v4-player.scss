@@ -94,6 +94,29 @@
   }
 }
 
+// B-60: klatka powtórki nad paskiem czasu, nad dymkiem z czasem; tylko przy myszy
+.replay-controls-view .timebar .framepreview {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 24px);
+  left: 0;
+  width: 320px;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  background: #1a2125;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .replay-controls-view .timebar:hover .framepreview:not([hidden]) {
+    display: block;
+  }
+}
+
 @media (max-width: 600px) {
   // Telefon: z przyciskiem „Clip” pasek odtwarzacza nie mieścił się w 375 px („Leave” poza ekranem,
   // pasek czasu o szerokości 0). Pasek czasu idzie na górę na całą szerokość, przyciski niżej, węższe.

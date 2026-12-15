@@ -1,6 +1,6 @@
 // Web Worker: analiza powtórki poza głównym wątkiem, żeby strona nie zamarzała (TD-019). Kod HBRA, MIT.
 //
-// Wejście:  { bytes: ArrayBuffer, progressEvery }
+// Wejście:  { bytes: ArrayBuffer, progressEvery, framePreview }  framePreview: zbierz klatki podglądu (B-60)
 // Wyjście:  { type: 'progress', value }                ułamek 0..1 co progressEvery ticków
 //           { type: 'result', result }                 wynik analyzeReplay() spakowany przez packAnalysis()
 //           { type: 'error', kind: 'version', version }  plik w nieobsługiwanej wersji (poza 1–3; błąd HaxBalla Kb)
@@ -10,19 +10,22 @@
 // Strona tworzy nowy Worker na każdą analizę i kończy go po wyniku (src/analysis/client.js).
 import { analyzeReplay, createRaceStats, packAnalysis } from '@hbra/replay-core';
 import { Kb, q } from '@hbra/replay-core/haxball';
+import { createFrameCollector } from '../player/framePreview.js';
 
 self.onmessage = function (ev) {
   var data = ev.data;
   try {
     var race = createRaceStats();
+    var frames = data.framePreview ? createFrameCollector() : null;
     var result = analyzeReplay(data.bytes, {
-      collectors: [race],
+      collectors: frames ? [race, frames] : [race],
       progressEvery: data.progressEvery,
       onProgress: function (value) {
         self.postMessage({ type: 'progress', value: value })
       }
     });
     result.race = race.result;
+    result.frames = frames ? frames.result : null;
     // B-23: dla meczów z siatką heatmapy (poza wyścigiem) nie przesyłamy i nie trzymamy milionów punktów playerPos.
     if (!(result.race && result.race.detection && result.race.detection.mode === 'racing') &&
       Array.isArray(result.matches) && result.matches.every(function (m) { return 'heatmapGrid' in m })) {

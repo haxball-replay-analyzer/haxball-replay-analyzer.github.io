@@ -23,6 +23,7 @@ import {
   TimingTower, buildTrackLine, createReplayScan, findRoomPlayer, isRaceResult, matchPlayerNick, referenceLap,
   towerRows, towerSession, uniqueNicks
 } from './player/TimingTower.js';
+import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 import { openTrimDialog } from './recorder/TrimDialog.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
@@ -987,6 +988,58 @@ function playerShortcutTarget(b) {
   };
 }
 
+// B-60: id śledzonego gracza razem z innymi wejściami o tym samym nicku (ponowne wejście = nowe id)
+function followedIds() {
+  if (0 == playerToFollow) return [];
+  var nick = followNick;
+  for (var i = 0; null == nick && i < players.length; i++) if (players[i].V == playerToFollow) nick = players[i].w;
+  return [Number(playerToFollow)].concat(players.filter(function (p) { return null != nick && p.w === nick }).map(function (p) { return p.V }));
+}
+
+// B-60: obrazek boiska nad paskiem czasu z klatek zapisanych przy analizie (src/player/framePreview.js).
+// show(tick, x, barWidth): x = kursor względem paska; rysuje najwyżej raz na klatkę ekranu.
+function createTimebarPreview(canvas) {
+  var pending = null, drawn = null;
+  function draw() {
+    var p = pending;
+    pending = null;
+    if (null == p || !canvas.isConnected) return;
+    var frames = lastAnalysis ? lastAnalysis.frames : null;
+    if (null == frames) return;
+    var index = frameIndexAt(frames, p.tick), w = canvas.clientWidth, h = canvas.clientHeight,
+      dpr = Math.min(window.devicePixelRatio || 1, 2), textures = getFieldTextures();
+    if (0 == w || 0 == h) return;
+    var key = [index, w, h, dpr, playerToFollow, followNick, cameraPoint && cameraPoint.x, cameraPoint && cameraPoint.y].join();
+    if (key === drawn) return;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    try {
+      drawPreview(canvas, frames, index, {
+        width: w, height: h, dpr: dpr, textures: textures, labels: true,
+        racing: isRaceResult(lastAnalysis.race), followIds: followedIds(), point: cameraPoint
+      });
+      drawn = key;
+    } catch (e) {
+      console.error(e);
+      canvas.hidden = true;
+    }
+  }
+  return {
+    show: function (tick, x, barWidth) {
+      if (null == lastAnalysis || null == lastAnalysis.frames || !framePreviewSupported()) {
+        canvas.hidden = true;
+        return;
+      }
+      canvas.hidden = false;
+      // środek nad kursorem, ale cały obrazek nad paskiem
+      var half = canvas.offsetWidth / 2;
+      canvas.style.left = Math.max(0, Math.min(x - half, barWidth - 2 * half)) + 'px';
+      if (null == pending) window.requestAnimationFrame(draw);
+      pending = { tick: tick };
+    }
+  };
+}
+
 // B-03 (umowa U1): kamera „Player To Follow” na graczu o podanym nicku (bez rozróżniania wielkości
 // liter, najpierw dokładny nick, potem początek nicku). true, gdy gracz jest w powtórce.
 export function followPlayer(nick) {
@@ -1762,8 +1815,10 @@ function ha(a) {
     a.er((b.pageX - l.offsetLeft) / l.clientWidth * a.mh * a.mf);
     c.Wf || (c.Wf = !0, c.Vp(), c.el())
   };
+  var preview = createTimebarPreview(d.get('framepreview'));
   l.onmousemove = function (b) {
     b = (b.pageX - l.offsetLeft) / l.clientWidth;
+    preview.show(a.mf * b, b * l.clientWidth, l.clientWidth);
     t.textContent = ha.Wk(a.mf * a.mh * b);
     return t.style.left = 'calc(' + 100 * b + '% - 30px)'
   };
@@ -5368,6 +5423,7 @@ u.po = function (a) {
   // statystyki bez odtwarzacza, w Web Workerze (TD-019); odtwarzacz otwiera się po nich
   analyzeInWorker(a, {
     progressEvery: 2000,
+    framePreview: framePreviewSupported(),
     onProgress: function (v) { seq === analysisSeq && replayerHooks.onProgress(v) }
   }).then(function (result) {
     seq === analysisSeq && u.analysisDone(a, result)
@@ -8479,7 +8535,7 @@ eb.N = '<div class=\'dialog pick-stadium-view\'><h1>Pick a stadium</h1><div clas
 db.N = '<div class=\'dialog\' style=\'min-width:200px\'><h1 data-hook=\'name\'></h1><button data-hook=\'admin\'></button><button data-hook=\'kick\'>Kick</button><button data-hook=\'close\'>Close</button></div>';
 cb.N = '<div class=\'player-list-item\'><div data-hook=\'flag\' class=\'flagico\'></div><div data-hook=\'name\'></div><div data-hook=\'ping\'></div></div>';
 za.N = '<div class=\'player-list-view\'><div class=\'buttons\'><button data-hook=\'join-btn\'>Join</button><button data-hook=\'reset-btn\' class=\'admin-only\'></button></div><div class=\'list\' data-hook=\'list\'></div></div>';
-ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause [Space]<br>±5 s [←/→] · frame [,/.]</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_clip\' data-hook=\'clip\'>Clip<span class="tooltip tooltip-left">Record a GIF or video, cut the replay</span></button><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
+ha.N = '<div class=\'replay-controls-view\'><button id=\'reset_button\' data-hook=\'reset\'>⏮<span class="tooltip">Reset</span></button><button id=\'play_button\' data-hook=\'play\'><i data-hook=\'playicon\'></i><span class="tooltip">Play/Pause [Space]<br>±5 s [←/→] · frame [,/.]</span></button><div data-hook=\'spd\'>1x</div><button id=\'spddown\' data-hook=\'spddn\'>-<span class="tooltip">Slower</span></button><button data-hook=\'spdup\'>+<span class="tooltip">Faster</span></button><div data-hook=\'time\'>00:00</div><div class=\'timebar\' data-hook=\'timebar\'><div class=\'barbg\'><div class=\'bar\' data-hook=\'progbar\'></div></div><canvas class=\'framepreview\' data-hook=\'framepreview\' aria-hidden=\'true\' hidden></canvas><div class=\'timetooltip\' data-hook=\'timetooltip\'></div></div><button id=\'button_clip\' data-hook=\'clip\'>Clip<span class="tooltip tooltip-left">Record a GIF or video, cut the replay</span></button><button id=\'button_leave\' data-hook=\'leave\'>Leave</button></div>';
 bb.N = '<div class=\'dialog basic-dialog room-link-view\'><h1>Room link</h1><p>Use this url to link others directly into this room.</p><input data-hook=\'link\' readonly></input><div class=\'buttons\'><button data-hook=\'close\'>Close</button><button data-hook=\'copy\'>Copy to clipboard</button></div></div>';
 ab.tj = '<tr><td><span data-hook=\'tag\'></span><span data-hook=\'name\'></span></td><td data-hook=\'players\'></td><td data-hook=\'pass\'></td><td><div data-hook=\'flag\' class=\'flagico\'></div><span data-hook=\'distance\'></span></td></tr>';
 Aa.tj = '<div></div>';
