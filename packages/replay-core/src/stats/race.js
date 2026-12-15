@@ -25,10 +25,26 @@ const MIN_SESSION_TICKS = 5 * TICKS_PER_SEC;
 // TD-072: mecze piłkarskie (mapa z 2+ bramkami, gol albo kopnięcie w tej grze) przez co najmniej taką część
 // aktywnego czasu gry wybranej jako tor znaczą, że to sesja piłkarska z mapą treningową, nie wyścig.
 const FOOTBALL_SHARE_NOT_RACE = 0.5;
-// TD-072: kierowca „gra piłką”, gdy kopnął w grze toru co najmniej tyle razy; gdy grają piłką co najmniej
-// 2 kierowcy i co najmniej taka część kierowców, gra nie jest wyścigiem (trening na mapie bez bramek).
+// TD-072: kierowca „gra piłką”, gdy kopnął w grze toru co najmniej tyle razy; gdy gra piłką co najmniej
+// taka część kierowców (także jedyny gracz), gra nie jest wyścigiem (trening na mapie bez bramek).
 const MIN_KICKS_PLAYING_BALL = 5;
 const BALL_PLAYERS_SHARE_NOT_RACE = 0.5;
+// Pętla z ruchu gracza jest torem tylko, gdy auta nią jeżdżą: przy niej (do LINE_NEAR_DIST) przebywają co najmniej
+// LINE_MIN_NEAR drogi, a droga w jej kierunku (ze znakiem) to co najmniej LINE_MIN_ALONG całej drogi. Na torach
+// z korpusu oba udziały są bliskie 1, na treningach, minigrach i skoczniach ruch idzie we wszystkie strony.
+const LINE_NEAR_DIST = 120;
+const LINE_MIN_NEAR = 0.7;
+const LINE_MIN_ALONG = 0.6;
+const LINE_FOLLOW_SAMPLES = 3000;
+// Gdy pierwsza pętla odpada, szukamy wśród pozostałych: najlepsza z kilku prób musi spełnić ostrzejszy próg.
+const LINE_MIN_ALONG_OTHER = 0.75;
+const LINE_ALONG_TIE = 0.05;
+const MAX_OTHER_LAPS = 60;
+const MAX_OTHER_LAPS_PER_DRIVER = 5;
+// Okrążenie to co najmniej taka część typowej drogi okrążenia (lapPathReference) przejechana przez auto: na torach
+// z korpusu prawdziwe mają >= 0.88, skróty i nawroty przez metę zwykle < 0.8. Krótszy przejazd nie jest ważny.
+const LAP_MIN_PATH_SHARE = 0.82;
+const MIN_LAPS_FOR_PATH_MEDIAN = 3;
 // B-57: wykrywanie botów-klientów po bezwzględnych progach zmian kierunków (input & 15, bez bitu strzału 16):
 // jednoczesne przełączenia >= 2 bitów w 1 ticku (16,7 ms) lub nadludzkie utrzymane tempo zmian.
 const BOT_MIN_ACTIVE_TICKS = 20 * TICKS_PER_SEC;
@@ -255,6 +271,7 @@ export function createRaceStats(options = {}) {
   let curGame = null;
   let lastSeenStadium = null;
   let lastSeenStadiumData = null;
+  let lineFollow = null; // { near, along } ostatnio sprawdzonej pętli (measureLineFollow)
 
   // Globalne zdarzenia ob (teleporty i modyfikacje fizyki) indeksowane per driverKey
   const obTeleportsByDriver = new Map();
@@ -486,77 +503,141 @@ export function createRaceStats(options = {}) {
     const sps = TICKS_PER_SEC / step;
     const minSamples = Math.max(20, Math.round(minLapSec * sps));
     const maxSamples = Math.round(300 * sps);
-    const laps = [];
     const MAX_LAPS_FOR_LINE = 12;
 
-    for (const [key, traj] of game.trajectories) {
-      if (laps.length >= MAX_LAPS_FOR_LINE) break;
-      if (traj.len < minSamples * step) continue;
-      const teleports = obTeleportsByDriver.get(key) || [];
-      const sampled = [];
-      const sampleTicks = [];
-      let tpIdx = 0;
-      let prevX = null;
-      let prevY = null;
-      let prevTick = null;
-      for (let i = 0; i < traj.len; i++) {
-        const tk = traj.ticks[i];
-        const x = traj.x[i];
-        const y = traj.y[i];
-        while (tpIdx < teleports.length && teleports[tpIdx] < tk) tpIdx++;
-        const isObTp = tpIdx < teleports.length && teleports[tpIdx] === tk;
-        const activeGap = prevTick !== null ? activeTicksBetween(game.pauseIntervals, prevTick, tk) : 0;
-        const jumped = prevX !== null && (Math.hypot(x - prevX, y - prevY) > teleportDist || activeGap > 30 || isObTp);
-        prevX = x;
-        prevY = y;
-        prevTick = tk;
-        if (jumped) {
-          // Przerwa na teleport: wstaw null na koniec próbek, żeby findLap nie przeszedł przez skok
-          if (sampled.length > 0 && sampled[sampled.length - 1] !== null) {
-            sampled.push(null);
+    const collectLaps = (maxLaps, maxPerDriver) => {
+      const laps = [];
+      for (const [key, traj] of game.trajectories) {
+        if (laps.length >= maxLaps) break;
+        const driverLimit = Math.min(maxLaps, laps.length + maxPerDriver);
+        if (traj.len < minSamples * step) continue;
+        const teleports = obTeleportsByDriver.get(key) || [];
+        const sampled = [];
+        const sampleTicks = [];
+        let tpIdx = 0;
+        let prevX = null;
+        let prevY = null;
+        let prevTick = null;
+        for (let i = 0; i < traj.len; i++) {
+          const tk = traj.ticks[i];
+          const x = traj.x[i];
+          const y = traj.y[i];
+          while (tpIdx < teleports.length && teleports[tpIdx] < tk) tpIdx++;
+          const isObTp = tpIdx < teleports.length && teleports[tpIdx] === tk;
+          const activeGap = prevTick !== null ? activeTicksBetween(game.pauseIntervals, prevTick, tk) : 0;
+          const jumped = prevX !== null && (Math.hypot(x - prevX, y - prevY) > teleportDist || activeGap > 30 || isObTp);
+          prevX = x;
+          prevY = y;
+          prevTick = tk;
+          if (jumped) {
+            // Przerwa na teleport: wstaw null na koniec próbek, żeby findLap nie przeszedł przez skok
+            if (sampled.length > 0 && sampled[sampled.length - 1] !== null) {
+              sampled.push(null);
+              sampleTicks.push(tk);
+            }
+            continue;
+          }
+          if (i === 0 || tk % step === 0) {
+            sampled.push({ x, y });
             sampleTicks.push(tk);
           }
-          continue;
         }
-        if (i === 0 || tk % step === 0) {
-          sampled.push({ x, y });
-          sampleTicks.push(tk);
+
+        if (sampled.length < minSamples + 2) continue;
+        const offsetsSec = [10, 20, 35, 50, 65, 90, 120, 150];
+        const stepSamples = Math.round(15 * sps);
+        const tried = new Set();
+        for (const sec of offsetsSec) {
+          const idx = Math.round(sec * sps);
+          if (idx < sampled.length - minSamples) tried.add(idx);
         }
-      }
+        for (let st = 0; st < sampled.length - minSamples; st += stepSamples) tried.add(st);
 
-      if (sampled.length < minSamples + 2) continue;
-      const offsetsSec = [10, 20, 35, 50, 65, 90, 120, 150];
-      const stepSamples = Math.round(15 * sps);
-      const tried = new Set();
-      for (const sec of offsetsSec) {
-        const idx = Math.round(sec * sps);
-        if (idx < sampled.length - minSamples) tried.add(idx);
-      }
-      for (let st = 0; st < sampled.length - minSamples; st += stepSamples) tried.add(st);
-
-      for (const st of tried) {
-        const lap = findLap(sampled, st, { closeDist: 45, minSamples, maxSamples });
-        if (lap) {
-          laps.push({
-            sampled,
-            from: lap.from,
-            to: lap.to,
-            sec: (sampleTicks[lap.to] - sampleTicks[lap.from]) / TICKS_PER_SEC
-          });
-          if (laps.length >= MAX_LAPS_FOR_LINE) break;
+        for (const st of tried) {
+          const lap = findLap(sampled, st, { closeDist: 45, minSamples, maxSamples });
+          if (lap) {
+            laps.push({
+              sampled,
+              from: lap.from,
+              to: lap.to,
+              sec: (sampleTicks[lap.to] - sampleTicks[lap.from]) / TICKS_PER_SEC
+            });
+            if (laps.length >= driverLimit) break;
+          }
         }
       }
-    }
+      return laps.sort((a, b) => a.sec - b.sec);
+    };
 
+    const laps = collectLaps(MAX_LAPS_FOR_LINE, MAX_LAPS_FOR_LINE);
     if (laps.length === 0) return null;
-    laps.sort((a, b) => a.sec - b.sec);
-    const chosen = laps.length >= 4 ? laps[Math.floor(laps.length * 0.1)] : laps[0];
-    const raw = [];
-    for (let i = chosen.from; i < chosen.to; i++) {
-      if (chosen.sampled[i]) raw.push(chosen.sampled[i]);
+    const preferred = laps.length >= 4 ? Math.floor(laps.length * 0.1) : 0;
+    const lineOf = (lap) => {
+      const raw = [];
+      for (let i = lap.from; i < lap.to; i++) {
+        if (lap.sampled[i]) raw.push(lap.sampled[i]);
+      }
+      return raw.length < 3 ? null : new TrackLine(smoothClosed(resampleClosed(raw, 10), 2));
+    };
+    const first = lineOf(laps[preferred]);
+    const firstFollow = first ? measureLineFollow(first, game) : null;
+    lineFollow = firstFollow;
+    if (isLineFollowed(firstFollow)) return first;
+    // Wybrana pętla to nie tor (np. kółko w alei serwisowej albo obrót w miejscu): weź tę, którą auta jeżdżą najwięcej.
+    // Szukamy u wszystkich kierowców; z równie dobrych bierzemy najkrótszą (dłuższe to kilka okrążeń naraz).
+    const others = [];
+    for (const lap of collectLaps(MAX_OTHER_LAPS, MAX_OTHER_LAPS_PER_DRIVER)) {
+      const line = lineOf(lap);
+      const follow = line ? measureLineFollow(line, game) : null;
+      if (isLineFollowed(follow) && follow.along >= LINE_MIN_ALONG_OTHER) others.push({ line, follow });
     }
-    if (raw.length < 3) return null;
-    return new TrackLine(smoothClosed(resampleClosed(raw, 10), 2));
+    // Znany tor jest torem także wtedy, gdy auta mało nim jeździły.
+    if (others.length === 0) return game.isKnownTrack ? first : null;
+    const bestAlong = Math.max(...others.map((o) => o.follow.along));
+    const best = others
+      .filter((o) => o.follow.along >= bestAlong - LINE_ALONG_TIE)
+      .reduce((a, b) => (b.line.length < a.line.length ? b : a));
+    lineFollow = best.follow;
+    return best.line;
+  }
+
+  // Jaka część drogi wszystkich aut w grze biegnie przy linii (`near`) i w jej kierunku (`along`, cofanie odejmuje).
+  function measureLineFollow(line, game) {
+    let total = 0;
+    for (const traj of game.trajectories.values()) total += traj.len;
+    const step = Math.max(1, Math.ceil(total / LINE_FOLLOW_SAMPLES));
+    const near2 = LINE_NEAR_DIST * LINE_NEAR_DIST;
+    const n = line.points.length;
+    let path = 0;
+    let nearPath = 0;
+    let alongPath = 0;
+    for (const traj of game.trajectories.values()) {
+      for (let i = 0; i < traj.len; i += step) {
+        const vx = traj.vx[i];
+        const vy = traj.vy[i];
+        const speed = Math.hypot(vx, vy);
+        if (speed < 0.5) continue;
+        let bestD2 = Infinity;
+        let bestIdx = 0;
+        for (let k = 0; k < n; k++) {
+          const d2 = line.projectOnSegment(k, traj.x[i], traj.y[i]).dist2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = k;
+          }
+        }
+        path += speed;
+        if (bestD2 > near2) continue;
+        nearPath += speed;
+        const tan = line.tangentAtSegment(bestIdx);
+        alongPath += vx * tan.x + vy * tan.y;
+      }
+    }
+    return path > 0 ? { near: nearPath / path, along: alongPath / path } : null;
+  }
+
+  function isLineFollowed(follow) {
+    return follow !== null && follow.near >= LINE_MIN_NEAR && follow.along >= LINE_MIN_ALONG;
   }
 
   function findFirstMoveInfo(game) {
@@ -640,7 +721,7 @@ export function createRaceStats(options = {}) {
     return segments;
   }
 
-  function analyzeSegment(segment, finishLine, trackLine, stadiumData) {
+  function analyzeSegment(segment, finishLine, trackLine, stadiumData, minLapPath = 0) {
     const { game, startTick, endTick } = segment;
     const drivers = [];
     let anyMovedFar = false;
@@ -778,6 +859,7 @@ export function createRaceStats(options = {}) {
     const finishMidX = (finishLine.p0[0] + finishLine.p1[0]) / 2;
     const finishMidY = (finishLine.p0[1] + finishLine.p1[1]) / 2;
     const laps = [];
+    const validLapPaths = []; // droga aut w ważnych okrążeniach (lapPathReference)
     const driverStats = new Map(); // driverKey -> stats
     const lastValidEndExactByDriver = new Map(); // driverKey -> dokładny crossTick ostatniego ważnego okrążenia
 
@@ -794,6 +876,7 @@ export function createRaceStats(options = {}) {
       let maxSReached = 0;
       let minSReached = trackLen;
       let visitedMid = false;
+      let lapPath = 0; // droga auta od ostatniego przecięcia mety
       let lastS = null;
       let maxSessionProgress = -Infinity;
       let startProgress = null;
@@ -835,6 +918,9 @@ export function createRaceStats(options = {}) {
           }
           continue;
         }
+
+        const stepPath = Math.hypot(x - prevX, y - prevY);
+        lapPath += stepPath;
 
         // Bezpiecznik anty-cofania
         if (checkpoints) {
@@ -893,7 +979,7 @@ export function createRaceStats(options = {}) {
           } else if (trackLine && trackLen > 0) {
             passedAntiReverse = visitedMid && maxSReached >= 0.55 * trackLen;
           }
-          const valid = !invalidated && !reversed && passedAntiReverse && timeMs >= minLapSec * 1000;
+          const valid = !invalidated && !reversed && passedAntiReverse && lapPath >= minLapPath && timeMs >= minLapSec * 1000;
           const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
           lapNumber++;
           if (valid) lastValidEndExact = crossTick;
@@ -909,6 +995,7 @@ export function createRaceStats(options = {}) {
             botModified,
             posAtEnd: null
           });
+          if (valid) validLapPaths.push(lapPath);
         }
 
         // Rozpocznij pomiar nowego okrążenia od chwili przecięcia mety
@@ -919,6 +1006,7 @@ export function createRaceStats(options = {}) {
         maxSReached = 0;
         minSReached = trackLen;
         visitedMid = false;
+        lapPath = stepPath * (1 - hit.t);
         lastS = 0;
       }
 
@@ -928,7 +1016,7 @@ export function createRaceStats(options = {}) {
         const passedAntiReverse = checkpoints
           ? cpStage >= 2
           : (trackLine && trackLen > 0 ? visitedMid && maxSReached >= 0.55 * trackLen : true);
-        if (passedAntiReverse) {
+        if (passedAntiReverse && lapPath >= minLapPath) {
           const lastX = d.traj.x[d.toIdx];
           const lastY = d.traj.y[d.toIdx];
           const lastVx = d.traj.vx[d.toIdx];
@@ -963,6 +1051,7 @@ export function createRaceStats(options = {}) {
                   botModified,
                   posAtEnd: null
                 });
+                validLapPaths.push(lapPath);
               }
             }
           }
@@ -1227,13 +1316,23 @@ export function createRaceStats(options = {}) {
     standings.forEach((s, idx) => { s.pos = idx + 1; });
 
     return {
-      type: sessionType,
-      startTick,
-      greenTick,
-      endTick,
-      standings,
-      laps
+      session: {
+        type: sessionType,
+        startTick,
+        greenTick,
+        endTick,
+        standings,
+        laps
+      },
+      validLapPaths
     };
+  }
+
+  // Typowa droga okrążenia: mediana ważnych okrążeń (linia toru bywa skrótem albo kilkoma okrążeniami naraz),
+  // a przy 1–2 okrążeniach długość linii.
+  function lapPathReference(paths, trackLine) {
+    if (paths.length < MIN_LAPS_FOR_PATH_MEDIAN) return trackLine ? trackLine.length : 0;
+    return [...paths].sort((a, b) => a - b)[Math.floor(paths.length / 2)];
   }
 
   function finalize() {
@@ -1321,6 +1420,8 @@ export function createRaceStats(options = {}) {
       matchedKnownTrack,
       hasWalls,
       loopDetected,
+      lineNear: lineFollow ? Math.round(lineFollow.near * 100) / 100 : null,
+      lineAlong: lineFollow ? Math.round(lineFollow.along * 100) / 100 : null,
       cameraFollowPlayer,
       singleActiveTeam,
       hasRegularGrid,
@@ -1355,7 +1456,9 @@ export function createRaceStats(options = {}) {
     const mainTicks = mainGame ? activeTicksBetween(mainGame.pauseIntervals, mainGame.startTick, mainGame.endTick) : 0;
     signals.mainGameGoals = mainGame ? mainGame.goals : 0;
     signals.footballShare = mainTicks > 0 ? Math.round((footballTicks / mainTicks) * 100) / 100 : 0;
-    if (mode === 'racing' && !matchedKnownTrack &&
+    // To samo, gdy pętla była, ale auta nią nie jeździły (measureLineFollow): trening obok meczów to sesja piłkarska.
+    const loopRejected = !rawTrackLine && lineFollow !== null;
+    if ((mode === 'racing' || (mode === 'unknown' && loopRejected)) && !matchedKnownTrack &&
       (signals.mainGameGoals > 0 || footballTicks >= mainTicks * FOOTBALL_SHARE_NOT_RACE)) {
       mode = 'football';
       confidence = 0.7;
@@ -1367,7 +1470,7 @@ export function createRaceStats(options = {}) {
     if (mainGame) for (const n of mainGame.kickers.values()) if (n >= MIN_KICKS_PLAYING_BALL) kickers++;
     signals.mainGameKickers = kickers;
     signals.mainGameDrivers = drivers;
-    if (mode === 'racing' && !matchedKnownTrack && kickers >= 2 && kickers >= drivers * BALL_PLAYERS_SHARE_NOT_RACE) {
+    if (mode === 'racing' && !matchedKnownTrack && kickers >= 1 && kickers >= drivers * BALL_PLAYERS_SHARE_NOT_RACE) {
       mode = 'unknown';
       confidence = 0.5;
     }
@@ -1407,20 +1510,27 @@ export function createRaceStats(options = {}) {
     }
 
     const mainName = stadiumData ? stadiumData.name : null;
-    const rawSessions = [];
-    for (const g of games) {
-      if (!isSameTrackGame(g, mainName, geometryHash, trackLine)) continue;
-      const segments = splitGameSegments(g);
-      for (const seg of segments) {
-        const s = analyzeSegment(seg, finishLine, trackLine, g.stadiumData || stadiumData);
-        if (s) {
-          rawSessions.push({
-            session: s,
-            activeTicks: activeTicksBetween(g.pauseIntervals, s.startTick, s.endTick)
-          });
+    const analyzeAll = (minLapPath) => {
+      const list = [];
+      for (const g of games) {
+        if (!isSameTrackGame(g, mainName, geometryHash, trackLine)) continue;
+        for (const seg of splitGameSegments(g)) {
+          const a = analyzeSegment(seg, finishLine, trackLine, g.stadiumData || stadiumData, minLapPath);
+          if (a) {
+            list.push({
+              ...a,
+              activeTicks: activeTicksBetween(g.pauseIntervals, a.session.startTick, a.session.endTick)
+            });
+          }
         }
       }
-    }
+      return list;
+    };
+    let rawSessions = analyzeAll(0);
+    // Skróty (przejazd przez metę bez pełnej pętli) liczą się jako ważne okrążenia: policz sesje jeszcze raz bez nich.
+    const lapPaths = rawSessions.flatMap((item) => item.validLapPaths);
+    const minLapPath = lapPathReference(lapPaths, trackLine) * LAP_MIN_PATH_SHARE;
+    if (lapPaths.some((p) => p < minLapPath)) rawSessions = analyzeAll(minLapPath);
     const hasAnyLaps = rawSessions.some((item) => item.session.laps.length > 0);
     const sessions = (hasAnyLaps
       ? rawSessions.filter((item) => item.session.laps.length > 0 || item.activeTicks >= 25 * TICKS_PER_SEC)

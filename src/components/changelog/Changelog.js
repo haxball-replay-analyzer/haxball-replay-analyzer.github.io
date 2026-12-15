@@ -8,7 +8,7 @@ const changelog = [
     version: '4.0.0',
     date: '13.12.2026',
     changes: [
-      'New home page with live Highlights clips (top plays, goals and racing overtakes — hover to pause, click to jump right to that moment in the replay)',
+      'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment in the replay)',
       'Mode switcher on the home page ("For you", Football, Futsal, Racing), cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
       'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
@@ -19,6 +19,7 @@ const changelog = [
       'Preview picture above the player time bar: move the mouse over the bar to see the pitch at that moment (on a computer; in races it follows the cars)',
       'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
       'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order tower in the player',
+      'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots'
     ]
   },

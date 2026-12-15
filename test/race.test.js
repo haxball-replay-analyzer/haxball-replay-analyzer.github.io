@@ -397,6 +397,10 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(oneKicker.detection.signals.mainGameKickers, 1);
     assert.equal(oneKicker.detection.signals.mainGameDrivers, 4);
 
+    const soloKicker = run({ kicks: [12] });
+    assert.equal(soloKicker.detection.mode, 'unknown', 'jedyny gracz kopie piłkę: trening, nie wyścig');
+    assert.deepEqual(soloKicker.sessions, []);
+
     const fewKicks = run({ kicks: [4, 4, 4, 4] });
     assert.equal(fewKicks.detection.mode, 'racing', 'pojedyncze kopnięcia (< 5 na kierowcę) to nie gra piłką');
 
@@ -891,6 +895,82 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     const s = race.result.sessions[0];
     assert.equal(s.laps.length, 3);
     assert.ok(s.laps.every((l) => l.valid));
+  });
+
+  // Jazda jednego auta: `move({ arc, line, goal })` składa trasę z łuków owalu i odcinków.
+  async function runPath(move) {
+    const { createRaceStats } = await loadCore();
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const d1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } };
+    const room = makeFakeRoom(stadium, [d1]);
+    const race = createRaceStats();
+    race.attach(room);
+    room.K = { Oa: 0, S: stadium };
+    let tk = 0;
+    const to = (x, y) => {
+      d1.H.D.x = x - d1.H.a.x; d1.H.D.y = y - d1.H.a.y;
+      d1.H.a.x = x; d1.H.a.y = y;
+      race.onTick(++tk, room);
+    };
+    // Łuk owalu od kąta `from` o `angle` (rad) przez `ticks` ticków.
+    const arc = (from, angle, ticks) => {
+      for (let i = 1; i <= ticks; i++) {
+        const p = ovalPose(from + (angle * i) / ticks, 0);
+        to(p.x, p.y);
+      }
+    };
+    const line = (x1, y1, ticks) => {
+      const x0 = d1.H.a.x;
+      const y0 = d1.H.a.y;
+      for (let i = 1; i <= ticks; i++) to(x0 + ((x1 - x0) * i) / ticks, y0 + ((y1 - y0) * i) / ticks);
+    };
+    move({ arc, line, goal: () => room.Ni() });
+    room.K = null;
+    race.detach();
+    return race.result;
+  }
+
+  it('pętla, którą auto prawie nie jeździ, to nie tor (trening na mapie ze ścianami)', async () => {
+    const START = -Math.PI / 2 - 0.3;
+    // Jedno pełne kółko, a potem jazda po całej mapie w różne strony (bez powtarzania tej samej trasy).
+    const r = await runPath(({ arc, line }) => {
+      arc(START, 2 * Math.PI + 0.6, 660);
+      for (let k = 1; k <= 40; k++) line(220 * Math.sin(k * 2.4), 170 * Math.sin(k * 3.7), 100);
+    });
+    assert.equal(r.detection.signals.hasWalls, true);
+    assert.ok(r.detection.signals.lineAlong < 0.6, 'mały udział jazdy wzdłuż pętli');
+    assert.equal(r.detection.mode, 'unknown');
+    assert.deepEqual(r.sessions, []);
+    const withGoal = await runPath(({ arc, line, goal }) => {
+      arc(START, 2 * Math.PI + 0.6, 660);
+      goal();
+      for (let k = 1; k <= 40; k++) line(220 * Math.sin(k * 2.4), 170 * Math.sin(k * 3.7), 100);
+    });
+    assert.equal(withGoal.detection.mode, 'football', 'gol na takiej mapie: piłka, nie wyścig');
+
+    const laps = await runPath(({ arc }) => arc(START, 6 * Math.PI + 0.6, 1800));
+    assert.equal(laps.detection.mode, 'racing');
+    assert.ok(laps.detection.signals.lineNear > 0.95 && laps.detection.signals.lineAlong > 0.95);
+  });
+
+  it('skrót przez środek toru nie jest ważnym okrążeniem', async () => {
+    const TOP = -Math.PI / 2;
+    const r = await runPath(({ arc, line }) => {
+      arc(TOP - 0.3, 0.3, 30);
+      arc(TOP, 2 * Math.PI, 600);
+      arc(TOP, 2 * Math.PI, 600);
+      arc(TOP, 2 * Math.PI, 600);
+      // Skrót: z górnej prostej środkiem mapy na dolną i dalej torem przez metę (ok. 3/4 drogi pełnego okrążenia).
+      const back = ovalPose(TOP + Math.PI + 0.5, 0);
+      arc(TOP, 0.3, 30);
+      line(back.x, back.y, 170);
+      arc(TOP + Math.PI + 0.5, Math.PI - 0.5, 300);
+      arc(TOP, 2 * Math.PI + 0.1, 610);
+    });
+    assert.equal(r.detection.mode, 'racing');
+    const laps = r.sessions.flatMap((s) => s.laps);
+    assert.equal(laps.length, 5);
+    assert.deepEqual(laps.map((l) => l.valid), [true, true, true, false, true]);
   });
 
   it('wyścig ze startu zatrzymanego liczy totalTimeMs i kolejność od greenTick do mety, nie sumę okrążeń', async () => {
