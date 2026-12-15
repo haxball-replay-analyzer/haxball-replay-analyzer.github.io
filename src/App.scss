@@ -1724,7 +1724,7 @@ table {
   justify-content: center;
 
   .dialog {
-    width: 40%;
+    width: max(40%, min(560px, 92vw)); // na telefonie prawie cała szerokość
     max-height: 80%;
 
     &.ratings-dialog {

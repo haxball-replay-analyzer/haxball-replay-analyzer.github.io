@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DISCORD_INVITE_URL } from "./home/ApiTile";
 
 // B-16: podstrona API (decyzje 12 i 19). Opis zapytań, link do specyfikacji OpenAPI (public/openapi.yaml)
 // i zgłoszenie po klucz API: formularz (POST /v1/key-requests na serwerze API) albo kontakt bezpośredni.
@@ -95,6 +96,7 @@ function ApiPage({ apiUrl, onBack }) {
             <button type='button' className='v4-btn v4-back' onClick={onBack}>Back</button>
           </div>
           <p>For leagues, bots and community sites: send a HaxBall replay (.hbr2) and get the numbers from Game Stats as JSON (score, goals, assists, kicks, passes, shots on goal, possession, team changes, race results). Every request needs an API key.</p>
+          {DISCORD_INVITE_URL && <p>Only need match results on Discord? <a href={DISCORD_INVITE_URL} target='_blank' rel='noreferrer'>Add the HBRA bot to your server</a>: no key and no code.</p>}
           <ul className='v4-endpoints'>
             {ENDPOINTS.map(e => (
               <li key={e.method + e.path}>

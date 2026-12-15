@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { setMainMode, setPrivacyOpen, setRatingsInfoOpen } from "../slices/mainModeSlice";
 import RatingsInfo from "./RatingsInfo";
+import { DISCORD_INVITE_URL } from "./home/ApiTile";
 import { showReplaysExp } from "./Home";
 
 const EXTERNAL_GROUPS = [
@@ -23,6 +24,7 @@ const EXTERNAL_GROUPS = [
   {
     label: 'Project',
     items: [
+      ...(DISCORD_INVITE_URL ? [{ label: 'Discord bot', href: DISCORD_INVITE_URL }] : []),
       { label: 'Help', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme' },
       { label: 'Report Bugs', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' },
       { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
@@ -219,6 +221,15 @@ function PrivacyInfo({ onClose }) {
           <p>Public replays are listed in “Latest replays” and “Most viewed replays”. Anyone can watch them and see nicks, chat and stats.</p>
           <p>With the box “Don't add this replay to the public list” ticked, the replay is unlisted: it is on no list and opens only from its link.</p>
           <p>We don't store your IP address. To delete a replay, send its link on Discord or by e-mail (see Contact on the home page).</p>
+          {DISCORD_INVITE_URL && (
+            <>
+              <h3>Discord bot</h3>
+              <p>The bot uses only the replay file you give it with /analyze or “Analyze replay”. It does not read the other messages on your server.</p>
+              <p>The file is saved on the HBRA server like a replay loaded on this page: on the public list, or unlisted if the server admins chose so with /hbra-config. The person who sent it and the moderators can remove it with the Delete button.</p>
+              <p>For limits, the Delete button and usage statistics, the bot stores: the ID and name of the server, the channel and message ID of its reply, the time, result and language of each command, and a scrambled user ID. It does not store Discord nicks or the text of messages.</p>
+              <p>Like other replays on HBRA, replays from Discord also help to train the player rating models.</p>
+            </>
+          )}
           <h3>Analytics</h3>
           <p>The site uses Google Analytics to count visits (pages, country, device). Google Analytics does not get your replay files, nicks or chat.</p>
           <button type='button' onClick={onClose}>Back</button>

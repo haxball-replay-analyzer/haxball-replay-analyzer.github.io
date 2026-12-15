@@ -1,12 +1,28 @@
-// B-14, B-16 (decyzja 19): kafelek API u góry strony głównej, jeden przycisk do podstrony API.
+// Prawa kolumna u góry strony głównej: bot Discord (B-55, decyzja 60) i API (B-14, B-16, decyzja 19).
+
+// Application ID z portalu Discorda (jawne). Bez niego strona nigdzie nie wspomina o bocie.
+const DISCORD_APP_ID = (import.meta.env.VITE_HBRA_DISCORD_APP_ID || '').trim();
+
+// Te same uprawnienia co w bocie (hbra-server, bot/client.js): View Channels, Send Messages, Embed Links, Attach Files.
+export const DISCORD_INVITE_URL = DISCORD_APP_ID &&
+  `https://discord.com/oauth2/authorize?client_id=${DISCORD_APP_ID}&scope=bot+applications.commands&permissions=52224&integration_type=0`;
+
 function ApiTile({ onOpen }) {
   return (
-    <section className='v4-panel v4-api-tile' aria-labelledby='v4-api-title'>
-      <p className='v4-eyebrow'>For leagues, bots and community sites</p>
-      <h2 id='v4-api-title'>Match stats API</h2>
-      <p className='v4-muted'>Send a .hbr2 file and get the Game Stats numbers as JSON. Access is by API key: you can request one on the API page.</p>
-      <button type='button' className='v4-btn v4-btn-primary v4-api-go' onClick={onOpen}>Go to the API page →</button>
-    </section>
+    <div className='v4-tiles'>
+      {DISCORD_INVITE_URL && (
+        <section className='v4-panel v4-tile' aria-labelledby='v4-discord-title'>
+          <h2 id='v4-discord-title'>Discord bot</h2>
+          <p className='v4-muted'>Type /analyze with a .hbr2 file: score, goals, player stats and ratings right in the channel.</p>
+          <a className='v4-btn v4-btn-primary' href={DISCORD_INVITE_URL} target='_blank' rel='noreferrer'>Add to server →</a>
+        </section>
+      )}
+      <section className='v4-panel v4-tile' aria-labelledby='v4-api-title'>
+        <h2 id='v4-api-title'>Match stats API</h2>
+        <p className='v4-muted'>Send a .hbr2 file and get its Game Stats as JSON. For leagues, bots and community sites.</p>
+        <button type='button' className='v4-btn v4-btn-primary' onClick={onOpen}>API page →</button>
+      </section>
+    </div>
   );
 }
 

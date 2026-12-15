@@ -2,6 +2,7 @@ import Changes from './Changes.js';
 import { useDispatch } from 'react-redux';
 import { setVersion } from '../../slices/mainModeSlice.js';
 import { useEffect } from 'react';
+import { DISCORD_INVITE_URL } from '../home/ApiTile.js';
 
 const changelog = [
   {
@@ -18,6 +19,7 @@ const changelog = [
       'New Clip button in the player: interactive timeline range bar, one-click Match Splitter presets to pick full matches, GIF or video recording (± 5 s, any area, camera on ball or any player), and direct .hbr2 replay cutting',
       'Preview picture above the player time bar: move the mouse over the bar to see the pitch at that moment (on a computer; in races it follows the cars)',
       'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
+      ...(DISCORD_INVITE_URL ? ['Discord bot: type /analyze with a .hbr2 file, or right-click a message with a replay and choose Apps → Analyze replay. The bot answers with the score, goals, player stats and ratings, and a link to the player'] : []),
       'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order tower in the player',
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots'
