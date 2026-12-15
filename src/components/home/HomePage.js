@@ -27,6 +27,20 @@ function Team({ team, side }) {
   );
 }
 
+// Miejsce na wiersze listy, zanim przyjdą dane: ta sama wysokość co prawdziwe wiersze, żeby strona nie skakała.
+function RowsPlaceholder({ rows, label }) {
+  return (
+    <>
+      <p className='v4-sr-only' role='status'>{label}</p>
+      <div className='v4-wait-rows' aria-hidden='true'>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className='v4-wait-row'><span className='v4-wait-bar'></span><span className='v4-wait-bar v4-wait-bar--short'></span></div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 // Wiersz „Public replays”: składy z nickami i wynik (mecz) albo podium z czasami (wyścig); klik otwiera powtórkę.
 function PublicRow({ r, onOpen }) {
   const meta = [r.name, r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null, timeAgo(r.sentDate)]
@@ -88,10 +102,11 @@ function FlagBadge({ country }) {
 }
 
 export function ModeSegment({
-  modes, override, historyCount = 0, serverOnline = false, tracks = [], tracksStatus = 'idle',
+  modes, override, historyCount = 0, serverState = 'off', tracks = [], tracksStatus = 'idle',
   modeReplays = {}, onOverride, onAction, onOpenReplay, onOpenTrack, onOpenRatings
 }) {
   const progress = Math.min(historyCount, 10);
+  const noServer = serverState === 'off' || serverState === 'offline';
   return (
     <section className='v4-panel v4-segment' aria-labelledby='v4-segment-title'>
       <div className='v4-panel-head'>
@@ -117,11 +132,13 @@ export function ModeSegment({
         <div className='v4-segment-cards'>
           {modes.map(mode => {
             let body;
-            if (!serverOnline) {
+            // Pobrane dane zostają także po zerwaniu połączenia (bez skoku przy ponownym łączeniu).
+            const loaded = mode === 'racing' ? tracks.length > 0 : modeReplays[mode] != null;
+            if (!loaded && noServer) {
               body = <p className='v4-muted'>Connect to the replay server to see live matches and records for this mode.</p>;
             } else if (mode === 'racing') {
-              if (tracksStatus === 'loading' && tracks.length === 0) {
-                body = <p className='v4-muted'>Loading track records…</p>;
+              if (tracks.length === 0 && (tracksStatus === 'loading' || tracksStatus === 'idle')) {
+                body = <RowsPlaceholder rows={4} label='Loading track records…' />;
               } else if (tracks.length === 0) {
                 body = <p className='v4-muted'>No track records yet.</p>;
               } else {
@@ -154,7 +171,7 @@ export function ModeSegment({
             } else {
               const items = modeReplays[mode] ?? null;
               if (items === null) {
-                body = <p className='v4-muted'>Loading {mode} replays…</p>;
+                body = <RowsPlaceholder rows={4} label={`Loading ${mode} replays…`} />;
               } else if (items.length === 0) {
                 body = <p className='v4-muted'>No public {mode} replays this week yet.</p>;
               } else {
@@ -168,7 +185,7 @@ export function ModeSegment({
             return (
               <div key={mode} className='v4-segment-card'>
                 <h3>{SEGMENTS[mode].title}</h3>
-                {body}
+                <div className={serverState === 'off' ? undefined : 'v4-seg-body v4-seg-body--' + (mode === 'racing' ? 'tracks' : 'replays')}>{body}</div>
                 <div className='v4-seg-actions'>
                   <button type='button' className='v4-btn v4-btn-primary' onClick={() => onAction(mode)}>{SEGMENTS[mode].action}</button>
                   {mode === 'futsal' && typeof onOpenRatings === 'function' && (
@@ -185,17 +202,19 @@ export function ModeSegment({
 }
 
 // B-14: strona główna według propozycji A2 (decyzje 19 i 20). Kod HBRA, MIT.
-// Układ: [wczytanie pliku + informacja o prywatności + pole na link] [kafelek API]; „Highlights” (tylko gdy
-// serwer działa); [listy publiczne] [What's new + kontakt]; segment wg trybu gracza (B-44); „Did you know?”.
-// Stan serwera: `serverOnline` z Home.js (z src/components/replays/ServerStatus.js, B-15; etykieta niżej
-// stan z src/components/replays/ServerStatus.js).
+// Układ: [wczytanie pliku + informacja o prywatności + pole na link] [kafelek API]; „Highlights” (gdy strona
+// ma adres serwera; miejsce jest od pierwszej klatki, też przed odpowiedzią serwera); [listy publiczne] [What's new + kontakt]; segment wg trybu gracza (B-44); „Did you know?”.
+// Bez skoków: wszystko, co czeka na serwer, ma od razu miejsce o docelowej wysokości (`RowsPlaceholder`,
+// `Highlights` z `items={null}`); dane podmieniają zawartość, nie układ.
+// Stan serwera: `serverState` z Home.js (status z src/components/replays/ServerStatus.js, B-15).
 //
 //   onFileInput(ev)     zmiana <input type=file> (ten sam plik wybrany drugi raz też działa: Home czyści value)
 //   offline             przeglądarka bez sieci (B-36, TD-033): informacja nad przyciskiem
 //   uploads             plik pójdzie na serwer (PrivacyNote)
 //   unlisted, onUnlistedChange   pole „Don't add this replay to the public list” (B-13)
-//   serverOnline        serwer powtórek działa (listy, „Highlights”)
+//   serverState         'off' | 'connecting' | 'online' | 'offline'
 //   highlights, highlightClips, onWatchHighlight  karty „Highlights” (klipy D1/R1 lub fallback z listy) i wiersze „Public replays”
+//                       (null: jeszcze nie pobrane, pusta lista: nie ma)
 //   mostViewed          najczęściej oglądane (null: jeszcze nie pobrane); onLoadMostViewed() pobiera
 //   onShowReplays(type) 'latest' albo 'mostViewed'
 //   onOpenLink(text)    wklejony link albo identyfikator; zwraca false, gdy tekst nie jest linkiem do powtórki
@@ -203,17 +222,22 @@ export function ModeSegment({
 //   onOpenChangelog()   podstrona z pełnym changelogiem (#changelog)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
-  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverOnline, highlights, highlightClips = null, onWatchHighlight,
+  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverState, highlights, highlightClips = null, onWatchHighlight,
   onShowReplays, onOpenLink, onOpenApi, onOpenChangelog, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
   const [listTab, setListTab] = useState('latest');
+  const serverOnline = serverState === 'online';
+  const noServer = serverState === 'off' || serverState === 'offline';
+  // Klipy z serwera; lista publiczna dopiero, gdy wiadomo, że klipów nie ma (bez podmiany kart w trakcie).
+  const highlightItems = highlightClips !== null && highlightClips.length === 0 ? highlights : highlightClips;
+  const showLists = !noServer || highlights !== null;
 
   // „Most viewed” pobieramy przy pierwszym wyborze zakładki (ponowna próba, gdy wcześniej czekała lista „Latest”).
   useEffect(() => {
     if (serverOnline && listTab === 'mostViewed' && mostViewed == null) onLoadMostViewed();
   }, [serverOnline, listTab, mostViewed, highlights]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = (listTab === 'latest' ? highlights : mostViewed) || null;
+  const rows = (listTab === 'latest' ? highlights : mostViewed) ?? null;
   const [linkError, setLinkError] = useState(false);
 
   function submitLink(ev) {
@@ -257,8 +281,8 @@ function HomePage({
         <ApiTile onOpen={onOpenApi} />
       </div>
 
-      {serverOnline && (highlightClips || highlights.length > 0) && (
-        <Highlights items={highlightClips && highlightClips.length > 0 ? highlightClips : highlights} onWatch={onWatchHighlight} />
+      {serverState !== 'off' && (
+        <Highlights items={highlightItems} offline={serverState === 'offline'} onWatch={onWatchHighlight} />
       )}
 
       {segment}
@@ -267,23 +291,23 @@ function HomePage({
         <section className='v4-panel v4-public' aria-labelledby='v4-public-title'>
           <div className='v4-public-head'>
             <h2 id='v4-public-title' className='v4-panel-title'>Public replays</h2>
-            {serverOnline && (
+            {showLists && (
               <div className='v4-tabs' role='tablist' aria-label='Sort public replays'>
                 <button type='button' role='tab' aria-selected={listTab === 'latest'} onClick={() => setListTab('latest')}>Latest</button>
                 <button type='button' role='tab' aria-selected={listTab === 'mostViewed'} onClick={() => setListTab('mostViewed')}>Most viewed</button>
               </div>
             )}
-            {serverOnline && (
+            {showLists && (
               <button type='button' className='v4-link-btn' onClick={() => onShowReplays(listTab)}>Browse all replays →</button>
             )}
           </div>
-          {!serverOnline ? (
+          {rows === null && noServer ? (
             <>
               <ServerStatus variant='badge' />
               <p className='v4-muted'>The replay server is offline for now. Loading your own files works as usual.</p>
             </>
           ) : rows === null ? (
-            <p className='v4-muted'>Loading…</p>
+            <RowsPlaceholder rows={6} label='Loading public replays…' />
           ) : rows.length === 0 ? (
             <p className='v4-muted'>No public replays this week yet.</p>
           ) : (

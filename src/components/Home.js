@@ -147,6 +147,8 @@ function fileEvent(file) {
   return { target: { files: { length: 1, item: () => file, 0: file } } };
 }
 
+const HIGHLIGHTS_TIMEOUT_MS = 8000; // brak odpowiedzi na `highlights` (jak PROBE_TIMEOUT_MS w ServerStatus.js)
+
 function Home() {
 
   // Ponowne łączenie tylko po zerwaniu połączenia, które już działało: gdy serwer jest wyłączony,
@@ -211,8 +213,8 @@ function Home() {
   const racingTracks = useSelector(state => state.replays.racing.tracks);
   const racingStatus = useSelector(state => state.replays.racing.tracksStatus);
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
-  const [highlights, setHighlights] = useState([]); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”)
-  const [serverHighlights, setServerHighlights] = useState(null); // B-14 D1/R1: wycinki klipów .hbr2 z serwera
+  const [highlights, setHighlights] = useState(null); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”; null: jeszcze nie pobrane)
+  const [serverHighlights, setServerHighlights] = useState(null); // B-14 D1/R1: wycinki klipów .hbr2 z serwera (null: jeszcze nie pobrane)
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
   const [modeReplays, setModeReplays] = useState({ futsal: null, football: null }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
@@ -375,6 +377,8 @@ function Home() {
           if (target === 'home:mostViewed') {
             mostViewedRequestedRef.current = false;
             setMostViewed([]);
+          } else {
+            highlightsRequestedRef.current = false; // następna próba, gdy serwer znów odpowie
           }
           reportServerNoAnswer();
         } else {
@@ -405,7 +409,9 @@ function Home() {
         dispatch(setMainMode('replays'));
       }
     } else if (x.header === 'highlights') {
-      setServerHighlights(Array.isArray(x.items) ? x.items : []);
+      const items = Array.isArray(x.items) ? x.items : [];
+      // Pusta odpowiedź po ponownym połączeniu nie zabiera klipów, które już widać.
+      setServerHighlights(prev => (items.length > 0 || prev === null ? items : prev));
     } else if (x.header === 'invalidLink') {
       hideDownloadingScreen();
       openModal('Invalid link - replay with given ID doesn\'t exist', 'darkgoldenrod', 4)
@@ -980,6 +986,10 @@ function Home() {
   }
 
   function watchHighlight(item) {
+    if (serverStatus.status === 'offline') { // klipy i listy zostają na stronie po zerwaniu połączenia
+      openModal('Replay server is temporarily offline.', 'darkgoldenrod', 4);
+      return;
+    }
     loadedFromPastedLink = false;
     window.history.replaceState(null, null, window.location.pathname + highlightWatchSearch(item));
     checkParams();
@@ -1018,6 +1028,13 @@ function Home() {
     sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
     sendMessage(JSON.stringify({ header: 'highlights' }));
   }, [serverOnline, sendMessage]);
+
+  // Starszy serwer nie zna `highlights` i milczy: po tym czasie karty z listy publicznej zamiast klipów.
+  useEffect(() => {
+    if (!serverOnline || serverHighlights !== null) return undefined;
+    const timer = setTimeout(() => setServerHighlights(prev => prev ?? []), HIGHLIGHTS_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [serverOnline, serverHighlights]);
 
   function loadMostViewed() {
     if (!serverOnline || mostViewedRequestedRef.current) return;
@@ -1071,9 +1088,9 @@ function Home() {
           uploads={uploadsPossible}
           unlisted={unlisted}
           onUnlistedChange={setUnlisted}
-          serverOnline={serverOnline}
+          serverState={SOCKET_URL === null ? 'off' : serverStatus.status}
           highlights={highlights}
-          highlightClips={serverHighlights && serverHighlights.length > 0 ? serverHighlights : null}
+          highlightClips={serverHighlights}
           onWatchHighlight={watchHighlight}
           mostViewed={mostViewed}
           onLoadMostViewed={loadMostViewed}
@@ -1086,7 +1103,7 @@ function Home() {
               modes={segmentModes}
               override={modeState.override}
               historyCount={modeState.history.length}
-              serverOnline={serverOnline}
+              serverState={SOCKET_URL === null ? 'off' : serverStatus.status}
               tracks={topTracks}
               tracksStatus={racingStatus}
               modeReplays={modeReplays}

@@ -12,6 +12,7 @@ const TRANSITION_MS = 800;
 const MIN_CLIP_MS = 4000;
 const MAX_CLIP_MS = 8000;
 const MAX_ITEMS = 6;
+const TEXTURES_WAIT_MS = 2500; // najdłużej tyle zasłona czeka na wzory boiska (res.dat)
 const TEAM_SHOWN = 4; // tyle nicków na drużynę w wierszu „Public replays”, reszta jako „+N”
 const OWN_GOAL = '(own goal)';
 
@@ -668,13 +669,30 @@ function slideDurationMs(item) {
 
 // Przejścia jak w makiecie A2: slajd wyjeżdża w lewo, następny wjeżdża z prawej; paski u góry wypełniają się
 // przez czas slajdu (koniec animacji paska = następny slajd), więc pauza pod kursorem zatrzymuje też klip i pasek.
-function Highlights({ items, onWatch }) {
+//
+// `items`: null = jeszcze nie pobrane. Sekcja ma stałą wysokość w każdym stanie (czeka, klipy, pusto, offline), żeby
+// odpowiedź serwera nie przesuwała strony. Do pierwszej gotowej klatki z wzorem boiska widać zasłonę, potem znika płynnie.
+function Highlights({ items: given, offline = false, onWatch }) {
+  const items = given || [];
   const [index, setIndex] = useState(0);
   const [prev, setPrev] = useState(null);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [texturesReady, setTexturesReady] = useState(() => getFieldTextures() !== null);
   const count = items.length;
   const still = reducedMotion();
-  const hasRealClips = items.some((it) => Boolean(it && it.clip));
+  const hasRealClips = count === 0 || items.some((it) => Boolean(it && it.clip));
+  const ready = count > 0 && (texturesReady || !hasRealClips);
+  const paused = hovered || !ready;
+
+  useEffect(() => {
+    if (texturesReady || count === 0) return undefined;
+    const unsub = onFieldTexturesReady(() => setTexturesReady(true));
+    const timer = setTimeout(() => setTexturesReady(true), TEXTURES_WAIT_MS);
+    return () => {
+      unsub();
+      clearTimeout(timer);
+    };
+  }, [texturesReady, count]);
 
   function go(next) {
     if (next === index) return;
@@ -682,8 +700,9 @@ function Highlights({ items, onWatch }) {
     setIndex(next);
   }
 
-  if (count === 0) return null;
-  const at = Math.min(index, count - 1);
+  const at = Math.max(0, Math.min(index, count - 1));
+  const message = count > 0 ? null : offline ? 'The replay server is offline, so there are no highlights right now.'
+    : given ? 'No highlights this week yet.' : null;
 
   function slide(i, cls) {
     const it = items[i];
@@ -748,12 +767,18 @@ function Highlights({ items, onWatch }) {
         </p>
       </div>
       <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}
-        onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-        onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-        {[
+        onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)} onBlur={() => setHovered(false)}>
+        {count > 0 && [
           prev !== null && prev < count && prev !== at && !still ? slide(prev, 'v4-hl-out') : null,
           slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')
         ]}
+        <div className={'v4-hl-cover' + (ready ? ' v4-hl-cover--gone' : message ? '' : ' v4-hl-cover--wait')}>
+          <Pitch />
+          {message
+            ? <p className='v4-hl-message' role='status'>{message}</p>
+            : !ready && <p className='v4-sr-only' role='status'>Loading highlights…</p>}
+        </div>
         <div className='v4-hl-progress' aria-hidden='true'>
           {items.map((it, i) => (
             <button type='button' key={it.key} tabIndex={-1} className='v4-hl-dot' onClick={() => go(i)}>
