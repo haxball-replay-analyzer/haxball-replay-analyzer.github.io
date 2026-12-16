@@ -25,5 +25,6 @@ export { buildPassNetwork } from './stats/passNetwork.js';
 export { toStatsV1, STATS_V1_SCHEMA_VERSION, ANALYZER_VERSION, RACE_V1_MAX_DRIVERS } from './stats/v1.js';
 export { packAnalysis, unpackAnalysis, packPlayerPos, unpackPlayerPos } from './transfer.js';
 export { trimReplay, readReplayContainer, writeReplayContainer } from './trim.js';
+export { createSnapshotCollector, restoreSnapshot } from './writer.js';
 export { exportReplayJson, createTimelineCollector, EXPORT_FORMAT, EXPORT_FORMAT_VERSION } from './exportJson.js';
 export { XG_MODEL, XG_MODEL_VERSION, XG_FEATURES, XG_COEFFICIENTS, shotFeatures, featureVector, xgFromFeatures, applyMatchXg, shotOutcomes } from './stats/xg.js';

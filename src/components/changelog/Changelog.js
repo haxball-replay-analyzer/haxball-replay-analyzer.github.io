@@ -24,6 +24,7 @@ const changelog = [
       'Goal scorer updates: the last player who touched the ball (including body deflections) gets the goal; own goals are marked OG, and passes now count in Space mode too',
       'New Clip button in the player: interactive timeline range bar, one-click Match Splitter presets to pick full matches, GIF or video recording (± 5 s, any area, camera on ball or any player), and direct .hbr2 replay cutting',
       'Preview picture above the player time bar: move the mouse over the bar to see the pitch at that moment (on a computer; in races it follows the cars)',
+      'Instant jumps in the player: the time bar, goals, "Watch lap" and the arrow keys go straight to the moment, also in long races (before: up to several seconds)',
       'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
       ...(DISCORD_INVITE_URL ? [<>Discord bot: type /analyze with a .hbr2 file, or right-click a message with a replay and choose Apps → Analyze replay. The bot answers with the score, goals, player stats and ratings, and a link to the player. <DiscordPageLink /></>] : []),
       'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order tower in the player',

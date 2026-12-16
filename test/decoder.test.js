@@ -926,6 +926,84 @@ describe('limity analizy (TD-042, TD-043)', () => {
   });
 });
 
+// TD-077: czytnik ustawiony na migawce i doliczony do celu ma dokładnie ten sam stan, co czytnik liczony
+// od początku: bajty pokoju (fa.ga), pingi, następne zdarzenie i pozycja w strumieniu.
+async function checkSnapshots(bytes, options) {
+  const { analyzeReplay, createReplay, createSnapshotCollector, packAnalysis, unpackAnalysis, restoreSnapshot } = await loadCore();
+  const { w } = await import('@hbra/replay-core/haxball');
+  const run = (rep, tick) => {
+    while (rep.Y < tick) {
+      while (rep.gg != null && rep.hg === rep.Y) { rep.gg.apply(rep.T); rep.Dl(); }
+      rep.Y++;
+      rep.T.C(1);
+    }
+  };
+  const stateOf = (rep) => {
+    const out = w.ha(4096);
+    rep.T.ga(out);
+    // kolor „przezroczysty” (-1) czyta się z bajtów jako 4294967295: te same bajty i ten sam obraz
+    return { bytes: Buffer.from(out.Sb()).toString('base64'), pings: rep.T.I.map((p) => p.yb), Y: rep.Y, hg: rep.hg, at: rep.Lc.a, next: rep.gg == null, version: rep.T.replayVersion, physics: rep.T.K && rep.T.K.ta.replayVersion };
+  };
+  const collector = createSnapshotCollector(options);
+  const result = analyzeReplay(bytes, { collectors: [collector] });
+  result.snapshots = collector.result;
+  assert.ok(result.snapshots, 'migawki zebrane');
+  // droga z Web Workera: bufor bez kopii
+  const packed = packAnalysis(result);
+  const snaps = unpackAnalysis(structuredClone(packed.message, { transfer: packed.transfer })).snapshots;
+  const jump = createReplay(bytes), total = jump.mf, room = jump.T;
+  const targets = [...Array(24)].map((_, i) => Math.floor((i * 0.618034 % 1) * total));
+  targets.push(total, 0, snaps.every, snaps.every + 1, snaps.every - 1, total);
+  const expected = new Map(), line = createReplay(bytes);
+  for (const t of [...new Set(targets.map((x) => Math.min(x, total)))].sort((a, b) => a - b)) {
+    run(line, t);
+    expected.set(t, stateOf(line));
+  }
+  let restored = 0;
+  for (const t of targets.map((x) => Math.min(x, total))) {
+    const from = jump.Y;
+    if (restoreSnapshot(jump, snaps, t)) {
+      restored++;
+      assert.ok(t - jump.Y < snaps.every || jump.Y === (snaps.evAt.length - 1) * snaps.every, `migawka najbliżej ticku ${t}`);
+    } else assert.ok(t >= from, 'wstecz zawsze z migawki');
+    run(jump, t);
+    assert.deepEqual(stateOf(jump), expected.get(t), `tick ${t} po skoku z ${from}`);
+  }
+  assert.equal(jump.T, room, 'ten sam obiekt pokoju (słuchacze zostają)');
+  assert.ok(restored > 5);
+  return snaps;
+}
+
+describe('migawki stanu do szybkiego skoku w odtwarzaczu (TD-077)', () => {
+  for (const [name, options] of [
+    ['2020-05-07.hbr2', undefined],
+    ['HBReplay-2020-04-02-23h11m.hbr2', undefined],
+    ['synthetic/two-matches.hbr2', { every: 20 }], // zmiana stadionu między meczami
+    ['synthetic/same-nick.hbr2', { every: 20 }],
+  ]) {
+    it(`${name}: skok z migawki = liczenie od początku`, async () => {
+      await checkSnapshots(fs.readFileSync(path.join(__dirname, 'fixtures', name)), options);
+    });
+  }
+
+  it('limit pamięci: co druga migawka odpada, odstęp rośnie, skok dalej dokładny', async () => {
+    const snaps = await checkSnapshots(fs.readFileSync(path.join(__dirname, 'fixtures', '2020-05-07.hbr2')), { maxBytes: 200000 });
+    assert.ok(snaps.bytes.length <= 200000);
+    assert.ok(snaps.every > 600);
+  });
+
+  it('migawki innej powtórki albo ich brak: czytnik bez zmian', async () => {
+    const { analyzeReplay, createReplay, createSnapshotCollector, restoreSnapshot } = await loadCore();
+    const read = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n));
+    const collector = createSnapshotCollector();
+    analyzeReplay(read('2020-05-07.hbr2'), { collectors: [collector] });
+    const rep = createReplay(read('HBReplay-2020-04-02-23h11m.hbr2'));
+    assert.equal(restoreSnapshot(rep, collector.result, 5000), false);
+    assert.equal(restoreSnapshot(rep, null, 5000), false);
+    assert.equal(rep.Y, 0);
+  });
+});
+
 describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
   function writeDiscV12(wr, d) {
     wr.s(d.x); wr.s(d.y); wr.s(d.vx || 0); wr.s(d.vy || 0);
@@ -1120,6 +1198,7 @@ describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
     rep.ui();
     assert.equal(rep.Y, 0);
     assert.equal(rep.T.K, null);
+    await checkSnapshots(v1Bytes, { every: 10 });
   });
 
   it('dekoduje i symuluje powtórkę v2 (znaczniki Cq, Ge=1, bias/curveF, trwająca gra O.ja, na/da/qa)', async () => {
@@ -1174,6 +1253,7 @@ describe('obsługa starszych wersji .hbr2 (v1 i v2, TD-015)', () => {
     assert.equal(rep.T.K.Pb, 2);
     assert.equal(rep.T.K.Kb, 1);
     assert.equal(rep.T.K.Hc, 12.5);
+    await checkSnapshots(v2Bytes, { every: 10 });
   });
 
   it('odrzuca nieobsługiwane wersje (v0, v4) błędem Kb + code unsupported_version i zachowuje jawny 3. argument Jb', async () => {

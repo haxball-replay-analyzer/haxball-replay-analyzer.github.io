@@ -3,7 +3,8 @@
 // (patrz README i decyzje właściciela): nie publikować jako osobnej paczki.
 // Dopiski HBRA: lista słuchaczy pokoju (roomDispatch, addRoomListener, removeRoomListener),
 // wywołania słuchacza statystyk w O.prototype.C (this.Ma.statsListener; tylko czyta stan, nie
-// zmienia przebiegu ticku, TD-053), kc.fj() raz, limit rozpakowania (inflateRawLimited, TD-043).
+// zmienia przebiegu ticku, TD-053), kc.fj() raz, limit rozpakowania (inflateRawLimited, TD-043),
+// pozycja następnego zdarzenia w Jb.Dl (evAt, evTick; migawki stanu z writer.js, TD-077).
 // Bez DOM: tylko ES, performance i console (sprawdza ESLint no-undef, patrz package.json).
 /* eslint-disable no-useless-concat, no-extend-native, no-self-compare, no-cond-assign, no-use-before-define, no-mixed-operators, default-case, no-loop-func, new-parens, no-sequences, no-array-constructor, no-redeclare, eqeqeq, no-unused-vars, no-unused-expressions */
 /* global JSON5, qc -- wolne odwołania z klienta HaxBall: JSON5 (parser stadionu z pliku .hbs, tylko UI), qc (rejestr klas Haxe, nieużywany) */
@@ -1019,6 +1020,8 @@ V.prototype = C(yb.prototype, {
   },
   Dl: function () {
     var a = this.Lc;
+    this.evAt = a.a; // HBRA: skąd przeczytać to zdarzenie jeszcze raz (TD-077)
+    this.evTick = this.hg;
     0 < a.o.byteLength - a.a ? (a = this.Lc.Ab(), this.hg += a, a = this.Lc.Ob(), this.gg = m.fh(this.Lc, this.replayVersion), this.gg.P = a) : this.gg = null
   },
   Go: function () {

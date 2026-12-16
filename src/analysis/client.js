@@ -1,7 +1,7 @@
 // Analiza powtórki w Web Workerze (analysis.worker.js), kod HBRA, MIT.
 //
 //   analyzeInWorker(bytes, { onProgress, progressEvery, framePreview }) → Promise<wynik jak z analyzeReplay()>
-//     (+ race: wyścig; frames: klatki podglądu nad paskiem czasu przy framePreview, B-60)
+//     (+ race: wyścig; snapshots: migawki stanu do szybkiego skoku, TD-077; frames: klatki podglądu nad paskiem czasu przy framePreview, B-60)
 //   cancelAnalysis()  przerywa trwającą analizę (jej Promise kończy się błędem z cancelled = true)
 //
 // Każda analiza dostaje nowy Worker, kończony po wyniku: nowa powtórka przerywa poprzednią,
@@ -9,7 +9,7 @@
 // Gdy przeglądarka nie ma Workerów albo Worker się nie wczytał, analiza idzie na głównym wątku
 // (jak przed TD-019). Błąd wersji pliku: Error z polem replayVersion (z Workera nie da się
 // przekazać obiektu błędu HaxBalla; game2.js odtwarza go jako Kb).
-import { analyzeReplay, createRaceStats, unpackAnalysis } from '@hbra/replay-core';
+import { analyzeReplay, createRaceStats, createSnapshotCollector, unpackAnalysis } from '@hbra/replay-core';
 import { createFrameCollector } from '../player/framePreview.js';
 
 var current = null;
@@ -45,13 +45,15 @@ export function analyzeInWorker(bytes, options) {
       if (settled) return;
       try {
         var race = createRaceStats();
+        var snapshots = createSnapshotCollector();
         var frames = options.framePreview ? createFrameCollector() : null;
         var result = analyzeReplay(bytes, {
-          collectors: frames ? [race, frames] : [race],
+          collectors: frames ? [race, snapshots, frames] : [race, snapshots],
           onProgress: options.onProgress,
           progressEvery: options.progressEvery
         });
         result.race = race.result;
+        result.snapshots = snapshots.result;
         result.frames = frames ? frames.result : null;
         finish();
         resolve(result)

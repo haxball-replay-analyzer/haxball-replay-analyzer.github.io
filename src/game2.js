@@ -23,6 +23,7 @@ import {
   TimingTower, buildTrackLine, createReplayScan, findRoomPlayer, isRaceResult, matchPlayerNick, referenceLap,
   towerRows, towerSession, uniqueNicks
 } from './player/TimingTower.js';
+import { restoreSnapshot } from '@hbra/replay-core';
 import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 import { openTrimDialog } from './recorder/TrimDialog.js';
@@ -194,7 +195,6 @@ function resetReplay() {
 
 function newReplay() {
   cameraPoint = null;
-  pendingFollowDriver = null;
   followNick = null;
   stopReplayScan();
   closeClipDialog();
@@ -238,7 +238,6 @@ function leaveReplayer() {
   players = [];
   // id gracza z poprzedniej powtórki to w nowej zwykle inny człowiek albo nikt (TD-036)
   activeReplayer = null;
-  pendingFollowDriver = null;
   playerToFollow = 0;
   followNick = null;
   stopReplayScan();
@@ -613,7 +612,6 @@ function removePopups() {
 var players = [], playSounds = false;
 var lastAnalysis = null; // wynik analyzeReplay() wczytanej powtórki
 var activeReplayer = null; // aktywna instancja Vb otwartego odtwarzacza
-var pendingFollowDriver = null; // kierowca do śledzenia po zakończeniu skoku seekToTick
 var playerToFollow = 0, mainCanvas;
 // nick ustawiony przez followPlayer (B-03): gdy gracz o śledzonym id wyszedł, kamera szuka tego nicku
 // w bieżącym pokoju (ponowne wejście = nowe id); wybór z listy albo kliknięciem go kasuje
@@ -710,7 +708,6 @@ function setPlayerToFollow(id) {
 
 // przypina kamerę do punktu boiska; kończy śledzenie gracza i piłki
 function setCameraPoint(pt) {
-  pendingFollowDriver = null;
   playerToFollow = 0;
   followNick = null;
   cameraPoint = pt ? { x: pt.x, y: pt.y } : null;
@@ -762,14 +759,10 @@ function getCanvas(a) {
 }
 
 export function watchGoal(par) {
-  const g = document.getElementById("recGoal" + (Number(par) + 1)).offsetLeft;
   if (!activeReplayer) return;
-  var a = activeReplayer.ya, c = activeReplayer.je;
-  var l = document.getElementsByClassName("timebar")[0];
-  var toClick = g / l.clientWidth * a.mh * a.mf - 5000;
-  if (toClick < 0) toClick = 0;
-  a.er(toClick);
-  c.Wf || (c.Wf = !0, c.Vp(), c.el());
+  // znacznik gola z pliku (ułamek powtórki), 5 s przed golem; nie z pikseli paska: na telefonie 1 px to kilka sekund
+  var rep = activeReplayer.ya, mark = rep.Vk[Number(par)];
+  if (null != mark) seekReplayNow(activeReplayer, mark.mj * rep.mf - 300);
 }
 
 function resolveDriverId(driverKey, room) {
@@ -829,43 +822,41 @@ export function seekToTick(tick, options) {
   var ctrl = activeReplayer.je;
   var leadTicks = options.leadMs > 0 ? Math.round(options.leadMs / rep.mh) : 0;
   var targetTick = Math.max(0, Math.min(Math.round(Number(tick) || 0) - leadTicks, rep.mf));
-  var targetMs = targetTick * rep.mh;
 
+  seekReplayNow(activeReplayer, targetTick);
+  // po skoku: id kierowcy w pokoju z docelowego ticku (ponowne wejście = nowe id)
   if (options.followDriver != null) {
-    pendingFollowDriver = options.followDriver;
-    var immediateId = resolveDriverId(options.followDriver, rep.T);
-    if (0 !== immediateId) setPlayerToFollow(immediateId);
-  } else {
-    pendingFollowDriver = null;
+    var driverId = resolveDriverId(options.followDriver, rep.T);
+    if (0 !== driverId) setPlayerToFollow(driverId);
   }
-
   if (options.play !== false && typeof ctrl.startPlayback === 'function') {
     ctrl.startPlayback();
-  }
-  rep.er(targetMs);
-  if (!ctrl.Wf) {
-    ctrl.Wf = !0;
-    ctrl.Vp();
-    ctrl.el();
   }
   return true;
 }
 
-// Skok od razu (bez animowanego przewijania `er`, 10 s powtórki na klatkę): wstecz od początku
-// powtórki, naprzód od bieżącego ticku, tick po ticku jak Jb.C. Słuchacze pokoju (czat, dźwięki)
-// są odpięte jak przy klikaniu w pasek czasu; ha.C przypina je w następnej klatce (Up).
+// Skok od razu, w obie strony (pasek czasu, gole, okrążenia, skróty, nagrywanie): od ostatniej migawki
+// stanu przed celem (TD-077, zapisane przy analizie co 10 s), dalej tick po ticku jak Jb.C. Bez migawek:
+// wstecz od początku powtórki, naprzód od bieżącego ticku. `Jb.er` z klienta HaxBall (10 s powtórki na
+// klatkę ekranu) nie jest używane. Słuchacze pokoju (czat, dźwięki) są w czasie skoku odpięci; ha.C
+// przypina ich w następnej klatce (Up).
 function seekReplayNow(b, tick) {
   if (!b || !b.ya || !b.je) return false;
   var rep = b.ya, ctrl = b.je;
   var target = Math.max(0, Math.min(Math.round(Number(tick) || 0), rep.mf));
-  if (target === rep.Y && 0 >= rep.Fd) return true;
+  if (target === rep.Y) return true;
   if (!ctrl.Wf) {
     ctrl.Wf = !0;
     ctrl.Vp();
     ctrl.el();
   }
-  rep.Fd = - 1;
-  if (target < rep.Y) rep.ui();
+  try {
+    restoreSnapshot(rep, lastAnalysis ? lastAnalysis.snapshots : null, target) || target < rep.Y && rep.ui();
+  } catch (e) {
+    console.error(e); // pokój mógł zostać wczytany w połowie: od początku
+    if (lastAnalysis) lastAnalysis.snapshots = null;
+    rep.ui();
+  }
   while (rep.Y < target) {
     for (; null != rep.gg && rep.hg == rep.Y;) {
       var ev = rep.gg;
@@ -879,6 +870,7 @@ function seekReplayNow(b, tick) {
   // Qb = tick · mh daje dokładnie Y = tick (sprawdzone do 600 000 ticków), bez części ułamkowej
   rep.Qb = target * rep.mh;
   rep.sk = 0;
+  rep.Wh = performance.now(); // czas skoku nie wlicza się do odtwarzania
   return true;
 }
 
@@ -973,7 +965,7 @@ function recorderPlayer(b) {
 
 function openClipDialog() {
   var b = activeReplayer;
-  if (null == b || null != clipDialog || null != captureActive || 0 < b.ya.Fd) return;
+  if (null == b || null != clipDialog || null != captureActive) return;
   clipDialog = openTrimDialog(recorderPlayer(b), {
     onClose: function () { clipDialog = null }
   });
@@ -983,7 +975,7 @@ function playerShortcutTarget(b) {
   return {
     isPlaying: function () { return b.je.isPlaying() },
     togglePlay: function () { b.je.togglePlayback() },
-    currentTick: function () { return 0 < b.ya.Fd ? Math.round(b.ya.Fd / b.ya.mh) : b.ya.Y },
+    currentTick: function () { return b.ya.Y },
     seekTick: function (t) { seekReplayNow(b, t) }
   };
 }
@@ -1058,8 +1050,6 @@ export function followPlayer(nick) {
   var id = resolveDriverId(name, rep ? rep.T : null) || entries[idx].id;
   setPlayerToFollow(id);
   followNick = name;
-  // trwa skok (seekToTick): po nim id gracza o tym nicku w pokoju z docelowego ticku
-  if (rep && 0 < rep.Fd) pendingFollowDriver = name;
   return true;
 }
 
@@ -1180,11 +1170,10 @@ function followDriverKey(driverKey) {
   else followPlayer(driverKey.replace(/ \(\d+\)$/, ''));
 }
 
-// odświeżenie tabeli po narysowaniu klatki: najwyżej 10 razy na sekundę, nie w trakcie skoku
+// odświeżenie tabeli po narysowaniu klatki: najwyżej 10 razy na sekundę
 function updateTimingTower(b) {
   if (null == tower.view) return;
   var rep = b.ya;
-  if (0 < rep.Fd) return;
   var now = window.performance.now();
   if (now - tower.lastUpdate < (rep.Y === tower.lastTick ? 1000 : 100)) return;
   tower.lastUpdate = now;
@@ -1812,8 +1801,7 @@ function ha(a) {
     l.appendChild(p);
   };
   l.onclick = function (b) {
-    a.er((b.pageX - l.offsetLeft) / l.clientWidth * a.mh * a.mf);
-    c.Wf || (c.Wf = !0, c.Vp(), c.el())
+    seekReplayNow({ ya: a, je: c }, (b.pageX - l.offsetLeft) / l.clientWidth * a.mf)
   };
   var preview = createTimebarPreview(d.get('framepreview'));
   l.onmousemove = function (b) {
@@ -2525,12 +2513,7 @@ function Vb(a) {
   };
   this.je.Up = function () {
     b.j.me(null == a.T.K);
-    c.ri(a.T);
-    if (null != pendingFollowDriver) {
-      var fid = resolveDriverId(pendingFollowDriver, a.T);
-      if (0 !== fid) setPlayerToFollow(fid);
-      pendingFollowDriver = null;
-    }
+    c.ri(a.T)
   };
   this.je.el = function () {
     b.j.Fb.Eb.Xq()
@@ -5466,7 +5449,6 @@ u.openPlayer = function (a) {
     activeReplayer = b;
     b.je.de = function () {
       if (activeReplayer === b) activeReplayer = null;
-      pendingFollowDriver = null;
       b.ia();
       u.xb()
     };

@@ -8,7 +8,7 @@
 //                                                      limicie analizy ('replay_too_long', 'replay_too_large');
 //                                                      code 'not_a_replay' dla pliku bez nagłówka HBR2 (TD-067)
 // Strona tworzy nowy Worker na każdą analizę i kończy go po wyniku (src/analysis/client.js).
-import { analyzeReplay, createRaceStats, packAnalysis } from '@hbra/replay-core';
+import { analyzeReplay, createRaceStats, createSnapshotCollector, packAnalysis } from '@hbra/replay-core';
 import { Kb, q } from '@hbra/replay-core/haxball';
 import { createFrameCollector } from '../player/framePreview.js';
 
@@ -16,15 +16,17 @@ self.onmessage = function (ev) {
   var data = ev.data;
   try {
     var race = createRaceStats();
+    var snapshots = createSnapshotCollector(); // szybki skok w odtwarzaczu (TD-077)
     var frames = data.framePreview ? createFrameCollector() : null;
     var result = analyzeReplay(data.bytes, {
-      collectors: frames ? [race, frames] : [race],
+      collectors: frames ? [race, snapshots, frames] : [race, snapshots],
       progressEvery: data.progressEvery,
       onProgress: function (value) {
         self.postMessage({ type: 'progress', value: value })
       }
     });
     result.race = race.result;
+    result.snapshots = snapshots.result;
     result.frames = frames ? frames.result : null;
     // B-23: dla meczów z siatką heatmapy (poza wyścigiem) nie przesyłamy i nie trzymamy milionów punktów playerPos.
     // Mapa bez 2 bramek nie ma siatki (`heatmapGrid: null`), więc jej heatmapa potrzebuje pozycji.

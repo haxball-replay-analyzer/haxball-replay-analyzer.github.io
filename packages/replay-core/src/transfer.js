@@ -34,13 +34,15 @@ export function unpackPlayerPos(data) {
 }
 
 // Cały wynik analizy: { message, transfer } do postMessage(message, transfer).
+// Migawki stanu (`snapshots`, do 8 MB, TD-077) też idą bez kopii.
 // Lekkie pola dodatkowych kolektorów (np. `race`) są kopiowane bezpośrednio i przechodzą przez structuredClone bez zmian.
 export function packAnalysis(result) {
-  if (!result.playerPos) return { message: result, transfer: [] };
+  var snapshots = result.snapshots ? [result.snapshots.bytes.buffer] : [];
+  if (!result.playerPos) return { message: result, transfer: snapshots };
   var packed = packPlayerPos(result.playerPos),
     message = Object.assign({}, result, { playerPos: undefined, packedPlayerPos: packed.data });
   delete message.playerPos;
-  return { message: message, transfer: packed.transfer }
+  return { message: message, transfer: packed.transfer.concat(snapshots) }
 }
 
 export function unpackAnalysis(message) {
