@@ -27,7 +27,7 @@ const changelog = [
       'Instant jumps in the player: the time bar, goals, "Watch lap" and the arrow keys go straight to the moment, also in long races (before: up to several seconds)',
       'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
       ...(DISCORD_INVITE_URL ? [<>Discord bot: type /analyze with a .hbr2 file, or right-click a message with a replay and choose Apps → Analyze replay. The bot answers with the score, goals, player stats and ratings, and a link to the player. <DiscordPageLink /></>] : []),
-      'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order tower in the player',
+      'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order table in the player with gaps to the leader updated every second',
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots',
       'The site opens faster, and the dates in the replay list filter use the date picker of your browser'

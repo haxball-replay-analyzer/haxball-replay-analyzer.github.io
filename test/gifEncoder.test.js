@@ -206,6 +206,134 @@ describe('player: tabela wyścigu (B-42)', () => {
     assert.equal(unwrapProgress(950, 1000, 2010, 2000), -50);
     assert.equal(unwrapProgress(950, 1000, 3000, 2000), 950);
     assert.equal(unwrapProgress(null, 1000, 3000, 2000), null);
+    // meta za chwilę (tick 3010), rzut już za linią
+    assert.equal(unwrapProgress(5, 1000, 3000, 2000, 3010), 1005);
+    assert.equal(unwrapProgress(5, 1000, 2100, 2000, 3010), 5);
+  });
+
+  // B-63: prosta „linia toru” długości 1000 (s = x) i auta jadące ze stałą prędkością
+  const straightLine = {
+    length: 1000,
+    diff: (a, b) => { const d = (((a - b) % 1000) + 1000) % 1000; return d > 500 ? d - 1000 : d; },
+    project: (x) => ({ s: ((x % 1000) + 1000) % 1000, dist: 0 })
+  };
+  // droga(tick) → próbki co 15 ticków, jak z createReplayScan
+  const pathOf = (pos, from, to) => {
+    const p = { t: [], x: [], y: [], vx: [], vy: [] };
+    for (let t = from; t <= to; t += 15) {
+      p.t.push(t); p.x.push(pos(t)); p.y.push(0); p.vx.push(pos(t + 1) - pos(t)); p.vy.push(0);
+    }
+    return p;
+  };
+  // zielone w 100; A: 1000 jednostek na 1000 ticków; B: to samo 120 ticków później; C: dwa razy wolniej
+  const posA = (t) => Math.max(0, t - 100);
+  const posB = (t) => Math.max(0, t - 220);
+  const posC = (t) => Math.max(0, (t - 100) / 2);
+  const liveSession = {
+    type: 'race', startTick: 0, greenTick: 100, endTick: 4200,
+    standings: [
+      { pos: 1, driverKey: 'A', gridPos: 1, lapsCompleted: 3 },
+      { pos: 2, driverKey: 'B', gridPos: 2, lapsCompleted: 3 },
+      { pos: 3, driverKey: 'C', gridPos: 3, lapsCompleted: 1 }
+    ],
+    laps: [
+      lap('A', 1, 100, 1100), lap('A', 2, 1100, 2100), lap('A', 3, 2100, 3100),
+      lap('B', 1, 220, 1220), lap('B', 2, 1220, 2220), lap('B', 3, 2220, 3220),
+      lap('C', 1, 100, 2100)
+    ]
+  };
+  const liveAt = async (tick, { pauses = [], gone = {}, positions = { A: posA, B: posB, C: posC } } = {}) => {
+    const { createRaceHistory, towerRows } = await loadTower();
+    const paths = new Map(Object.entries(positions).map(([k, pos]) => [k, pathOf(pos, 0, gone[k] ?? 4200)]));
+    const seen = { ...liveSession, laps: liveSession.laps.filter((l) => l.endTick <= (gone[l.driverKey] ?? Infinity)) };
+    const history = createRaceHistory(seen, paths, straightLine, pauses);
+    while (!history.step(0)) { /* po kawałku */ }
+    const rows = towerRows(seen, tick, {
+      length: 1000, history: history.result,
+      progress: (k) => (tick > (gone[k] ?? Infinity) ? null : positions[k](tick) % 1000)
+    });
+    return Object.fromEntries(rows.map((r) => [r.driverKey, r.gap]));
+  };
+
+  it('strata na bieżąco: czas od chwili, gdy lider był w tym samym miejscu', async () => {
+    assert.deepEqual(await liveAt(600), { A: 'Leader', B: '+2.00', C: '+4.17' });
+    // w środku okrążenia, nie tylko na mecie; C wolniejszy, więc strata rośnie
+    assert.deepEqual(await liveAt(900), { A: 'Leader', B: '+2.00', C: '+6.67' });
+    // C na 0,9 okrążenia, lider na 1,8: jeszcze nie dubel; potem pełne okrążenie straty
+    assert.equal((await liveAt(1900)).C, '+15.00');
+    assert.equal((await liveAt(2500)).C, '+1 L');
+  });
+
+  it('strata na bieżąco: bez czasu pauzy', async () => {
+    // pauza 60 ticków między przejazdem lidera i kierowcy B przez to samo miejsce
+    assert.equal((await liveAt(1600, { pauses: [[1500, 1559]] })).B, '+1.00');
+    // po mecie końcowej strata z mety, też bez pauzy
+    assert.equal((await liveAt(3300, { pauses: [[3110, 3169]] })).B, '+1.00');
+  });
+
+  it('strata na bieżąco: kto zniknął z toru, zostaje tam, gdzie był', async () => {
+    // B znika w 1300, zaraz po pierwszym okrążeniu (strata na mecie: 2 s); lider jest już okrążenie dalej
+    const gaps = await liveAt(2300, { gone: { B: 1300 } });
+    assert.equal(gaps.B, '+1 L');
+  });
+
+  it('strata na bieżąco: powtórzony start nie zostawia starej historii', async () => {
+    const { createRaceHistory } = await loadTower();
+    const s = { ...liveSession, laps: [lap('A', 1, 1000, 2000)] };
+    // próba startu do 400, powrót na pole (900 = 100 przed metą), prawdziwy start w 900
+    const pos = (t) => (t < 600 ? Math.min(400, t) : t < 900 ? 900 : t);
+    const h = createRaceHistory(s, new Map([['A', pathOf(pos, 0, 2400)]]), straightLine, []);
+    assert.equal(h.step(), true);
+    assert.equal(Math.round(h.result.timeAt('A', 200)), 1200);
+    assert.ok(h.result.launchTick('A') >= 885 && h.result.launchTick('A') <= 900);
+    assert.equal(h.result.timeAt('A', 5000), null);
+    assert.equal(h.result.timeAt('Nikt', 10), null);
+  });
+
+  it('na mecie wyścigu liczy się kolejność przecięcia, nie dalsza jazda', async () => {
+    const { towerRows } = await loadTower();
+    const rows = towerRows(liveSession, 3300, { length: 1000, progress: (k) => ({ A: 10, B: 80, C: 600 })[k] });
+    assert.deepEqual(rows.map((r) => r.driverKey), ['A', 'B', 'C']);
+  });
+
+  it('createGapHold: liczby co sekundę, kolejność i skok od razu', async () => {
+    const { createGapHold } = await loadTower();
+    const hold = createGapHold(1000);
+    const rows = (order, gap) => order.map((driverKey) => ({ driverKey, gap: gap + driverKey }));
+    const gaps = (r) => r.map((x) => x.gap).join();
+    assert.equal(gaps(hold(rows(['A', 'B'], '1'), 5000)), '1A,1B');
+    assert.equal(gaps(hold(rows(['A', 'B'], '2'), 5900)), '1A,1B');
+    assert.equal(gaps(hold(rows(['A', 'B'], '3'), 6000)), '3A,3B');
+    assert.equal(gaps(hold(rows(['B', 'A'], '4'), 6100)), '4B,4A');
+    assert.equal(gaps(hold(rows(['B', 'A'], '5'), 6200, true)), '5B,5A');
+  });
+
+  it('projectCar: obrócone auto zostaje na swojej nitce toru', async () => {
+    const { buildTrackLine, projectCar } = await loadTower();
+    // długa pętla: dolna nitka y = 0 w prawo, górna y = 60 w lewo
+    const pts = [];
+    for (let x = 0; x <= 2000; x += 20) pts.push([x, 0]);
+    for (let x = 2000; x >= 0; x -= 20) pts.push([x, 60]);
+    const line = buildTrackLine(pts, null);
+    const here = projectCar(line, 1000, 5, 5, 0, null);
+    const turned = projectCar(line, 1000, 10, -5, 0, here);
+    assert.ok(Math.abs(line.diff(turned, here)) < 30);
+    // bez poprzedniego miejsca decyduje kierunek jazdy
+    assert.ok(Math.abs(line.diff(projectCar(line, 1000, 10, -5, 0, null), here)) > 500);
+  });
+
+  it('createReplayScan: pozycje kierowców co 15 ticków', async () => {
+    const { createReplayScan } = await loadTower();
+    const { analyzeReplay } = await import('@hbra/replay-core');
+    const bytes = fs.readFileSync(path.join(FIXTURES, '2020-05-07.hbr2'));
+    const nick = analyzeReplay(bytes, {}).playersAtEnd[0].name;
+    const scan = createReplayScan(bytes, { paths: [{ id: 0, driverKeys: [nick, 'Nikt'], fromTick: 1000, toTick: 1300 }] });
+    scan.step();
+    const p = scan.result.paths[0];
+    assert.equal(p.get('Nikt').t.length, 0);
+    assert.ok(p.get(nick).t.every((t) => t % 15 === 0 && t >= 1000 && t <= 1300));
+    assert.equal(p.get(nick).t.length, p.get(nick).x.length);
+    assert.ok(Array.isArray(scan.result.pauses));
   });
 
   it('kwalifikacje: najlepsze okrążenie do tej chwili', async () => {

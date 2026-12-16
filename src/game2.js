@@ -20,8 +20,8 @@ import './vendor/pako-jszip.min.js'; // tylko JSZip (window.JSZip) dla UI; pako 
 import pako from 'pako';
 import { analyzeInWorker, cancelAnalysis } from './analysis/client.js';
 import {
-  TimingTower, buildTrackLine, createReplayScan, findRoomPlayer, isRaceResult, matchPlayerNick, referenceLap,
-  towerRows, towerSession, uniqueNicks
+  TimingTower, buildTrackLine, createGapHold, createRaceHistory, createReplayScan, findRoomPlayer, isRaceResult,
+  matchPlayerNick, projectCar, referenceLap, towerRows, towerSession, uniqueNicks
 } from './player/TimingTower.js';
 import { restoreSnapshot } from '@hbra/replay-core';
 import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
@@ -1085,7 +1085,7 @@ function startReplayScan(bytes) {
     }
   }
   try {
-    scan = createReplayScan(bytes, { traces: raceTraceRequests() });
+    scan = createReplayScan(bytes, { traces: raceTraceRequests(), paths: racePathRequests() });
   } catch (e) {
     console.error(e);
     finish([], activeReplayer && activeReplayer.ya ? activeReplayer.ya.mf : 0);
@@ -1104,9 +1104,27 @@ function startReplayScan(bytes) {
     }
     if (done) {
       var r = scan.result;
-      onReplayScanned(r);
+      var histories = onReplayScanned(r);
       finish(r.matches, r.totalTicks);
+      if (histories.length) replayScanTimer = window.setTimeout(function () { historySlice(histories) }, 0);
     } else replayScanTimer = window.setTimeout(slice, 0);
+  }
+  // B-63: postęp kierowców w czasie, sesja po sesji, też po kawałku
+  function historySlice(histories) {
+    replayScanTimer = null;
+    if (seq !== replayScanSeq) return;
+    var h = histories[0];
+    try {
+      if (h.builder.step(8)) {
+        tower.histories[h.index] = h.builder.result;
+        tower.lastUpdate = 0;
+        histories.shift();
+      }
+    } catch (e) {
+      console.error(e); // bez historii strata zostaje z mety
+      histories.shift();
+    }
+    if (histories.length) replayScanTimer = window.setTimeout(function () { historySlice(histories) }, 0);
   }
   replayScanTimer = window.setTimeout(slice, 0);
 }
@@ -1123,23 +1141,45 @@ function raceTraceRequests() {
   return out;
 }
 
-function onReplayScanned(result) {
+// pozycje wszystkich kierowców w wyścigach (B-63: strata do lidera na bieżąco)
+function racePathRequests() {
   var race = lastAnalysis ? lastAnalysis.race : null;
-  if (!isRaceResult(race) || null == tower.view) return;
+  if (!isRaceResult(race)) return [];
+  var out = [];
+  for (var i = 0; i < race.sessions.length; i++) {
+    var s = race.sessions[i];
+    if ('race' !== s.type) continue;
+    out.push({ id: i, driverKeys: s.standings.map(function (d) { return d.driverKey }), fromTick: s.startTick, toTick: s.endTick });
+  }
+  return out;
+}
+
+// zwraca przebiegi historii do policzenia: [{ index sesji, builder }]
+function onReplayScanned(result) {
+  var histories = [];
+  var race = lastAnalysis ? lastAnalysis.race : null;
+  if (!isRaceResult(race) || null == tower.view) return histories;
   var finish = race.track ? race.track.finishLine : null;
   for (var i = 0; i < race.sessions.length; i++) {
     var tr = result.traces[i];
     tower.lines[i] = tr ? buildTrackLine(tr.points, finish) : null;
+    if (null != tower.lines[i] && result.paths[i]) histories.push({ index: i, builder: createRaceHistory(race.sessions[i], result.paths[i], tower.lines[i], result.pauses) });
   }
   tower.lastUpdate = 0;
+  return histories;
 }
 
 // B-42: tabela kolejności wyścigu (src/player/TimingTower.js); tylko gdy analiza wykryła wyścig
-var tower = { view: null, lines: [], hints: new Map(), lastTick: -1, lastUpdate: 0 };
+var TOWER_GAP_MS = 1000; // co ile zmieniają się liczby straty (B-63)
+var tower = emptyTower();
+
+function emptyTower() {
+  return { view: null, lines: [], histories: [], hints: new Map(), holdGaps: createGapHold(TOWER_GAP_MS), lastTick: -1, lastUpdate: 0 };
+}
 
 function removeTimingTower() {
   null != tower.view && tower.view.g.remove();
-  tower = { view: null, lines: [], hints: new Map(), lastTick: -1, lastUpdate: 0 };
+  tower = emptyTower();
 }
 
 function createTimingTower(b) {
@@ -1170,14 +1210,16 @@ function followDriverKey(driverKey) {
   else followPlayer(driverKey.replace(/ \(\d+\)$/, ''));
 }
 
-// odświeżenie tabeli po narysowaniu klatki: najwyżej 10 razy na sekundę
+// odświeżenie tabeli po narysowaniu klatki: najwyżej 10 razy na sekundę (liczby straty co TOWER_GAP_MS)
 function updateTimingTower(b) {
   if (null == tower.view) return;
   var rep = b.ya;
   var now = window.performance.now();
   if (now - tower.lastUpdate < (rep.Y === tower.lastTick ? 1000 : 100)) return;
+  // skok, pauza odtwarzacza albo gotowa historia (lastUpdate = 0): strata od razu dla tej chwili
+  var jumped = Math.abs(rep.Y - tower.lastTick) > 120, fresh = jumped || rep.Y === tower.lastTick || 0 === tower.lastUpdate;
   tower.lastUpdate = now;
-  if (Math.abs(rep.Y - tower.lastTick) > 120) tower.hints.clear();
+  if (jumped) tower.hints.clear();
   tower.lastTick = rep.Y;
   var race = lastAnalysis ? lastAnalysis.race : null;
   var session = towerSession(race, rep.Y);
@@ -1185,21 +1227,23 @@ function updateTimingTower(b) {
     tower.view.update(null, []);
     return;
   }
-  var line = tower.lines[race.sessions.indexOf(session)] || null;
+  var sessionIndex = race.sessions.indexOf(session);
+  var line = tower.lines[sessionIndex] || null;
   var room = rep.T;
   var live = null;
   if (null != line) live = {
     length: line.length,
+    history: tower.histories[sessionIndex] || null,
     progress: function (key) {
       var pl = findRoomPlayer(room.I, key);
       if (null == pl || null == pl.H || pl.H.a.x != pl.H.a.x) return null;
       var h = tower.hints.has(key) ? tower.hints.get(key) : null;
-      var pr = line.project(pl.H.a.x, pl.H.a.y, h, 200, 80, pl.H.D.x, pl.H.D.y);
-      tower.hints.set(key, pr.s);
-      return pr.s;
+      var s = projectCar(line, pl.H.a.x, pl.H.a.y, pl.H.D.x, pl.H.D.y, h);
+      tower.hints.set(key, s);
+      return s;
     }
   };
-  var rows = towerRows(session, rep.Y, live);
+  var rows = tower.holdGaps(towerRows(session, rep.Y, live), now, fresh);
   var followedKey = null;
   if (null == cameraPoint && 0 != playerToFollow) {
     for (var i = 0; i < rows.length; i++) {
