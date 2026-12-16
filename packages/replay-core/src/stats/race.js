@@ -41,6 +41,14 @@ const LINE_MIN_ALONG_OTHER = 0.75;
 const LINE_ALONG_TIE = 0.05;
 const MAX_OTHER_LAPS = 60;
 const MAX_OTHER_LAPS_PER_DRIVER = 5;
+// Ostatnia próba, gdy w żadnej grze nie ma linii toru: pętle od gęstszych punktów startu (co 1 s), każda długość
+// raz na kierowcę (różnica czasu ponad LAP_SAME_SEC_SHARE).
+const LAST_TRY_START_STEP_SEC = 1;
+const LAP_SAME_SEC_SHARE = 0.03;
+// Tor z przeszkodami i cofaniem auta po błędzie: jazda idzie we wszystkie strony, ale bot pokoju ogłasza czasy
+// okrążeń. Taka pętla jest torem, gdy ogłoszeń i ważnych okrążeń jest co najmniej tyle.
+const MIN_BOT_LAP_TIMES = 3;
+const MIN_LAPS_WITH_BOT = 3;
 // Okrążenie to co najmniej taka część typowej drogi okrążenia (lapPathReference) przejechana przez auto: na torach
 // z korpusu prawdziwe mają >= 0.88, skróty i nawroty przez metę zwykle < 0.8. Krótszy przejazd nie jest ważny.
 const LAP_MIN_PATH_SHARE = 0.82;
@@ -266,6 +274,8 @@ export function createRaceStats(options = {}) {
   let goalsScored = 0;
   let kicksCount = 0;
   let botChatSignals = 0;
+  let botLapTimes = 0; // ogłoszenia z czasem okrążenia („Lap: 12.529”)
+  let minValidLaps = 0; // linia z ostatniej próby (buildTrackLineFromGame): bez tylu ważnych okrążeń to nie tor
 
   const games = [];
   let curGame = null;
@@ -338,9 +348,9 @@ export function createRaceStats(options = {}) {
 
   function checkBotSignal(text) {
     if (typeof text !== 'string' || !text) return;
-    if (BOT_CHAT_REGEX.test(text) || (/\blap\b/i.test(text) && BOT_TIME_REGEX.test(text))) {
-      botChatSignals++;
-    }
+    const lapTime = /\blap\b/i.test(text) && BOT_TIME_REGEX.test(text);
+    if (lapTime) botLapTimes++;
+    if (lapTime || BOT_CHAT_REGEX.test(text)) botChatSignals++;
   }
 
   const roomHandlers = {
@@ -496,8 +506,10 @@ export function createRaceStats(options = {}) {
     }
   }
 
-  // Wyznacza TrackLine z czystych pętli ruchu aut w grze
-  function buildTrackLineFromGame(game) {
+  // Wyznacza TrackLine z czystych pętli ruchu aut w grze. `lastTry`: łagodniejsze szukanie, gdy zwykłe nic nie dało
+  // w żadnej grze (pełne okrążenie wśród krótkich nawrotów, gdy mapa ma pola startowe (`hasGrid`); tor z przeszkodami,
+  // na którym okrążenia ogłasza bot).
+  function buildTrackLineFromGame(game, lastTry = false, hasGrid = false) {
     if (!game || game.trajectories.size === 0) return null;
     const step = Math.max(1, progressEvery);
     const sps = TICKS_PER_SEC / step;
@@ -505,7 +517,7 @@ export function createRaceStats(options = {}) {
     const maxSamples = Math.round(300 * sps);
     const MAX_LAPS_FOR_LINE = 12;
 
-    const collectLaps = (maxLaps, maxPerDriver) => {
+    const collectLaps = (maxLaps, maxPerDriver, startStepSec = 15, distinct = false) => {
       const laps = [];
       for (const [key, traj] of game.trajectories) {
         if (laps.length >= maxLaps) break;
@@ -545,7 +557,8 @@ export function createRaceStats(options = {}) {
 
         if (sampled.length < minSamples + 2) continue;
         const offsetsSec = [10, 20, 35, 50, 65, 90, 120, 150];
-        const stepSamples = Math.round(15 * sps);
+        const stepSamples = Math.max(1, Math.round(startStepSec * sps));
+        const firstLap = laps.length;
         const tried = new Set();
         for (const sec of offsetsSec) {
           const idx = Math.round(sec * sps);
@@ -556,12 +569,9 @@ export function createRaceStats(options = {}) {
         for (const st of tried) {
           const lap = findLap(sampled, st, { closeDist: 45, minSamples, maxSamples });
           if (lap) {
-            laps.push({
-              sampled,
-              from: lap.from,
-              to: lap.to,
-              sec: (sampleTicks[lap.to] - sampleTicks[lap.from]) / TICKS_PER_SEC
-            });
+            const sec = (sampleTicks[lap.to] - sampleTicks[lap.from]) / TICKS_PER_SEC;
+            if (distinct && laps.slice(firstLap).some((l) => Math.abs(l.sec - sec) <= LAP_SAME_SEC_SHARE * sec)) continue;
+            laps.push({ sampled, from: lap.from, to: lap.to, sec });
             if (laps.length >= driverLimit) break;
           }
         }
@@ -586,18 +596,30 @@ export function createRaceStats(options = {}) {
     // Wybrana pętla to nie tor (np. kółko w alei serwisowej albo obrót w miejscu): weź tę, którą auta jeżdżą najwięcej.
     // Szukamy u wszystkich kierowców; z równie dobrych bierzemy najkrótszą (dłuższe to kilka okrążeń naraz).
     const others = [];
-    for (const lap of collectLaps(MAX_OTHER_LAPS, MAX_OTHER_LAPS_PER_DRIVER)) {
+    const minAlong = lastTry ? LINE_MIN_ALONG : LINE_MIN_ALONG_OTHER;
+    let candidates;
+    if (!lastTry) candidates = collectLaps(MAX_OTHER_LAPS, MAX_OTHER_LAPS_PER_DRIVER);
+    // Długa przypadkowa pętla potwierdza sama siebie (to prawie cała jazda), więc tylko na mapie z polami startowymi.
+    else candidates = hasGrid ? collectLaps(MAX_OTHER_LAPS, MAX_OTHER_LAPS_PER_DRIVER, LAST_TRY_START_STEP_SEC, true) : [];
+    for (const lap of candidates) {
       const line = lineOf(lap);
       const follow = line ? measureLineFollow(line, game) : null;
-      if (isLineFollowed(follow) && follow.along >= LINE_MIN_ALONG_OTHER) others.push({ line, follow });
+      if (isLineFollowed(follow) && follow.along >= minAlong) others.push({ line, follow });
     }
-    // Znany tor jest torem także wtedy, gdy auta mało nim jeździły.
-    if (others.length === 0) return game.isKnownTrack ? first : null;
+    if (others.length === 0) {
+      if (lastTry && botLapTimes >= MIN_BOT_LAP_TIMES && firstFollow && firstFollow.near >= LINE_MIN_NEAR) {
+        minValidLaps = MIN_LAPS_WITH_BOT;
+        return first;
+      }
+      // Znany tor jest torem także wtedy, gdy auta mało nim jeździły.
+      return game.isKnownTrack ? first : null;
+    }
     const bestAlong = Math.max(...others.map((o) => o.follow.along));
     const best = others
       .filter((o) => o.follow.along >= bestAlong - LINE_ALONG_TIE)
       .reduce((a, b) => (b.line.length < a.line.length ? b : a));
     lineFollow = best.follow;
+    if (lastTry) minValidLaps = 1;
     return best.line;
   }
 
@@ -1400,6 +1422,7 @@ export function createRaceStats(options = {}) {
           }
         }
       }
+      if (!rawTrackLine && meta.hasWalls) rawTrackLine = buildTrackLineFromGame(mainGame, true, meta.hasRegularGrid);
     }
     const {
       stadiumData,
@@ -1475,22 +1498,21 @@ export function createRaceStats(options = {}) {
       confidence = 0.5;
     }
 
-    if (mode !== 'racing') {
-      return {
-        detection: { mode, confidence, signals },
-        // Bez ścian nie ma toru: brak `track`, żeby pusty skrót nie trafił do katalogu torów jako tor.
-        track: stadiumData && hasWalls
-          ? {
-            name: stadiumData.name,
-            geometryHash,
-            physicsHash,
-            knownTrackId: knownEntry && knownEntry.id != null ? knownEntry.id : null,
-            finishLine: null
-          }
-          : null,
-        sessions: []
-      };
-    }
+    const notRacing = () => ({
+      detection: { mode, confidence, signals },
+      // Bez ścian nie ma toru: brak `track`, żeby pusty skrót nie trafił do katalogu torów jako tor.
+      track: stadiumData && hasWalls
+        ? {
+          name: stadiumData.name,
+          geometryHash,
+          physicsHash,
+          knownTrackId: knownEntry && knownEntry.id != null ? knownEntry.id : null,
+          finishLine: null
+        }
+        : null,
+      sessions: []
+    });
+    if (mode !== 'racing') return notRacing();
 
     const moveInfo = findFirstMoveInfo(mainGame);
     const finishLine = detectFinishLine(stadiumData, rawTrackLine, {
@@ -1531,6 +1553,15 @@ export function createRaceStats(options = {}) {
     const lapPaths = rawSessions.flatMap((item) => item.validLapPaths);
     const minLapPath = lapPathReference(lapPaths, trackLine) * LAP_MIN_PATH_SHARE;
     if (lapPaths.some((p) => p < minLapPath)) rawSessions = analyzeAll(minLapPath);
+    if (minValidLaps > 0 && !matchedKnownTrack) {
+      const valid = rawSessions.reduce((n, item) => n + item.session.laps.filter((l) => l.valid).length, 0);
+      if (valid < minValidLaps) {
+        mode = 'unknown';
+        confidence = 0.5;
+        signals.loopDetected = false;
+        return notRacing();
+      }
+    }
     const hasAnyLaps = rawSessions.some((item) => item.session.laps.length > 0);
     const sessions = (hasAnyLaps
       ? rawSessions.filter((item) => item.session.laps.length > 0 || item.activeTicks >= 25 * TICKS_PER_SEC)

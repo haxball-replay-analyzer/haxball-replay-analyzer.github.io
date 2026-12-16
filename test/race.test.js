@@ -897,10 +897,10 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.ok(s.laps.every((l) => l.valid));
   });
 
-  // Jazda jednego auta: `move({ arc, line, goal })` składa trasę z łuków owalu i odcinków.
-  async function runPath(move) {
+  // Jazda jednego auta: `move({ arc, line, goal, say })` składa trasę z łuków owalu i odcinków.
+  async function runPath(move, { withGrid = false } = {}) {
     const { createRaceStats } = await loadCore();
-    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid });
     const d1 = { V: 1, w: 'd1', Kd: 'pl', ea: { $: 2 }, H: { a: { x: 0, y: -170 }, D: { x: 0, y: 0 } } };
     const room = makeFakeRoom(stadium, [d1]);
     const race = createRaceStats();
@@ -924,7 +924,7 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
       const y0 = d1.H.a.y;
       for (let i = 1; i <= ticks; i++) to(x0 + ((x1 - x0) * i) / ticks, y0 + ((y1 - y0) * i) / ticks);
     };
-    move({ arc, line, goal: () => room.Ni() });
+    move({ arc, line, goal: () => room.Ni(), say: (text) => room.Vl(text) });
     room.K = null;
     race.detach();
     return race.result;
@@ -951,6 +951,55 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     const laps = await runPath(({ arc }) => arc(START, 6 * Math.PI + 0.6, 1800));
     assert.equal(laps.detection.mode, 'racing');
     assert.ok(laps.detection.signals.lineNear > 0.95 && laps.detection.signals.lineAlong > 0.95);
+  });
+
+  it('tor z przeszkodami, na którym auta głównie krążą po polu, jest torem, gdy bot ogłasza czasy okrążeń', async () => {
+    const TOP = -Math.PI / 2;
+    // Trzy okrążenia, a po każdym długie próby na polu z przeszkodami przy torze (tam i z powrotem).
+    const drive = (texts) => ({ arc, line, say }) => {
+      arc(TOP - 0.3, 0.3, 30);
+      for (let lap = 0; lap < 4; lap++) {
+        arc(TOP, 2 * Math.PI, 600);
+        if (texts[lap]) say(texts[lap]);
+        for (let k = 0; k < 12; k++) {
+          line(0, -120, 40);
+          line(0, -170, 40);
+        }
+      }
+      arc(TOP, 0.3, 30);
+    };
+    const times = ['d1: Lap: 10.001', 'd1: Lap: 10.002', 'd1: Lap: 10.003', null];
+    const withBot = await runPath(drive(times));
+    assert.ok(withBot.detection.signals.lineAlong < 0.6, 'jazda głównie poza kierunkiem pętli');
+    assert.equal(withBot.detection.mode, 'racing');
+    assert.ok(withBot.sessions.flatMap((s) => s.laps).filter((l) => l.valid).length >= 3);
+    const noBot = await runPath(drive([]));
+    assert.equal(noBot.detection.mode, 'unknown', 'bez ogłoszeń bota ta sama jazda to trening');
+    const noLaps = await runPath(({ arc, line, say }) => {
+      arc(TOP - 0.3, 2 * Math.PI + 0.6, 660);
+      for (const t of times) if (t) say(t);
+      for (let k = 1; k <= 40; k++) line(220 * Math.sin(k * 2.4), 170 * Math.sin(k * 3.7), 100);
+    });
+    assert.equal(noLaps.detection.mode, 'unknown', 'same ogłoszenia bez ważnych okrążeń nie wystarczą');
+  });
+
+  it('jedno pełne okrążenie wśród kręcenia się po torze jest okrążeniem, gdy mapa ma pola startowe', async () => {
+    const TOP = -Math.PI / 2;
+    // Postój, jedno okrążenie (pierwsze próby szukania pętli trafiają obok niego), potem małe kółko obok toru.
+    const drive = ({ arc, line }) => {
+      arc(TOP - 0.3, 0, 300);
+      arc(TOP - 0.3, 2 * Math.PI + 0.6, 700);
+      line(45, 90, 60);
+      for (let i = 1; i <= 75; i++) line(-60 + 105 * Math.cos((i * Math.PI) / 30), 90 + 105 * Math.sin((i * Math.PI) / 30), 10);
+    };
+    const grid = await runPath(drive, { withGrid: true });
+    assert.equal(grid.detection.signals.hasRegularGrid, true);
+    assert.equal(grid.detection.mode, 'racing');
+    const valid = grid.sessions.flatMap((s) => s.laps).filter((l) => l.valid);
+    assert.equal(valid.length, 1);
+    assert.ok(valid[0].timeMs > 10000 && valid[0].timeMs < 12000, 'czas pełnego okrążenia, nie małego kółka');
+    const noGrid = await runPath(drive);
+    assert.equal(noGrid.detection.mode, 'unknown', 'bez pól startowych to trening');
   });
 
   it('skrót przez środek toru nie jest ważnym okrążeniem', async () => {
