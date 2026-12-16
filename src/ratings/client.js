@@ -1,4 +1,5 @@
 export const PRODUCTION_API_URL = 'https://api.haxball-replay-analyzer.com';
+export const PRODUCTION_SOCKET_URL = 'wss://api.haxball-replay-analyzer.com/ws';
 export const BIG_3V3_PHYSICS_SHA256 = '18390683bb001741ba1742b976fc8258a3d56f20979034a23f0e60e5ca254c33';
 
 export const SUPPORTED_RATING_PROFILES = Object.freeze({
@@ -67,6 +68,62 @@ export function resolveApiBaseUrl(env = import.meta.env) {
   const url = fromEnv !== '' ? fromEnv : env?.PROD ? PRODUCTION_API_URL : 'off';
   if (!url || url === 'off') return null;
   return url.replace(/\/+$/, '');
+}
+
+// Adres serwera powtórek (TD-012, TD-021). VITE_HBRA_SOCKET_URL: adres ws:// albo wss://, albo `off` (bez serwera).
+// Domyślnie: build (`npm run build`, `npm run deploy`) łączy się z serwerem produkcyjnym,
+// `npm start` nie łączy się z żadnym (połączona strona wysyła wczytane pliki na serwer).
+export function resolveSocketUrl(env = import.meta.env) {
+  const fromEnv = typeof env?.VITE_HBRA_SOCKET_URL === 'string' ? env.VITE_HBRA_SOCKET_URL.trim() : '';
+  const url = fromEnv !== '' ? fromEnv : env?.PROD ? PRODUCTION_SOCKET_URL : 'off';
+  return url === 'off' ? null : url;
+}
+
+// B-62: klipy „Highlights” na stronę główną (`GET /v1/highlights`).
+// Pierwsze zapytanie wysyła skrypt wstawiony do index.html (vite.config.mjs), równolegle z plikiem strony;
+// Home.js odbiera odpowiedź z `window.hbraHighlights` (Promise: treść odpowiedzi albo null przy błędzie).
+// Link do powtórki i podstrony (#racing, #api…) nie pokazują klipów od razu, więc tam zapytanie wysyła dopiero Home.js.
+export function earlyHighlightsScript(env) {
+  const base = resolveApiBaseUrl(env);
+  if (base === null || resolveSocketUrl(env) === null) return null;
+  const url = JSON.stringify(`${base}/v1/highlights`).replace(/</g, '\\u003c');
+  return `if(!location.hash&&!/[?&](replayId|thehax)=/.test(location.search))window.hbraHighlights=fetch(${url}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})`;
+}
+
+// Lista klipów z odpowiedzi serwera; null, gdy odpowiedź nie ma listy (błąd, starszy serwer).
+export function highlightClipsOf(body) {
+  if (!Array.isArray(body?.items)) return null;
+  return body.items.filter((it) => it && typeof it.key === 'string' && typeof it.clip === 'string');
+}
+
+export function fetchHighlights(apiBaseUrl, fetchImpl = globalThis.fetch) {
+  return fetchImpl(`${apiBaseUrl}/v1/highlights`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+}
+
+// Klipy z ostatniej wizyty: widać je od razu, zanim odpowie serwer. Limit wieku, bo powtórka mogła w tym czasie
+// zniknąć z publicznej listy, a przy wyłączonym serwerze nic by jej nie podmieniło.
+const CLIPS_KEY = 'hbra.highlights.v1';
+export const CLIPS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function loadClips(storage, now = Date.now()) {
+  try {
+    const saved = JSON.parse(storage.getItem(CLIPS_KEY));
+    const age = now - saved.savedAt;
+    const clips = age >= 0 && age <= CLIPS_MAX_AGE_MS ? highlightClipsOf(saved) : null;
+    return clips !== null && clips.length > 0 ? clips : null;
+  } catch {
+    return null;
+  }
+}
+
+// Pusta lista usuwa zapamiętane klipy.
+export function saveClips(storage, clips, now = Date.now()) {
+  try {
+    if (clips.length > 0) storage.setItem(CLIPS_KEY, JSON.stringify({ savedAt: now, items: clips }));
+    else storage.removeItem(CLIPS_KEY);
+  } catch {
+    // brak miejsca albo zablokowane localStorage: następna wizyta poczeka na serwer
+  }
 }
 
 export function getMatchRatingProfile(match) {

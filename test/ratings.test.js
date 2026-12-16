@@ -451,3 +451,86 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     assert.equal(state.loadingMore, false);
   });
 });
+
+describe('highlights client (B-62)', () => {
+  const clip = (key) => ({ key, clip: 'SEJSMg==', caption: 'Goal' });
+  const fakeStorage = (initial = {}) => {
+    const data = new Map(Object.entries(initial));
+    return {
+      data,
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => data.set(k, v),
+      removeItem: (k) => data.delete(k)
+    };
+  };
+  const runScript = (script, location, fetchImpl) => {
+    const window = {};
+    new Function('window', 'location', 'fetch', script)(window, { hash: '', search: '', ...location }, fetchImpl);
+    return window.hbraHighlights;
+  };
+
+  it('resolveSocketUrl handles env overrides, PROD default, and dev off', async () => {
+    const { PRODUCTION_SOCKET_URL, resolveSocketUrl } = await loadClient();
+    assert.equal(resolveSocketUrl({ PROD: false }), null);
+    assert.equal(resolveSocketUrl({ PROD: true }), PRODUCTION_SOCKET_URL);
+    assert.equal(resolveSocketUrl({ PROD: true, VITE_HBRA_SOCKET_URL: 'off' }), null);
+    assert.equal(resolveSocketUrl({ PROD: false, VITE_HBRA_SOCKET_URL: ' ws://127.0.0.1:8090 ' }), 'ws://127.0.0.1:8090');
+  });
+
+  it('adds the early request to index.html only when the server is configured', async () => {
+    const { earlyHighlightsScript, PRODUCTION_API_URL } = await loadClient();
+    assert.equal(earlyHighlightsScript({ PROD: false }), null);
+    assert.equal(earlyHighlightsScript({ PROD: true, VITE_HBRA_SOCKET_URL: 'off' }), null);
+    assert.equal(earlyHighlightsScript({ PROD: true, VITE_HBRA_API_URL: 'off' }), null);
+    assert.ok(earlyHighlightsScript({ PROD: true }).includes(PRODUCTION_API_URL + '/v1/highlights'));
+    assert.ok(!earlyHighlightsScript({ PROD: true, VITE_HBRA_API_URL: 'http://x/</script>' }).includes('</script>'));
+  });
+
+  it('early request: body on success, null on an error, none for replay links and subpages', async () => {
+    const { earlyHighlightsScript } = await loadClient();
+    const script = earlyHighlightsScript({ PROD: true });
+    const body = { items: [clip('hl-1')] };
+    const ok = async () => ({ ok: true, json: async () => body });
+    assert.deepEqual(await runScript(script, {}, ok), body);
+    assert.equal(await runScript(script, {}, async () => ({ ok: false })), null);
+    assert.equal(await runScript(script, {}, async () => { throw new TypeError('offline'); }), null);
+    assert.equal(await runScript(script, {}, async () => ({ ok: true, json: async () => JSON.parse('<html>') })), null);
+    assert.equal(runScript(script, { search: '?replayId=1' }, ok), undefined);
+    assert.equal(runScript(script, { search: '?t=5&thehax=x' }, ok), undefined);
+    assert.equal(runScript(script, { hash: '#racing' }, ok), undefined);
+  });
+
+  it('highlightClipsOf and fetchHighlights separate "no clips" from "no answer"', async () => {
+    const { highlightClipsOf, fetchHighlights } = await loadClient();
+    assert.equal(highlightClipsOf(null), null);
+    assert.equal(highlightClipsOf({ error: { code: 'not_found' } }), null);
+    assert.deepEqual(highlightClipsOf({ items: [] }), []);
+    assert.deepEqual(highlightClipsOf({ items: [clip('a'), null, { key: 'b' }, { clip: 'x' }] }), [clip('a')]);
+    let asked = null;
+    assert.deepEqual(await fetchHighlights('http://api', async (u) => { asked = u; return { ok: true, json: async () => ({ items: [] }) }; }), { items: [] });
+    assert.equal(asked, 'http://api/v1/highlights');
+    assert.equal(await fetchHighlights('http://api', async () => ({ ok: false })), null);
+    assert.equal(await fetchHighlights('http://api', async () => { throw new TypeError('offline'); }), null);
+  });
+
+  it('remembers clips up to the age limit and survives broken or blocked storage', async () => {
+    const { loadClips, saveClips, CLIPS_MAX_AGE_MS } = await loadClient();
+    const storage = fakeStorage();
+    assert.equal(loadClips(storage), null);
+    saveClips(storage, [clip('a')], 1000);
+    assert.deepEqual(loadClips(storage, 1000 + CLIPS_MAX_AGE_MS), [clip('a')]);
+    assert.equal(loadClips(storage, 1001 + CLIPS_MAX_AGE_MS), null);
+    assert.equal(loadClips(storage, 999), null); // zegar cofnięty
+    const key = [...storage.data.keys()][0];
+    for (const bad of ['{', 'null', '[]', '{"savedAt":1000}', '{"savedAt":"x","items":[]}', '{"items":[{"key":"a","clip":"x"}]}']) {
+      assert.equal(loadClips(fakeStorage({ [key]: bad }), 1000), null, bad);
+    }
+    saveClips(storage, []);
+    assert.equal(storage.data.size, 0);
+    const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); }, removeItem() { throw new Error('denied'); } };
+    for (const s of [null, blocked]) {
+      assert.equal(loadClips(s), null);
+      assert.doesNotThrow(() => saveClips(s, [clip('a')]));
+    }
+  });
+});

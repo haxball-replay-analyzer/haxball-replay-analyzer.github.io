@@ -17,7 +17,7 @@ import { reportServerConnection, reportServerNoAnswer, useServerStatus } from ".
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
-import { resolveApiBaseUrl, hasSupportedRatingMatch, pollReplayRatings } from "../ratings/client";
+import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips } from "../ratings/client";
 import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
@@ -55,18 +55,7 @@ function trackEvent(name, params) {
   if (typeof window.gtag === 'function') window.gtag('event', name, params);
 }
 
-// Adres serwera powtórek (TD-012, TD-021). VITE_HBRA_SOCKET_URL: adres ws:// albo wss://, albo `off` (bez serwera).
-// Domyślnie: build (`npm run build`, `npm run deploy`) łączy się z serwerem produkcyjnym,
-// `npm start` nie łączy się z żadnym (połączona strona wysyła wczytane pliki na serwer).
-const PRODUCTION_SOCKET_URL = 'wss://api.haxball-replay-analyzer.com/ws';
-
-function configuredSocketUrl() {
-  const fromEnv = (import.meta.env.VITE_HBRA_SOCKET_URL || '').trim();
-  const url = fromEnv !== '' ? fromEnv : import.meta.env.PROD ? PRODUCTION_SOCKET_URL : 'off';
-  return url === 'off' ? null : url;
-}
-
-const SOCKET_URL = configuredSocketUrl();
+const SOCKET_URL = resolveSocketUrl(import.meta.env); // null: bez serwera
 const API_URL = resolveApiBaseUrl(import.meta.env);
 const RECONNECT_ATTEMPTS = 5;
 
@@ -148,7 +137,7 @@ function fileEvent(file) {
   return { target: { files: { length: 1, item: () => file, 0: file } } };
 }
 
-const HIGHLIGHTS_TIMEOUT_MS = 8000; // brak odpowiedzi na `highlights` (jak PROBE_TIMEOUT_MS w ServerStatus.js)
+const HIGHLIGHTS_TIMEOUT_MS = 8000; // brak odpowiedzi na zapytanie o klipy (jak PROBE_TIMEOUT_MS w ServerStatus.js)
 
 function Home() {
 
@@ -167,6 +156,7 @@ function Home() {
   const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
   const pendingTop10Ref = useRef([]); // B-14: kolejka FIFO celów dla `top10 stats` ('home:latest' | 'home:mostViewed' | 'home:futsal' | 'home:football' | 'list')
   const highlightsRequestedRef = useRef(false);
+  const clipsRequestedRef = useRef(false);
   const mostViewedRequestedRef = useRef(false);
   const modeRequestedRef = useRef({ futsal: false, football: false });
   const STATIC_OPTIONS = {
@@ -184,6 +174,7 @@ function Home() {
       console.log('Connection closed', e.reason);
       pendingTop10Ref.current = [];
       highlightsRequestedRef.current = false;
+      clipsRequestedRef.current = false;
       mostViewedRequestedRef.current = false;
       modeRequestedRef.current = { futsal: false, football: false };
     },
@@ -215,7 +206,8 @@ function Home() {
   const racingStatus = useSelector(state => state.replays.racing.tracksStatus);
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
   const [highlights, setHighlights] = useState(null); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”; null: jeszcze nie pobrane)
-  const [serverHighlights, setServerHighlights] = useState(null); // B-14 D1/R1: wycinki klipów .hbr2 z serwera (null: jeszcze nie pobrane)
+  // B-14 D1/R1: wycinki klipów .hbr2 z serwera (null: jeszcze nie pobrane, []: nie ma); na start klipy z ostatniej wizyty (B-62)
+  const [serverHighlights, setServerHighlights] = useState(() => SOCKET_URL === null ? null : loadClips(browserStorage()));
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
   const [modeReplays, setModeReplays] = useState({ futsal: null, football: null }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
@@ -410,9 +402,9 @@ function Home() {
         dispatch(setMainMode('replays'));
       }
     } else if (x.header === 'highlights') {
-      const items = Array.isArray(x.items) ? x.items : [];
-      // Pusta odpowiedź po ponownym połączeniu nie zabiera klipów, które już widać.
-      setServerHighlights(prev => (items.length > 0 || prev === null ? items : prev));
+      // WebSocket odpowiada pustą listą także przy błędzie, więc pusta = brak odpowiedzi.
+      const clips = highlightClipsOf(x);
+      applyClips(clips !== null && clips.length > 0 ? clips : null);
     } else if (x.header === 'invalidLink') {
       hideDownloadingScreen();
       openModal('Invalid link - replay with given ID doesn\'t exist', 'darkgoldenrod', 4)
@@ -1021,16 +1013,41 @@ function Home() {
     };
   }, []);
 
-  // B-14: „Highlights” (wycinki klipów + lista najnowszych powtórek) pobiera się raz, gdy połączenie jest otwarte.
+  // B-62: odpowiedź na zapytanie o klipy. null = błąd albo starszy serwer: zostają klipy, które już są, a bez nich
+  // od razu karty z listy publicznej.
+  function applyClips(clips) {
+    if (clips === null) {
+      setServerHighlights(prev => prev ?? []);
+      return;
+    }
+    saveClips(browserStorage(), clips);
+    setServerHighlights(clips);
+  }
+
+  // B-62: klipy, o które zapytał już index.html (vite.config.mjs), zanim wczytał się ten plik.
   useEffect(() => {
-    if (!serverOnline || highlightsRequestedRef.current) return;
-    highlightsRequestedRef.current = true;
-    pendingTop10Ref.current.push('home:latest');
-    sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
-    sendMessage(JSON.stringify({ header: 'highlights' }));
+    if (!window.hbraHighlights || SOCKET_URL === null) return;
+    clipsRequestedRef.current = true;
+    window.hbraHighlights.then(body => applyClips(highlightClipsOf(body)));
+  }, []);
+
+  // B-14: lista najnowszych powtórek i klipy „Highlights” (gdy nie zapytał o nie index.html) pobierają się raz, gdy
+  // połączenie jest otwarte; po zerwaniu i powrocie połączenia jeszcze raz.
+  useEffect(() => {
+    if (!serverOnline) return;
+    if (!highlightsRequestedRef.current) {
+      highlightsRequestedRef.current = true;
+      pendingTop10Ref.current.push('home:latest');
+      sendMessage(JSON.stringify({ header: 'top10', period: 'week', replaysType: 'latest' }));
+    }
+    if (!clipsRequestedRef.current) {
+      clipsRequestedRef.current = true;
+      if (API_URL !== null) fetchHighlights(API_URL).then(body => applyClips(highlightClipsOf(body)));
+      else sendMessage(JSON.stringify({ header: 'highlights' })); // praca lokalna z samym adresem WebSocket
+    }
   }, [serverOnline, sendMessage]);
 
-  // Starszy serwer nie zna `highlights` i milczy: po tym czasie karty z listy publicznej zamiast klipów.
+  // Serwer milczy (np. starszy nie zna `highlights` po WebSocket): po tym czasie karty z listy zamiast klipów.
   useEffect(() => {
     if (!serverOnline || serverHighlights !== null) return undefined;
     const timer = setTimeout(() => setServerHighlights(prev => prev ?? []), HIGHLIGHTS_TIMEOUT_MS);

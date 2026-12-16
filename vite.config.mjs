@@ -1,5 +1,6 @@
 import { defineConfig, transformWithOxc } from 'vite';
 import react from '@vitejs/plugin-react';
+import { earlyHighlightsScript } from './src/ratings/client.js';
 
 // JSX jest w plikach .js (spadek po Create React App), a Vite 8 czyta JSX tylko
 // w .jsx/.tsx. Ten plugin zamienia JSX w plikach .js z src/ na zwykły JS,
@@ -26,9 +27,26 @@ function jsxInJs() {
   };
 }
 
+// B-62: zapytanie o klipy „Highlights” już z index.html, równolegle z plikiem strony. Adres z tych samych zmiennych
+// VITE_HBRA_*, co w kodzie strony; bez serwera (`npm start`) skryptu nie ma. Na początku <head>, bo skrypt
+// za arkuszami stylów czekałby na ich pobranie.
+function earlyHighlights() {
+  let env = {};
+  return {
+    name: 'hbra:wczesne-highlights',
+    configResolved(config) {
+      env = config.env;
+    },
+    transformIndexHtml() {
+      const script = earlyHighlightsScript(env);
+      return script === null ? [] : [{ tag: 'script', children: script, injectTo: 'head-prepend' }];
+    },
+  };
+}
+
 // Build idzie do build/, jak w CRA, żeby `npm run deploy` (gh-pages -d build) się nie zmienił.
 export default defineConfig({
-  plugins: [jsxInJs(), react()],
+  plugins: [jsxInJs(), react(), earlyHighlights()],
   // Stare hacki CSS dla IE (np. *vertical-align) Lightning CSS odrzuca; przeglądarki i tak je pomijają.
   css: { lightningcss: { errorRecovery: true } },
   // Serwer deweloperski przed startem skanuje źródła w poszukiwaniu zależności.

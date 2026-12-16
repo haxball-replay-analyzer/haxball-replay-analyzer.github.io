@@ -416,16 +416,24 @@ function slideDurationMs(item) {
   return ROTATE_MS;
 }
 
+function sameClips(a, b) {
+  return a.length === b.length && a.every((it, i) => it.key === b[i].key);
+}
+
 // Przejścia jak w makiecie A2: slajd wyjeżdża w lewo, następny wjeżdża z prawej; paski u góry wypełniają się
 // przez czas slajdu (koniec animacji paska = następny slajd), więc pauza zatrzymuje też klip i pasek.
 // Pauza jest tylko nad przyciskiem „Watch full replay” (kursor albo fokus): slajd nie zmieni się tuż przed kliknięciem.
 //
 // `items`: null = jeszcze nie pobrane. Sekcja ma stałą wysokość w każdym stanie (czeka, klipy, pusto, offline), żeby
 // odpowiedź serwera nie przesuwała strony. Do pierwszej gotowej klatki z wzorem boiska widać zasłonę, potem znika płynnie.
+//
+// B-62: nowa lista (np. z serwera po klipach z ostatniej wizyty) nie podmienia slajdu, który już widać: wchodzi przy
+// najbliższej zmianie slajdu. Pod zasłoną i przy tych samych klipach podmienia się od razu.
 function Highlights({ items: given, offline = false, onWatch }) {
-  const items = given || [];
+  const [shown, setShown] = useState(given); // lista na ekranie; `given` to najnowsza
+  const items = shown || [];
   const [index, setIndex] = useState(0);
-  const [prev, setPrev] = useState(null);
+  const [leaving, setLeaving] = useState(null); // slajd, który wyjeżdża (może być z poprzedniej listy)
   const [heldKey, setHeldKey] = useState(null); // slajd, którego przycisk jest pod kursorem albo ma fokus
   const [texturesReady, setTexturesReady] = useState(() => getFieldTextures() !== null);
   const count = items.length;
@@ -443,19 +451,33 @@ function Highlights({ items: given, offline = false, onWatch }) {
     };
   }, [texturesReady, count]);
 
-  function go(next) {
-    if (next === index) return;
-    setPrev(index);
-    setIndex(next);
-  }
-
   const at = Math.max(0, Math.min(index, count - 1));
   const paused = !ready || (heldKey !== null && heldKey === items[at].key);
   const message = count > 0 ? null : offline ? 'The replay server is offline, so there are no highlights right now.'
-    : given ? 'No highlights this week yet.' : null;
+    : shown ? 'No highlights this week yet.' : null;
 
-  function slide(i, cls) {
-    const it = items[i];
+  const waiting = Boolean(given) && given !== shown;
+  if (waiting && (!ready || sameClips(given, items))) setShown(given);
+
+  function go(next) {
+    const list = waiting ? given : items;
+    const current = items[at];
+    let to = list.length > 0 ? next % list.length : 0;
+    // Klip, który właśnie był, może stać w nowej liście na następnym miejscu: wtedy kolejny.
+    if (list.length > 1 && list[to].key === current.key) to = (to + 1) % list.length;
+    setLeaving(list.length > 0 && list[to].key !== current.key ? current : null);
+    setShown(list);
+    setIndex(to);
+  }
+
+  // Jeden slajd i ograniczony ruch nie mają automatycznej zmiany slajdu, więc nowa lista wchodzi od razu
+  // (poza chwilą, gdy kursor albo fokus jest na przycisku).
+  const swapNow = waiting && !paused && (count === 1 || still);
+  useEffect(() => {
+    if (swapNow) go(0);
+  }, [swapNow]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function slide(it, cls) {
     const ago = timeAgo(it.sentDate);
     const kindLabel = it.kind ? (KIND_LABELS[it.kind] || null) : null;
     const headline = it.caption || it.name;
@@ -473,10 +495,10 @@ function Highlights({ items: given, offline = false, onWatch }) {
         ];
 
     return (
-      <article key={it.key} className={'v4-hl-slide ' + cls} aria-label={cls === 'v4-hl-out' ? undefined : `Highlight ${i + 1} of ${count}`}
+      <article key={it.key} className={'v4-hl-slide ' + cls} aria-label={cls === 'v4-hl-out' ? undefined : `Highlight ${at + 1} of ${count}`}
         aria-hidden={cls === 'v4-hl-out' ? true : undefined}
         onAnimationEnd={cls === 'v4-hl-in' ? (e) => {
-          if (e.target === e.currentTarget && e.animationName === 'v4-hl-from-right') setPrev(null);
+          if (e.target === e.currentTarget && e.animationName === 'v4-hl-from-right') setLeaving(null);
         } : undefined}>
         {it.clip ? (
           <ClipPlayer clip={it.clip} race={it.race} focusNick={it.focusNick} paused={paused} still={still} loop={count === 1} />
@@ -520,8 +542,8 @@ function Highlights({ items: given, offline = false, onWatch }) {
       </div>
       <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}>
         {count > 0 && [
-          prev !== null && prev < count && prev !== at && !still ? slide(prev, 'v4-hl-out') : null,
-          slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')
+          leaving !== null && leaving.key !== items[at].key && !still ? slide(leaving, 'v4-hl-out') : null,
+          slide(items[at], leaving !== null && !still ? 'v4-hl-in' : 'v4-hl-on')
         ]}
         <div className={'v4-hl-cover' + (ready ? ' v4-hl-cover--gone' : message ? '' : ' v4-hl-cover--wait')}>
           <Pitch />
@@ -531,11 +553,11 @@ function Highlights({ items: given, offline = false, onWatch }) {
         </div>
         <div className='v4-hl-progress' aria-hidden='true'>
           {items.map((it, i) => (
-            <button type='button' key={it.key} tabIndex={-1} className='v4-hl-dot' onClick={() => go(i)}>
+            <button type='button' key={it.key} tabIndex={-1} className='v4-hl-dot' onClick={() => { if (i !== at) go(i); }}>
               <span key={i === at ? 'run-' + at : 'bar'}
                 className={i < at ? 'v4-hl-fill v4-hl-done' : i === at && count > 1 && !still ? 'v4-hl-fill v4-hl-run' : i === at ? 'v4-hl-fill v4-hl-done' : 'v4-hl-fill'}
                 style={{ animationDuration: slideDurationMs(it) + 'ms' }}
-                onAnimationEnd={i === at ? () => go((at + 1) % count) : undefined} />
+                onAnimationEnd={i === at ? () => go(at + 1 < count ? at + 1 : 0) : undefined} />
             </button>
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { resolveSocketUrl } from "../../ratings/client";
 
 // B-15 (umowa U3): stan serwera powtórek dla listy, zakładki „Racing” i strony głównej.
 // Stany: `off` (ta wersja strony nie ma adresu serwera, np. `npm start` bez VITE_HBRA_SOCKET_URL),
@@ -10,17 +11,8 @@ import { useEffect, useSyncExternalStore } from "react";
 // 3. `reportServerNoAnswer()` / `reportServerAnswer()` z listy i „Racing” (serwer nie odpowiedział na zapytanie).
 // Próba startuje dopiero po PROBE_DELAY_MS: gdy Home zgłasza stan, próbnego połączenia nie ma.
 
-const PRODUCTION_SOCKET_URL = 'wss://api.haxball-replay-analyzer.com/ws';
 export const PROBE_TIMEOUT_MS = 8000;
 const PROBE_DELAY_MS = 1000;
-
-// Ta sama reguła co w Home.js (TD-012, TD-021): VITE_HBRA_SOCKET_URL (adres albo `off`); bez niej build
-// łączy się z serwerem produkcyjnym, `npm start` z żadnym.
-export function resolveSocketUrl(env) {
-  const fromEnv = typeof env?.VITE_HBRA_SOCKET_URL === 'string' ? env.VITE_HBRA_SOCKET_URL.trim() : '';
-  const url = fromEnv !== '' ? fromEnv : env?.PROD ? PRODUCTION_SOCKET_URL : 'off';
-  return url === 'off' ? null : url;
-}
 
 export const SERVER_SOCKET_URL = resolveSocketUrl(import.meta.env);
 
