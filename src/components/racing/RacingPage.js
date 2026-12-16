@@ -68,7 +68,8 @@ function RacingPage() {
         <div className="racingEmpty">Track records need the replay server.</div>
       </>
     );
-  } else if (tracksStatus === 'timeout') {
+  } else if (tracksStatus === 'timeout' || (tracksStatus !== 'ready' && status === 'offline')) {
+    // Bez połączenia ten widok zastępuje kółko od razu, bez czekania na RACING_TIMEOUT_MS.
     body = (
       <>
         <ServerStatus onRetry={loadTracks} />
@@ -76,12 +77,8 @@ function RacingPage() {
       </>
     );
   } else if (tracksStatus !== 'ready') {
-    body = (
-      <>
-        <ServerStatus />
-        <div className="racingSpinner"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>
-      </>
-    );
+    // Bez paska „Connecting…”: znikał po połączeniu i przesuwał kółko (TD-081). Stan pokazuje etykieta w nagłówku.
+    body = <div className="racingSpinner"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>;
   } else {
     body = (
       <>
