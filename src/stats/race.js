@@ -58,6 +58,10 @@ const MIN_LAPS_FOR_PATH_MEDIAN = 3;
 const BOT_MIN_ACTIVE_TICKS = 20 * TICKS_PER_SEC;
 const BOT_MIN_DIR_CHANGES = 40;
 const BOT_MULTI_BIT_SHARE = 0.15;
+// B-41: ingerencja bota pokoju w auto (botModifiedLap): różnica prędkości ponad zaokrąglenie i końcówka okrążenia,
+// w której zmiana cech zderzeń nic nie znaczy (w korpusie bot oznacza auto do 23 ticków przed metą).
+const BOT_SPEED_EPS = 0.001;
+const BOT_FINISH_TICKS = 30;
 const BOT_SUPERHUMAN_RATE = 1200;
 const BOT_MAX_MISSED_ACTIVE_TICKS = 5;
 const BOT_CHAT_REGEX = /\b(new\s+best\s+lap|best\s+lap|lap\s+time|personal\s+best|pb)\b|\blap\s*#?\d+\b/i;
@@ -169,6 +173,13 @@ function hasIntervalOverlap(intervals, startTick, endTick) {
     else return true;
   }
   return false;
+}
+
+// Dopisuje tick do rosnącej listy przedziałów [od, do].
+function pushTickInterval(intervals, tick) {
+  const last = intervals.length > 0 ? intervals[intervals.length - 1] : null;
+  if (last && tick <= last[1] + 1) last[1] = Math.max(last[1], tick);
+  else intervals.push([tick, tick]);
 }
 
 function pausedTicksBetween(pauseIntervals, tA, tB) {
@@ -285,7 +296,12 @@ export function createRaceStats(options = {}) {
 
   // Globalne zdarzenia ob (teleporty i modyfikacje fizyki) indeksowane per driverKey
   const obTeleportsByDriver = new Map();
-  const obPhysByDriver = new Map();
+  // Ingerencja bota pokoju w auto (B-41, `botModified`): liczy się stan dysku inny niż `playerPhysics` mapy, a nie samo
+  // zdarzenie ob (bot często zapisuje tę samą wartość). driverKey -> { motion: [[od, do]], contact: [[od, do]] }:
+  // motion = grawitacja albo prędkość ustawiona przez bota, contact = promień, odbicie, masa.
+  // Tłumienie pomijamy: silnik co tick wpisuje wartość z mapy, więc ob go nie zmienia (inna = wciśnięte kopnięcie).
+  // Grupę kolizji (cGroup) też: to zwykły tryb kwalifikacji bez zderzeń między autami, dla wszystkich w pokoju.
+  const interferenceByDriver = new Map();
   const obTeleportTicks = []; // [tick, driverKey]
 
   function driverLabel(pl) {
@@ -436,7 +452,6 @@ export function createRaceStats(options = {}) {
     if (!pl) return;
     const key = driverLabel(pl);
     const ka = e.Ka;
-    const rc = e.Rc;
     if (ka && (ka[0] != null || ka[1] != null)) {
       let arr = obTeleportsByDriver.get(key);
       if (!arr) {
@@ -446,19 +461,45 @@ export function createRaceStats(options = {}) {
       arr.push(tick);
       obTeleportTicks.push([tick, key]);
     }
-    const physMod =
-      (ka && (ka[2] != null || ka[3] != null || ka[4] != null || ka[5] != null || ka[6] != null || ka[7] != null || ka[8] != null || ka[9] != null)) ||
-      (rc && (rc[1] != null || rc[2] != null));
-    if (physMod) {
-      let ivs = obPhysByDriver.get(key);
-      if (!ivs) {
-        ivs = [];
-        obPhysByDriver.set(key, ivs);
+    // Prędkość inna niż przed zdarzeniem; działa od kroku fizyki, który kończy się w ticku + 1.
+    if (ka && (ka[2] != null || ka[3] != null) && curGame) {
+      const traj = curGame.trajectories.get(key);
+      const i = traj ? traj.len - 1 : -1;
+      if (i >= 0 && traj.ticks[i] >= tick - 1 &&
+        ((ka[2] != null && Math.abs(ka[2] - traj.vx[i]) > BOT_SPEED_EPS) || (ka[3] != null && Math.abs(ka[3] - traj.vy[i]) > BOT_SPEED_EPS))) {
+        pushTickInterval(interferenceOf(key).motion, tick + 1);
       }
-      const last = ivs.length > 0 ? ivs[ivs.length - 1] : null;
-      if (last && tick <= last[1] + 2) last[1] = tick;
-      else ivs.push([tick, tick]);
     }
+  }
+
+  function interferenceOf(key) {
+    let rec = interferenceByDriver.get(key);
+    if (!rec) {
+      rec = { motion: [], contact: [] };
+      interferenceByDriver.set(key, rec);
+    }
+    return rec;
+  }
+
+  // Stan dysku gracza wobec `playerPhysics` mapy w tym ticku.
+  function checkDiscPhysics(key, p, tick) {
+    const data = curGame.stadiumData;
+    if (!data) return;
+    const d = p.H;
+    const pp = data.playerPhysics;
+    if (d.oa && (d.oa.x !== pp.gravity[0] || d.oa.y !== pp.gravity[1])) pushTickInterval(interferenceOf(key).motion, tick);
+    const contact = (d.Z != null && d.Z !== pp.radius) || (d.m != null && d.m !== pp.bCoef) || (d.aa != null && d.aa !== pp.invMass);
+    if (contact) pushTickInterval(interferenceOf(key).contact, tick);
+  }
+
+  // Czy bot zmienił auto w czasie okrążenia. Cechy zderzeń tuż przed metą się nie liczą: bot oznacza tak auto, które
+  // według niego już skończyło (łapie krawędź auta, my środek), a czas się od tego nie zmienia.
+  function botModifiedLap(key, lapStart, lapEnd) {
+    const rec = interferenceByDriver.get(key);
+    if (!rec) return false;
+    const from = Math.floor(lapStart) + 1;
+    const to = Math.ceil(lapEnd);
+    return hasIntervalOverlap(rec.motion, from, to) || hasIntervalOverlap(rec.contact, from, to - BOT_FINISH_TICKS);
   }
 
   function onTick(tick, r) {
@@ -503,6 +544,7 @@ export function createRaceStats(options = {}) {
         trajs.set(key, traj);
       }
       pushSample(traj, tick, p.H.a.x, p.H.a.y, p.H.D.x, p.H.D.y);
+      checkDiscPhysics(key, p, tick);
     }
   }
 
@@ -887,7 +929,6 @@ export function createRaceStats(options = {}) {
 
     for (const d of drivers) {
       const teleports = obTeleportsByDriver.get(d.driverKey) || [];
-      const physIntervals = obPhysByDriver.get(d.driverKey) || [];
       let tpIdx = lowerBound(teleports, teleports.length, startTick);
 
       let lapStartTick = null;
@@ -1002,7 +1043,7 @@ export function createRaceStats(options = {}) {
             passedAntiReverse = visitedMid && maxSReached >= 0.55 * trackLen;
           }
           const valid = !invalidated && !reversed && passedAntiReverse && lapPath >= minLapPath && timeMs >= minLapSec * 1000;
-          const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
+          const botModified = botModifiedLap(d.driverKey, lapStartTick, crossTick);
           lapNumber++;
           if (valid) lastValidEndExact = crossTick;
           laps.push({
@@ -1058,7 +1099,7 @@ export function createRaceStats(options = {}) {
               const crossTick = lastTk + (edgeHit.t * reach) / fwdSpeed;
               const timeMs = Math.round((activeTicksBetween(game.pauseIntervals, lapStartTick, crossTick) / TICKS_PER_SEC) * 1000);
               if (timeMs >= minLapSec * 1000) {
-                const botModified = hasIntervalOverlap(physIntervals, Math.floor(lapStartTick), Math.ceil(crossTick));
+                const botModified = botModifiedLap(d.driverKey, lapStartTick, crossTick);
                 lapNumber++;
                 lastValidEndExact = crossTick;
                 laps.push({
