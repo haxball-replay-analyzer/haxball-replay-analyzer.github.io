@@ -403,7 +403,9 @@ export function hashTrackGeometry(stadium) {
 }
 
 /**
- * SHA-256 hash of normalized `playerPhysics` properties.
+ * SHA-256 hash of the `playerPhysics` properties that decide how the car drives: laps of one track with different
+ * hashes are not comparable (B-41). `cGroup` is left out: two maps of Oschersleben differ only in it and the cars drive
+ * the same; which walls stop the car is part of `hashTrackGeometry`.
  * @param {object} stadium
  * @returns {string}
  */
@@ -415,7 +417,6 @@ export function hashPlayerPhysics(stadium) {
   const canonical = {
     acceleration: r6(pp.acceleration),
     bCoef: r6(pp.bCoef),
-    cGroup: Array.isArray(pp.cGroup) ? [...pp.cGroup].sort() : [],
     damping: r6(pp.damping),
     gravity: [r6(pp.gravity && pp.gravity[0]), r6(pp.gravity && pp.gravity[1])],
     invMass: r6(pp.invMass),

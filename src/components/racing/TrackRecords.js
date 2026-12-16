@@ -115,7 +115,7 @@ function TrackRecords({ trackHash }) {
               {track.bestLap.nick && <span className="trackRecordsBestNick">{track.bestLap.nick}</span>}
             </p>
           )}
-          <p className="racingNote">One best lap per driver, from public replays only. Laps of suspected bots are not counted.</p>
+          <p className="racingNote">One best lap per driver, from public replays only. Not counted: laps of suspected bots, laps where the room script changed the car, and laps with other car physics than most races on this track.</p>
         </div>
       </div>
 

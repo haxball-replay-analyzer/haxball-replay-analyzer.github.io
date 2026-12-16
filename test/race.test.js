@@ -123,6 +123,13 @@ describe('testy jednostkowe geometrii (raceGeometry)', () => {
     const s2 = makeOvalStadium();
     s2.playerPhysics.acceleration = 0.12;
     assert.notEqual(hashPlayerPhysics(s1), hashPlayerPhysics(s2));
+    const s3 = makeOvalStadium();
+    s3.playerPhysics.radius = 5.5;
+    assert.notEqual(hashPlayerPhysics(s1), hashPlayerPhysics(s3));
+    // Sama grupa kolizji nie zmienia jazdy: to ta sama wersja toru (B-41)
+    const s4 = makeOvalStadium();
+    s4.playerPhysics.cGroup = ['red', 'blue'];
+    assert.equal(hashPlayerPhysics(s1), hashPlayerPhysics(s4));
   });
 
   it('regularGrid rozpoznaje dwukolumnową siatkę i odrzuca nieregularną', async () => {
@@ -699,7 +706,7 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     const { createRaceStats } = await loadCore();
     const { ob } = await loadHax();
     const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
-    const d1 = { V: 1, w: 'tester', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -50, y: -170 }, D: { x: 0, y: 0 } } };
+    const d1 = { V: 1, w: 'tester', Kd: 'pl', ea: { $: 2 }, H: { a: { x: -50, y: -170 }, D: { x: 0, y: 0 }, oa: { x: 0, y: 0 } } };
     const room = makeFakeRoom(stadium, [d1]);
     const race = createRaceStats();
     race.attach(room);
@@ -769,11 +776,14 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
 
     // Okrążenie 4: szybsze pełne okrążenie z boostem ob (Ka[4] grawitacja) -> valid: true, botModified: true, cleanBestLap: false!
     const evBoost = new ob();
-    evBoost.Sm = true; evBoost.ze = 1; evBoost.Ka = [null, null, null, null, 0.02, 0, null, null, null, null]; evBoost.Rc = [null, null, null];
+    evBoost.P = 0; evBoost.Sm = true; evBoost.ze = 1; evBoost.Ka = [null, null, null, null, 0.02, 0, null, null, null, null]; evBoost.Rc = [null, null, null];
     const omBoost = (2 * Math.PI) / 560;
     for (let i = 0; i < 580; i++) {
       tk++;
-      if (i === 100) race.onEvent(evBoost, tk, room);
+      if (i === 100) {
+        evBoost.apply(room);
+        race.onEvent(evBoost, tk - 1, room);
+      }
       th += omBoost;
       const pose = ovalPose(th, omBoost);
       d1.H.a.x = pose.x; d1.H.a.y = pose.y; d1.H.D.x = pose.vx; d1.H.D.y = pose.vy;
@@ -793,6 +803,78 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.equal(s.laps[3].botModified, true);
     assert.equal(s.standings[0].lapsCompleted, 2);
     assert.equal(s.standings[0].cleanBestLap, false);
+  });
+
+  // Każdy przypadek to osobne okrążenie (600 ticków) jednego auta; `at`: ticki od początku okrążenia, w których bot
+  // wysyła ob (jak w grze: ob, potem krok fizyki). Liczy się stan auta inny niż w mapie, nie samo zdarzenie (B-41).
+  it('botModified: tylko zmiana, która działa na auto w czasie okrążenia', async () => {
+    const { createRaceStats } = await loadCore();
+    const { ob } = await loadHax();
+    const C0 = 1 << 28;
+    const RED = 2;
+    const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    const ka = (o) => Array.from({ length: 10 }, (_, i) => o[i] ?? null);
+    const drive = (cases, st = stadium) => {
+      const H = { a: { x: -50, y: -170 }, D: { x: 0, y: 0 }, oa: { x: 0, y: 0 }, Z: 15, m: 0.5, aa: 0.5, Ca: 0.96, h: 39, v: RED };
+      const car = { V: 1, w: 'tester', Kd: 'pl', ea: { $: 1, v: RED }, H };
+      const room = makeFakeRoom(st, [car]);
+      const race = createRaceStats();
+      race.attach(room);
+      room.K = { Oa: 0, S: st };
+      let tk = 0;
+      const om = (2 * Math.PI) / 600;
+      let th = -Math.PI / 2 - 60 * om;
+      const step = () => {
+        tk++;
+        th += om;
+        const pose = ovalPose(th, om);
+        Object.assign(H.a, { x: pose.x, y: pose.y });
+        Object.assign(H.D, { x: pose.vx, y: pose.vy });
+        race.onTick(tk, room);
+      };
+      for (let i = 0; i < 61; i++) step();
+      for (const c of cases) {
+        for (let i = 0; i < 600; i++) {
+          if (c.at && c.at.includes(i)) {
+            const e = new ob();
+            e.P = 0; // host
+            e.Sm = true;
+            e.ze = 1;
+            e.Ka = ka(c.ka ? c.ka(H) : {});
+            e.Rc = [null, null, c.group ?? null];
+            e.apply(room);
+            race.onEvent(e, tk, room);
+          }
+          step();
+        }
+        Object.assign(H, { Z: 15, m: 0.5, aa: 0.5, v: RED }); // nowy dysk
+        Object.assign(H.oa, { x: 0, y: 0 });
+      }
+      room.K = null;
+      race.detach();
+      const laps = race.result.sessions[0].laps;
+      assert.equal(laps.length, cases.length);
+      assert.ok(laps.every((l) => l.valid));
+      laps.forEach((l, i) => assert.equal(l.botModified, cases[i].want, cases[i].name));
+    };
+    drive([
+      { name: 'bez bota', want: false },
+      { name: 'grawitacja 0 -> 0 (bez zmiany)', at: [100, 200, 300], ka: () => ({ 4: 0, 5: 0 }), want: false },
+      { name: 'ten sam promień, odbicie i masa', at: [100], ka: () => ({ 6: 15, 7: 0.5, 8: 0.5 }), want: false },
+      { name: 'ta sama prędkość (zapis float32)', at: [100, 101], ka: (H) => ({ 2: Math.fround(H.D.x), 3: Math.fround(H.D.y) }), want: false },
+      { name: 'tłumienie: silnik i tak wpisuje wartość z mapy', at: [100], ka: () => ({ 9: 0.999 }), want: false },
+      { name: 'duch (grupa c0, kwalifikacje bez zderzeń między autami)', at: [100], group: C0, want: false },
+      { name: 'oznaczenie auta tuż przed metą', at: [590], ka: () => ({ 6: 10 }), group: C0, want: false },
+      { name: 'grawitacja', at: [100], ka: () => ({ 4: 0.02 }), want: true },
+      { name: 'prędkość o 1% większa', at: [100], ka: (H) => ({ 2: H.D.x * 1.01, 3: H.D.y * 1.01 }), want: true },
+      { name: 'promień', at: [100], ka: () => ({ 6: 10 }), want: true },
+      { name: 'masa', at: [100], ka: () => ({ 8: 0.1 }), want: true },
+      { name: 'grawitacja tuż przed metą', at: [590], ka: () => ({ 4: 0.02 }), want: true }
+    ]);
+    // Auto inne niż w mapie już przed okrążeniem, bez żadnego ob w jego trakcie.
+    const big = makeOvalStadium({ withFinishStripes: true, withGrid: false });
+    big.playerPhysics.radius = 12;
+    drive([{ name: 'promień inny niż w mapie od początku', want: true }], big);
   });
 
   it('pauza gry (Oa > 0) nie unieważnia okrążenia i nie wlicza się do jego czasu', async () => {
