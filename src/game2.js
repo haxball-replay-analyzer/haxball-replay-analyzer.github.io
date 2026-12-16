@@ -1243,7 +1243,9 @@ function updateTimingTower(b) {
       return s;
     }
   };
-  var rows = tower.holdGaps(towerRows(session, rep.Y, live), now, fresh);
+  var rows = towerRows(session, rep.Y, live);
+  // w kwalifikacjach w tej kolumnie jest najlepszy czas: zmienia się rzadko i należy do kierowcy
+  if ('race' === session.type) rows = tower.holdGaps(rows, now, fresh);
   var followedKey = null;
   if (null == cameraPoint && 0 != playerToFollow) {
     for (var i = 0; i < rows.length; i++) {

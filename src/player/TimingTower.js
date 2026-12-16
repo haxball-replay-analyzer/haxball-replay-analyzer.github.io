@@ -499,14 +499,16 @@ export function towerRows(session, tick, live) {
 }
 
 // Tabela przelicza się do 10 razy na sekundę, ale setne straty zmieniane tak często są nieczytelne:
-// liczby zostają przez periodMs, chyba że zmieniła się kolejność albo `force` (skok, inna sesja).
+// liczby zmieniają się w stałym rytmie co periodMs (od razu tylko przy `force`: skok). Zmiana kolejności go
+// nie przerywa: przy 24 autach zdarza się kilka razy na sekundę. Liczba zostaje wtedy przy miejscu
+// w tabeli, nie przy kierowcy (zamieniający się miejscami mają prawie tę samą stratę), więc straty
+// nadal rosną w dół.
 export function createGapHold(periodMs) {
-  var order = null, gaps = [], since = 0;
+  var gaps = null, since = 0;
   return function (rows, now, force) {
-    var next = rows.map(function (r) { return r.driverKey }).join('\n');
-    if (force || next !== order || now - since >= periodMs) {
-      order = next;
-      since = now;
+    var late = now - since - periodMs;
+    if (force || null == gaps || gaps.length !== rows.length || late >= 0) {
+      since = force || late >= periodMs ? now : now - Math.max(0, late);
       gaps = rows.map(function (r) { return r.gap });
       return rows;
     }

@@ -296,7 +296,7 @@ describe('player: tabela wyścigu (B-42)', () => {
     assert.deepEqual(rows.map((r) => r.driverKey), ['A', 'B', 'C']);
   });
 
-  it('createGapHold: liczby co sekundę, kolejność i skok od razu', async () => {
+  it('createGapHold: liczby w stałym rytmie co sekundę, skok od razu', async () => {
     const { createGapHold } = await loadTower();
     const hold = createGapHold(1000);
     const rows = (order, gap) => order.map((driverKey) => ({ driverKey, gap: gap + driverKey }));
@@ -304,8 +304,14 @@ describe('player: tabela wyścigu (B-42)', () => {
     assert.equal(gaps(hold(rows(['A', 'B'], '1'), 5000)), '1A,1B');
     assert.equal(gaps(hold(rows(['A', 'B'], '2'), 5900)), '1A,1B');
     assert.equal(gaps(hold(rows(['A', 'B'], '3'), 6000)), '3A,3B');
-    assert.equal(gaps(hold(rows(['B', 'A'], '4'), 6100)), '4B,4A');
-    assert.equal(gaps(hold(rows(['B', 'A'], '5'), 6200, true)), '5B,5A');
+    // zmiana kolejności nie przerywa rytmu: nowa kolejność, liczby zostają przy miejscach
+    const swapped = hold(rows(['B', 'A'], '4'), 6100);
+    assert.deepEqual(swapped.map((r) => r.driverKey), ['B', 'A']);
+    assert.equal(gaps(swapped), '3A,3B');
+    // spóźnione odświeżenie (7080) nie przesuwa następnego (8000)
+    assert.equal(gaps(hold(rows(['B', 'A'], '5'), 7080)), '5B,5A');
+    assert.equal(gaps(hold(rows(['B', 'A'], '6'), 8000)), '6B,6A');
+    assert.equal(gaps(hold(rows(['B', 'A'], '7'), 8100, true)), '7B,7A');
   });
 
   it('projectCar: obrócone auto zostaje na swojej nitce toru', async () => {
