@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import CircularProgress from '@mui/material/CircularProgress';
 import { setMainMode } from "../../slices/mainModeSlice";
 import {
   requestTracks, tracksTimedOut, selectTrack, sortTracks, filterTracks, TRACK_SORTS, RACING_TIMEOUT_MS, TRACKS_FRESH_MS
@@ -80,7 +79,7 @@ function RacingPage() {
     body = (
       <>
         <ServerStatus />
-        <div className="racingSpinner"><CircularProgress /></div>
+        <div className="racingSpinner"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>
       </>
     );
   } else {

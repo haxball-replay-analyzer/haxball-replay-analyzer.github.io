@@ -8,6 +8,7 @@
 //   replayBytes() → Uint8Array | null, replayName, pause() }.
 // Okno nie zasłania odtwarzacza (tło bez zdarzeń myszy): pasek czasu i Play działają, więc
 // „Set start here” / „Set end here” biorą tick, w którym odtwarzacz jest w chwili kliknięcia.
+import { isReplayFile, readReplayHeader, trimReplay } from '@hbra/replay-core';
 import { MAX_CLIP_SECONDS, recordClip, supportedVideoType } from './Recorder.js';
 import { selectRegion } from './RegionSelector.js';
 import { TICKS_PER_SEC, frameStep, outputSize, regionPixels } from './frameSource.js';
@@ -145,17 +146,6 @@ function formatSeconds(s) {
   return s.toFixed(s % 1 ? 1 : 0) + ' s';
 }
 
-// @hbra/replay-core (trimReplay, readReplayHeader); bez trimReplay sekcja .hbr2 zostaje ukryta
-var corePromise = null;
-function loadCore() {
-  if (null == corePromise) {
-    corePromise = import('@hbra/replay-core').then(function (core) {
-      return 'function' === typeof core.trimReplay ? core : null;
-    }, function () { return null });
-  }
-  return corePromise;
-}
-
 function cancelledError() {
   var e = new Error('cutting cancelled');
   e.cancelled = true;
@@ -183,14 +173,14 @@ export function trimInBackground(bytes, range) {
       if (done) return;
       timer = setTimeout(function () {
         timer = null;
-        loadCore().then(function (core) {
-          if (done) return;
-          if (null == core) throw new Error('cutting is not available');
-          var out = core.trimReplay(bytes, range);
-          if (done) return;
+        if (done) return;
+        try {
+          var out = trimReplay(bytes, range);
           finish();
           resolve(out);
-        }).catch(fail);
+        } catch (e) {
+          fail(e);
+        }
       }, 30);
     }
     job.cancel = function () { fail(cancelledError()) };
@@ -637,24 +627,22 @@ export function openTrimDialog(player, options) {
   }
   closeBtn.addEventListener('click', close);
   window.addEventListener('keydown', onKey, true);
-  // sekcja .hbr2: gdy rdzeń ma trimReplay i jest plik; inna wersja pliku: przycisk wyłączony z powodem
-  loadCore().then(function (core) {
-    var bytes = player.replayBytes();
-    if (null == core || null == bytes) return;
+  // sekcja .hbr2: gdy jest plik; inna wersja pliku: przycisk wyłączony z powodem
+  var replayBytes = player.replayBytes();
+  if (null != replayBytes) {
     cutSection.hidden = false;
     state.cut = 'ok';
-    if (!core.isReplayFile(bytes)) {
+    if (!isReplayFile(replayBytes)) {
       state.cut = 'unavailable';
       cutHint.textContent = trimErrorText({ code: 'not_a_replay' });
     } else {
-      var version = core.readReplayHeader(bytes).version;
+      var version = readReplayHeader(replayBytes).version;
       if (3 !== version) {
         state.cut = 'unavailable';
         cutHint.textContent = trimErrorText({ code: 'unsupported_version', version: version });
       }
     }
-    update();
-  });
+  }
 
   fillFps();
   setRange(state.fromTick, state.toTick);

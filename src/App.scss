@@ -978,10 +978,25 @@ table {
       font-weight: 600;
     }
 
-    .react-datepicker-wrapper input {
-      width: 110px;
+    input[type='date'] {
+      width: 140px;
       height: 32px;
-      color: #111;
+      padding: 0 8px;
+      border: 1px solid #3a4952;
+      border-radius: 5px;
+      background: #111619;
+      color: #fff;
+      font: inherit;
+      color-scheme: dark;
+    }
+
+    .ghostButton {
+      justify-content: center;
+    }
+
+    .ghostButton:disabled {
+      opacity: 0.5;
+      cursor: default;
     }
   }
 
@@ -2105,6 +2120,34 @@ table {
   width: 100%
 }
 
+// Wejście strony (B-61): krótkie, w CSS; każda dłuższa animacja to czekanie na gotową stronę.
+#mainDiv {
+  animation: page-in 150ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes page-in {
+  from { opacity: 0; }
+}
+
+// Kółko ładowania listy i Racing (rozmiar i kolor jak dawne CircularProgress z MUI).
+.loadingSpinner {
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 4px solid rgba(25, 118, 210, 0.25);
+  border-top-color: #1976d2;
+  border-radius: 50%;
+  animation: loading-spin 1s linear infinite;
+}
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+
 .flexCol {
   display: flex;
   flex-direction: column
@@ -2137,14 +2180,6 @@ table {
   width: 30vw;
 }
 
-.react-datepicker-wrapper {
-  input {
-    background-color: lightgray;
-    width: 80px;
-    padding-left: 5px;
-    border-radius: 5px;
-  }
-}
 @import './styles/v4-stats.scss';
 @import './styles/v4-list.scss';
 @import './styles/v4-home.scss';

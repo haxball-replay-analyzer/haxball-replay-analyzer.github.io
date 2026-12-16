@@ -1,18 +1,11 @@
 import './App.scss';
 import Header from './components/Header';
 import Home from './components/Home';
-import { useEffect } from 'react';
-import $ from 'jquery'
 import Modal from './components/Modal';
 
 function App() {
-
-  useEffect(() => {
-    $('#mainDiv').fadeIn(700)
-  }, [])
-
   return (
-    <div id='mainDiv' className="container flexCol" style={{ display: 'none' }}>
+    <div id='mainDiv' className="container flexCol">
       <Header />
       <div className="flexRow flexGrow">
         <Home />

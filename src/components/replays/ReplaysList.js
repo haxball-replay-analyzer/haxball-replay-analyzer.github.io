@@ -9,7 +9,6 @@ import {
   setReplaysType, setLoadingMore, setPeriodState, setAllReplaysLoaded, listTimedOut, listMessage, RACING_TIMEOUT_MS
 } from "../../slices/replaysSlice";
 import { loadMoreReplays, search4Replays } from "../Home";
-import CircularProgress from '@mui/material/CircularProgress';
 
 // B-15 (decyzja 30, propozycja 09 „Boisko”): lista powtórek jako siatka kart-boisk.
 const PERIODS = [['week', 'Week'], ['month', 'Month'], ['all-time', 'All-time']];
@@ -164,7 +163,7 @@ function ReplaysList() {
             ) : (
               <div className="replaysEmpty">There is no replay with given filters</div>
             )}
-            {loadingMore && <div className="replaysSpinner"><CircularProgress /></div>}
+            {loadingMore && <div className="replaysSpinner"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>}
             {/* B-46: przycisk także wtedy, gdy 10 kart mieści się bez przewijania (duży ekran). */}
             {!loadingMore && !allReplaysLoaded && list.length !== 0 && (
               <div className="replaysMore"><button className="ghostButton" onClick={loadMore}>Show more replays</button></div>
@@ -175,7 +174,7 @@ function ReplaysList() {
           <div className="replaysEmpty">No answer from the replay server.</div>
         ) : listError ? (
           <div className="replaysEmpty">Could not load the replay list. Please try again.</div>
-        ) : (<div className="replaysSpinner replaysSpinner--full"><CircularProgress /></div>)}
+        ) : (<div className="replaysSpinner replaysSpinner--full"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>)}
       </div>
     </div>
   )

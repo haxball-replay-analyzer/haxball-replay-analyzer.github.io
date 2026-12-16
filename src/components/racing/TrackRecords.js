@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import CircularProgress from '@mui/material/CircularProgress';
 import {
   requestTrackRecords, trackRecordsTimedOut, showOnly, setReplaysType, listMessage, initialFilters,
   RACING_TIMEOUT_MS, TRACK_RECORDS_LIMIT, TRACK_RECORDS_SHOWN
@@ -121,7 +120,7 @@ function TrackRecords({ trackHash }) {
 
       {status === 'timeout' && <ServerStatus onRetry={load} />}
       {status === 'timeout' && records.length === 0 && <div className="racingEmpty">No answer from the replay server.</div>}
-      {status === 'loading' && records.length === 0 && <div className="racingSpinner"><CircularProgress /></div>}
+      {status === 'loading' && records.length === 0 && <div className="racingSpinner"><div className="loadingSpinner" role="progressbar" aria-label="Loading"></div></div>}
       {status === 'ready' && records.length === 0 && <div className="racingEmpty">No valid laps on this track yet.</div>}
 
       {records.length > 0 && (

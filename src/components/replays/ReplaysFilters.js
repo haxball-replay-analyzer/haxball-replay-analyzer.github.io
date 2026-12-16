@@ -5,8 +5,6 @@ import {
   setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes, setRatingProfile,
   setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES, RATING_FILTERS
 } from "../../slices/replaysSlice";
-import ReactDatePicker from "react-datepicker";
-import '/node_modules/react-datepicker/dist/react-datepicker.css';
 
 // B-15 / B-46: pasek filtrów. W trybie „Player” Enter dodaje nick jako etykietę; kilka etykiet =
 // powtórki, w których są wszyscy ci gracze. Inne tryby: jeden tekst jak dawniej.
@@ -29,7 +27,7 @@ function toServerDate(date) {
   return date === null ? null : date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
-// Odwrotność toServerDate (data UTC z Reduxa → Date dla kalendarza).
+// Odwrotność toServerDate (data UTC z Reduxa → Date dla pola daty).
 function fromServerDate(value) {
   if (typeof value !== 'string' || value === '') return null;
   const d = new Date(value.replace(' ', 'T') + 'Z');
@@ -38,6 +36,26 @@ function fromServerDate(value) {
 
 function shortDate(date) {
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// Wartość pola <input type="date">: dzień w czasie lokalnym, RRRR-MM-DD.
+function toInputDate(date) {
+  if (date === null) return '';
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
+function DateField({ label, date, onChange }) {
+  return (
+    <label>{label}
+      <input
+        type="date"
+        min="2023-05-01"
+        max="2099-12-31"
+        value={toInputDate(date)}
+        onChange={(ev) => onChange(ev.target.value === '' ? null : new Date(ev.target.value + 'T00:00:00'))}
+      />
+    </label>
+  );
 }
 
 function ReplaysFilters() {
@@ -137,12 +155,9 @@ function ReplaysFilters() {
           </button>
           {datesOpen && (
             <div className="datesPopover">
-              <label>From
-                <ReactDatePicker selected={startDateState} onChange={setStartDateAgr} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} isClearable />
-              </label>
-              <label>To
-                <ReactDatePicker selected={endDateState} onChange={setEndDateAgr} dateFormat={'dd/MM/yyyy'} minDate={new Date('2023-05-01')} isClearable />
-              </label>
+              <DateField label="From" date={startDateState} onChange={setStartDateAgr} />
+              <DateField label="To" date={endDateState} onChange={setEndDateAgr} />
+              <button className="ghostButton" disabled={!startDateState && !endDateState} onClick={() => { setStartDateAgr(null); setEndDateAgr(null); }}>Clear dates</button>
             </div>
           )}
         </div>
