@@ -1,3 +1,5 @@
+<img src="public/icon-192.png" alt="HBRA logo" width="96" height="96">
+
 # Haxball Replay Analyzer
 https://haxball-replay-analyzer.com
 

@@ -1299,6 +1299,12 @@ $v4-link: #8fb4f5;
   }
 }
 
+.v4-logo {
+  flex: none;
+  display: block;
+  border-radius: 5px;
+}
+
 .v4-version {
   display: inline-flex;
   align-items: center;

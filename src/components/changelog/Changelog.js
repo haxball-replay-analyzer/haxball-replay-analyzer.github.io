@@ -10,6 +10,7 @@ const changelog = [
     date: '13.12.2026',
     changes: [
       'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment in the replay)',
+      'New logo: the same picture in the top bar, on the browser tab and in the installed app',
       'Mode switcher on the home page ("For you", Football, Futsal, Racing), cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
       'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',

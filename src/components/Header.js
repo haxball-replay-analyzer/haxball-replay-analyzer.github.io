@@ -32,6 +32,28 @@ const EXTERNAL_GROUPS = [
   }
 ];
 
+// Logo projektu, to samo co avatar bota Discord i ikony w public/ (hax.ico, icon-192.png, icon-512.png).
+// Wpisane w kod, więc jest od pierwszej klatki.
+function Logo() {
+  return (
+    <svg className="v4-logo" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true">
+      <defs>
+        <pattern id="hbra-logo-grass" width="256" height="256" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="256" height="256" fill="#6f8b58" />
+          <rect width="128" height="256" fill="#7b9763" />
+        </pattern>
+      </defs>
+      <rect width="1024" height="1024" fill="url(#hbra-logo-grass)" />
+      <path d="M512 0V1024" stroke="#c7e6bd" strokeWidth="26" />
+      <circle cx="512" cy="512" r="424" fill="none" stroke="#c7e6bd" strokeWidth="26" />
+      <circle cx="222" cy="512" r="176" fill="#e56e56" stroke="#10161a" strokeWidth="34" />
+      <circle cx="802" cy="512" r="176" fill="#5689e5" stroke="#10161a" strokeWidth="34" />
+      <circle cx="512" cy="512" r="286" fill="#fff" stroke="#10161a" strokeWidth="44" />
+      <path d="M432 372L432 652L672 512Z" fill="#10161a" stroke="#10161a" strokeWidth="36" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function Header() {
 
   const version = useSelector((state) => state.mainMode.version);
@@ -134,10 +156,7 @@ function Header() {
       <header className="header v4-header">
         <div className="v4-header-brand">
           <a href="#home" className="v4-brand" onClick={goHome} title="Haxball Replay Analyzer">
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#0d1113" strokeWidth="2.2" />
-              <circle cx="9" cy="9.5" r="2.2" fill="#e56e56" />
-            </svg>
+            <Logo />
             <span>HBRA</span>
           </a>
           <a
