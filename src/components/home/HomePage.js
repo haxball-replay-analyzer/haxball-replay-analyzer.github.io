@@ -330,8 +330,6 @@ function HomePage({
       </div>
 
       <AboutTips />
-
-      <footer className='v4-footer'>HBRA is an unofficial fan project for HaxBall.</footer>
     </div>
   );
 }
