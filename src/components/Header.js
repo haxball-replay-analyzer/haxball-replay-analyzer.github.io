@@ -24,7 +24,7 @@ const EXTERNAL_GROUPS = [
   {
     label: 'Project',
     items: [
-      ...(DISCORD_INVITE_URL ? [{ label: 'Discord bot', href: DISCORD_INVITE_URL }] : []),
+      ...(DISCORD_INVITE_URL ? [{ label: 'Discord bot', mode: 'discord' }] : []),
       { label: 'Help', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme' },
       { label: 'Report Bugs', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' },
       { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
@@ -142,6 +142,15 @@ function Header() {
     dispatch(setRatingsInfoOpen(true));
   }
 
+  // Podstrona z menu „Links” (bot Discord): klik zawsze ją otwiera.
+  function openMode(mode) {
+    return function (ev) {
+      ev.preventDefault();
+      closeOverlays();
+      dispatch(setMainMode(mode));
+    };
+  }
+
   // U4: tryb główny `racing` (tory i rekordy, B-41); B-16: podstrona API. Drugi klik wraca na stronę główną.
   function toggleMode(mode) {
     return function (ev) {
@@ -200,21 +209,27 @@ function Header() {
         </button>
       </header>
       {linksOpen && (
-        <div ref={linksMenuRef} className="v4-links-menu" role="menu" aria-label="External links">
+        <div ref={linksMenuRef} className="v4-links-menu" role="menu" aria-label="Links">
           {EXTERNAL_GROUPS.map(group => (
             <div key={group.label} className="v4-links-group">
               <div className="v4-links-group-title">{group.label}</div>
               {group.items.map(item => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  role="menuitem"
-                  onClick={() => setLinksOpen(false)}
-                >
-                  {item.label}
-                </a>
+                item.mode ? (
+                  <a key={item.mode} href={'#' + item.mode} role="menuitem" onClick={openMode(item.mode)}>
+                    {item.label}
+                  </a>
+                ) : (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    onClick={() => setLinksOpen(false)}
+                  >
+                    {item.label}
+                  </a>
+                )
               ))}
             </div>
           ))}

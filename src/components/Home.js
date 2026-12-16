@@ -24,6 +24,7 @@ import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveS
 import DropZone from "./home/DropZone";
 import { highlightsFromList } from "./home/Highlights";
 import ApiPage from "./ApiPage";
+import DiscordPage from "./DiscordPage";
 import { ChangelogPage } from "./changelog/Changelog";
 
 export let sendMessageExp = function () { }; // podmieniana w Home() przy każdym renderze
@@ -232,7 +233,7 @@ function Home() {
       $('.roomlist-view').stop(true).css('left', '0%');
     }
     prevMainModeRef.current = mainMode;
-    // Adres pokazuje podstronę (#racing, #api), żeby link i odświeżenie otwierały ten sam widok (mainModeSlice).
+    // Adres pokazuje podstronę (#racing, #api, #discord), żeby link i odświeżenie otwierały ten sam widok (mainModeSlice).
     const hash = window.location.hash;
     const wanted = HASH_MODES.includes(mainMode) ? `#${mainMode}` : '';
     if (hash !== wanted && (wanted || HASH_MODES.includes(hash.slice(1)))) {
@@ -1080,7 +1081,7 @@ function Home() {
 
   return (
     <>
-      {/* Podstrony Racing i API zakrywają stronę główną (bez tła), więc ją chowamy; stan strony zostaje. */}
+      {/* Podstrony Racing, API i bota zakrywają stronę główną (bez tła), więc ją chowamy; stan strony zostaje. */}
       <div className='roomlist-view v4-home' style={{ zIndex: 5, visibility: HASH_MODES.includes(mainMode) ? 'hidden' : undefined }}>
         <HomePage
           onFileInput={handleChange}
@@ -1097,6 +1098,7 @@ function Home() {
           onShowReplays={showReplays}
           onOpenLink={openLink}
           onOpenApi={() => dispatch(setMainMode('api'))}
+          onOpenDiscord={() => dispatch(setMainMode('discord'))}
           onOpenChangelog={() => dispatch(setMainMode('changelog'))}
           segment={(
             <ModeSegment
@@ -1132,7 +1134,8 @@ function Home() {
       {mainMode === 'racing' && (
         <RacingPage />
       )}
-      {mainMode === 'api' && <ApiPage apiUrl={API_URL} onBack={() => dispatch(setMainMode('home'))} />}
+      {mainMode === 'api' && <ApiPage apiUrl={API_URL} onOpenDiscord={() => dispatch(setMainMode('discord'))} onBack={() => dispatch(setMainMode('home'))} />}
+      {mainMode === 'discord' && <DiscordPage onBack={() => dispatch(setMainMode('home'))} />}
       {mainMode === 'changelog' && <ChangelogPage onBack={() => dispatch(setMainMode('home'))} />}
     </>
   );

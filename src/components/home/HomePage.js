@@ -223,7 +223,7 @@ export function ModeSegment({
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
   onFileInput, offline, uploads, unlisted, onUnlistedChange, serverState, highlights, highlightClips = null, onWatchHighlight,
-  onShowReplays, onOpenLink, onOpenApi, onOpenChangelog, segment, mostViewed, onLoadMostViewed
+  onShowReplays, onOpenLink, onOpenApi, onOpenDiscord, onOpenChangelog, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
   const [listTab, setListTab] = useState('latest');
@@ -278,7 +278,7 @@ function HomePage({
           </form>
           {linkError && <p className='v4-link-error' role='alert'>This is not a link to an HBRA or thehax.pl replay.</p>}
         </section>
-        <ApiTile onOpen={onOpenApi} />
+        <ApiTile onOpen={onOpenApi} onOpenDiscord={onOpenDiscord} />
       </div>
 
       {serverState !== 'off' && (

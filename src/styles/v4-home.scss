@@ -1258,6 +1258,170 @@ $v4-link: #8fb4f5;
   color: #9be29b;
 }
 
+// Podstrona bota Discord (B-55): po lewej opis i sposoby użycia, po prawej przykład; na telefonie przykład jest między nimi.
+.v4-dc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 620px);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: 'intro example' 'how example' 'settings privacy';
+  gap: 20px;
+}
+
+.v4-dc-intro {
+  grid-area: intro;
+
+  .v4-dc-add {
+    align-self: flex-start;
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.v4-dc-how {
+  grid-area: how;
+
+  h3 {
+    margin: 4px 0 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+  }
+}
+
+.v4-dc-demo {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background-color: #0d1113;
+  color: #dfe6e2;
+  font-size: 14px;
+
+  b {
+    color: #fff;
+  }
+}
+
+// Wygląd wiadomości z Discorda (ciemny motyw).
+.v4-dc-example {
+  grid-area: example;
+  margin: 0;
+
+  figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+.v4-dc-msg {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 8px;
+  background-color: #313338;
+}
+
+.v4-dc-avatar {
+  flex: none;
+  border-radius: 50%;
+}
+
+.v4-dc-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.v4-dc-used {
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: #b5bac1;
+}
+
+.v4-dc-author {
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+
+  span {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: #5865f2;
+    font-size: 11px;
+    vertical-align: 1px;
+  }
+}
+
+.v4-dc-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-left: 4px solid #e56e56;
+  border-radius: 6px;
+  background-color: #2b2d31;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+  }
+
+  p {
+    font-size: 12px;
+    color: #b5bac1;
+  }
+}
+
+.v4-dc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  span {
+    padding: 6px 14px;
+    border-radius: 6px;
+    background-color: #4e5058;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .is-danger {
+    background-color: #c93b3e;
+  }
+}
+
+.v4-dc-settings {
+  grid-area: settings;
+
+  code {
+    white-space: nowrap;
+  }
+}
+
+.v4-dc-privacy {
+  grid-area: privacy;
+}
+
+.v4-dc-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+
+  dt {
+    font-weight: 700;
+    color: #fff;
+  }
+
+  dd {
+    margin: 0;
+    color: $v4-muted;
+  }
+}
+
 // Nagłówek A2 (stała wysokość 35 px, żeby calc(100% - 35px) w widokach zostało bez zmian).
 .header.v4-header {
   display: flex;
@@ -1443,8 +1607,38 @@ $v4-link: #8fb4f5;
   }
 }
 
+@media (max-width: 960px) {
+  .v4-dc-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: 'intro' 'example' 'how' 'settings' 'privacy';
+  }
+}
+
 // Telefon i wąskie okno
 @media (max-width: 760px) {
+
+  .v4-dc-grid {
+    gap: 14px;
+  }
+
+  .v4-dc-example {
+    padding: 10px;
+  }
+
+  .v4-dc-msg {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .v4-dc-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .v4-dc-container {
+    padding: 8px;
+  }
 
   .v4-home-main,
   .v4-api-inner {

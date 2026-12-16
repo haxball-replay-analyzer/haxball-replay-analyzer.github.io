@@ -1,12 +1,12 @@
 import { createSlice } from '@reduxjs/toolkit'
 
 // Tryby główne (`value`): 'home' (strona główna i odtwarzacz), 'stats' (Game Stats), 'replays' (listy z serwera),
-// 'racing' (tory i rekordy, B-41, U4), 'api' (podstrona API, B-16), 'changelog' (pełna lista zmian).
-export const MAIN_MODES = ['home', 'stats', 'replays', 'racing', 'api', 'changelog'];
+// 'racing' (tory i rekordy, B-41, U4), 'api' (podstrona API, B-16), 'discord' (podstrona bota, B-55), 'changelog' (pełna lista zmian).
+export const MAIN_MODES = ['home', 'stats', 'replays', 'racing', 'api', 'discord', 'changelog'];
 
-// Adres z `#racing`, `#api`, `#privacy` albo `#ratings` otwiera ten widok od razu (linki z paska mają te same kotwice).
+// Adres z `#racing`, `#api`, `#discord`, `#privacy` albo `#ratings` otwiera ten widok od razu (linki z paska mają te same kotwice).
 // Pozostałe tryby wymagają danych (powtórki, serwer), więc z adresu ich nie otwieramy.
-export const HASH_MODES = ['racing', 'api', 'changelog'];
+export const HASH_MODES = ['racing', 'api', 'discord', 'changelog'];
 const initialHash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '').toLowerCase() : '';
 
 export const mainModeSlice = createSlice({
