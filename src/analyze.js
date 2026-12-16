@@ -72,7 +72,8 @@ function normalizeDecoderError(e, maxInflatedBytes) {
 //   options.positionsEvery: co ile ticków zapisać pozycje piłki i graczy (0 = wcale)
 //   options.collectPlayerPos (domyślnie true): false pomija zbieranie tablic playerPos (oszczędność RAM)
 //   options.xgFeatures (domyślnie false): strzały z surowymi cechami modelu xG (shots[k].xgFeatures, B-21)
-//   options.collectors: dodatkowi słuchacze pokoju ({ attach(room), detach() }), np. inne statystyki
+//   options.collectors: dodatkowi słuchacze pokoju, np. inne statystyki: { attach(room, rep), detach(),
+//     onEvent(event, tick, room), onTick(tick, room, rep) }; rep = czytnik powtórki (Jb), tylko do odczytu
 //   options.onProgress(ułamek), options.progressEvery (ticki, domyślnie 6000); ostatni raport to 1
 //   options.maxTicks: limit długości z nagłówka (domyślnie 12 h gry); przy simulate przekroczony
 //     limit = Error z code 'replay_too_long' jeszcze przed rozpakowaniem (TD-042)
@@ -174,7 +175,7 @@ function analyze(bytes, options) {
   try {
     for (var i = 0; i < collectors.length; i++) {
       if (collectors[i].attach) {
-        collectors[i].attach(rep.T);
+        collectors[i].attach(rep.T, rep);
         attachedCollectors.push(collectors[i]);
       }
       'function' === typeof collectors[i].onEvent && eventCollectors.push(collectors[i]);
@@ -207,7 +208,7 @@ function analyze(bytes, options) {
       }
       rep.Y++;
       rep.T.C(1);
-      for (var tcIdx = 0; tcIdx < tickCollectors.length; tcIdx++) tickCollectors[tcIdx].onTick(rep.Y, rep.T);
+      for (var tcIdx = 0; tcIdx < tickCollectors.length; tcIdx++) tickCollectors[tcIdx].onTick(rep.Y, rep.T, rep);
       steps++;
       watchGoals();
       if (positionsEvery && 0 === rep.Y % positionsEvery) {

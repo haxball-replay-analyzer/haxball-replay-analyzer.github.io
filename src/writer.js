@@ -90,6 +90,103 @@ export function writeRoomState(room) {
   return out.Sb()
 }
 
+// Migawki stanu (TD-077): stan powtórki co kilka sekund, żeby odtwarzacz skakał do dowolnego miejsca bez
+// liczenia fizyki od początku. createSnapshotCollector() to kolektor do analyzeReplay({ collectors }),
+// restoreSnapshot() ustawia czytnik (Jb) na ostatniej migawce przed celem.
+//
+// Wynik (`result`): { totalTicks, every, offsets, evAt, evTick, bytes } albo null po błędzie.
+//   migawka i = stan w ticku i · every, przed zdarzeniami z tego ticku: bajty od offsets[i] do offsets[i + 1]
+//   (fa.ga, potem pingi graczy, których fa.ga nie zapisuje); evAt[i], evTick[i]: pozycja następnego
+//   zdarzenia w strumieniu i tick, od którego liczy się jego odstęp.
+// Po przekroczeniu maxBytes co druga migawka odpada, a odstęp rośnie dwa razy.
+export const SNAPSHOT_EVERY = 600; // ticków (10 s powtórki)
+export const SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
+
+export function createSnapshotCollector(options) {
+  options = options || {};
+  var every = options.every || SNAPSHOT_EVERY,
+    maxBytes = options.maxBytes || SNAPSHOT_MAX_BYTES,
+    snaps = [],
+    total = 0,
+    totalTicks = 0,
+    failed = !1;
+
+  function take(room, rep) {
+    var out = w.ha(4096);
+    room.ga(out);
+    for (var i = 0; i < room.I.length; i++) out.lb(room.I[i].yb);
+    snaps.push({ evAt: rep.evAt, evTick: rep.evTick, bytes: out.Sb().slice() });
+    total += out.a;
+    while (total > maxBytes && 1 < snaps.length) {
+      snaps = snaps.filter(function (s, k) { return 0 === k % 2 });
+      total = snaps.reduce(function (n, s) { return n + s.bytes.length }, 0);
+      every *= 2
+    }
+  }
+
+  // błąd wyłącza tylko szybki skok: analiza i statystyki idą dalej
+  function guarded(room, rep) {
+    try {
+      take(room, rep)
+    } catch (e) {
+      failed = !0;
+      snaps = [];
+      console.error('HBRA: replay snapshots disabled', e)
+    }
+  }
+
+  return {
+    attach: function (room, rep) {
+      totalTicks = rep.mf;
+      guarded(room, rep)
+    },
+    onTick: function (tick, room, rep) {
+      failed || 0 !== tick % every || guarded(room, rep)
+    },
+    get result() {
+      if (failed || 0 === snaps.length) return null;
+      var n = snaps.length,
+        r = {
+          totalTicks: totalTicks,
+          every: every,
+          offsets: new Uint32Array(n + 1),
+          evAt: new Uint32Array(n),
+          evTick: new Uint32Array(n),
+          bytes: new Uint8Array(total)
+        };
+      for (var i = 0; i < n; i++) {
+        r.bytes.set(snaps[i].bytes, r.offsets[i]);
+        r.offsets[i + 1] = r.offsets[i] + snaps[i].bytes.length;
+        r.evAt[i] = snaps[i].evAt;
+        r.evTick[i] = snaps[i].evTick
+      }
+      return r
+    }
+  }
+}
+
+// Ustawia czytnik rep na ostatniej migawce ≤ tick, gdy to skraca drogę (cel za nami albo migawka przed
+// nami); resztę do celu liczy wywołujący. Pokój to dalej ten sam obiekt, jak przy powrocie na początek (Jb.ui).
+// Zwraca false, gdy niczego nie zmienił (brak migawek, migawki innej powtórki, bliżej z bieżącego ticku).
+export function restoreSnapshot(rep, snapshots, tick) {
+  if (null == snapshots || snapshots.totalTicks !== rep.mf) return !1;
+  var i = Math.min(Math.floor(tick / snapshots.every), snapshots.evAt.length - 1),
+    at = i * snapshots.every;
+  if (0 > i || tick >= rep.Y && at <= rep.Y) return !1;
+  var r = reader(snapshots.bytes.subarray(snapshots.offsets[i], snapshots.offsets[i + 1])),
+    room = rep.T;
+  room.ja(r, 3); // fa.ga zapisuje zawsze w układzie wersji 3
+  room.replayVersion = rep.replayVersion; // fizyka wersji 1 i 2 (TD-015)
+  null != room.K && (room.K.ta.replayVersion = rep.replayVersion);
+  for (var k = 0; k < room.I.length; k++) room.I[k].yb = r.Ab();
+  rep.Y = at;
+  rep.Qb = at * rep.mh;
+  rep.hg = snapshots.evTick[i];
+  rep.Lc.a = snapshots.evAt[i];
+  rep.Dl();
+  return !0
+}
+
 // Odwrotność readReplayContainer: składa plik .hbr2.
 //   c.version (domyślnie 3), c.totalFrames, c.markers [{ tick, kind }] (rosnąco), c.state (Uint8Array),
 //   c.events [{ tick, raw }] (rosnąco po tick)
