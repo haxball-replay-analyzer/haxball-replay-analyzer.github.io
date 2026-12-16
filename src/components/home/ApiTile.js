@@ -1,7 +1,7 @@
 // Prawa kolumna u góry strony głównej: bot Discord (B-55, decyzja 60) i API (B-14, B-16, decyzja 19).
 
-// Application ID z portalu Discorda (jawne). Bez niego strona nigdzie nie wspomina o bocie.
-const DISCORD_APP_ID = (import.meta.env.VITE_HBRA_DISCORD_APP_ID || '').trim();
+// Application ID z portalu Discorda (jawne). Pusty tekst chowa na stronie wszystko o bocie.
+const DISCORD_APP_ID = '1582478626002043102';
 
 // Te same uprawnienia co w bocie (hbra-server, bot/client.js): View Channels, Send Messages, Embed Links, Attach Files.
 export const DISCORD_INVITE_URL = DISCORD_APP_ID &&
