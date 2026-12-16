@@ -235,3 +235,26 @@ describe('player labels on team maps', () => {
     }
   });
 });
+
+describe('driving trace on race tracks', () => {
+  const racing = { detection: { mode: 'racing' }, track: { name: 'Track' } };
+
+  it('is used on maps without goals and on the track of a detected race', async () => {
+    const { usesDrivingTrace } = await load();
+    const grid = { cols: 64, rows: 32, players: [] };
+    assert.equal(usesDrivingTrace({ heatmapGrid: null, stadium: { name: 'Any' } }, null), true);
+    assert.equal(usesDrivingTrace({ heatmapGrid: grid, stadium: { name: 'Track' } }, racing), true);
+    assert.equal(usesDrivingTrace({ heatmapGrid: grid, stadium: { name: 'Futsal' } }, racing), false);
+    assert.equal(usesDrivingTrace({ heatmapGrid: grid, stadium: { name: 'Track' } }, { detection: { mode: 'football' }, track: { name: 'Track' } }), false);
+    assert.equal(usesDrivingTrace({ heatmapGrid: grid, stadium: false }, racing), false);
+    assert.equal(usesDrivingTrace({ stadium: { name: 'Old data' } }, null), false);
+  });
+
+  it('makes short drives stronger and long drives lighter, within limits', async () => {
+    const { traceAlpha } = await load();
+    assert.equal(traceAlpha(0), 0);
+    assert.equal(traceAlpha(100), 0.25);
+    assert.equal(traceAlpha(3600), 0.05);
+    assert.equal(traceAlpha(100000), 0.025);
+  });
+});

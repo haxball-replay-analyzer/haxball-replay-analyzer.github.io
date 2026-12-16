@@ -125,6 +125,21 @@ export function cellSeconds(count, sampleEvery) {
   return (count * (sampleEvery || 1)) / TICKS_PER_SECOND;
 }
 
+// Czy heatmapa meczu to ślad jazdy (kółka z `playerPos`) zamiast siatki: na torze komórka 64 × 32 jest szersza
+// niż tor i rozmywa linię jazdy. Mapa bez 2 bramek (`heatmapGrid: null` z rdzenia) albo tor wykrytego wyścigu.
+export function usesDrivingTrace(match, race) {
+  if (!match) return false;
+  if (match.heatmapGrid === null) return true;
+  return Boolean(race && race.detection && race.detection.mode === 'racing' &&
+    race.track && match.stadium && match.stadium.name === race.track.name);
+}
+
+// Przezroczystość kółka śladu: auto mija każde miejsce tylko kilka razy, więc krótka jazda ma mocniejsze kółka,
+// a długa słabsze (stała alfa dawała blady albo zalany tor, B-35).
+export function traceAlpha(count) {
+  return count > 0 ? Math.min(0.25, Math.max(0.025, 180 / count)) : 0;
+}
+
 // Średnia pozycja z siatki (środki komórek ważone liczbą próbek). null, gdy brak próbek.
 export function gridAverage(g) {
   if (!g || !g.counts) return null;

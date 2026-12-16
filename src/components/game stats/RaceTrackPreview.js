@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawStadium, fitSize, stadiumSize } from './StadiumCanvas';
+import { drawDrivingTrace, drawStadium, fitSize, stadiumSize } from './StadiumCanvas';
 
 const PREVIEW_W = 500;
 const PREVIEW_H = 230;
@@ -68,24 +68,10 @@ function drawFinishLine(ctx, finishLine) {
   ctx.restore();
 }
 
-function drawDriverHeatmap(ctx, positions) {
-  if (!positions || positions.length === 0) return;
-  ctx.save();
-  // Na torach auto mija każde miejsce tylko kilka razy, więc podnosimy alfę względem piłki.
-  const alpha = Math.min(0.25, Math.max(0.025, 180 / positions.length));
-  ctx.fillStyle = `rgba(255, 50, 50, ${alpha.toFixed(3)})`;
-  for (let i = 0; i < positions.length; i++) {
-    ctx.beginPath();
-    ctx.arc(positions[i].x, positions[i].y, 15, 0, 2 * Math.PI);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 function drawTrackScene(ctx, scale, { stadium, finishLine, positions, showHeatmap }) {
   drawStadium(ctx, stadium, scale);
   if (showHeatmap && positions && positions.length > 0) {
-    drawDriverHeatmap(ctx, positions);
+    drawDrivingTrace(ctx, positions, '255, 50, 50');
   }
   drawFinishLine(ctx, finishLine);
 }

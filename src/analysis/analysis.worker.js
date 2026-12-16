@@ -27,9 +27,11 @@ self.onmessage = function (ev) {
     result.race = race.result;
     result.frames = frames ? frames.result : null;
     // B-23: dla meczów z siatką heatmapy (poza wyścigiem) nie przesyłamy i nie trzymamy milionów punktów playerPos.
-    if (!(result.race && result.race.detection && result.race.detection.mode === 'racing') &&
-      Array.isArray(result.matches) && result.matches.every(function (m) { return 'heatmapGrid' in m })) {
-      result.playerPos = [];
+    // Mapa bez 2 bramek nie ma siatki (`heatmapGrid: null`), więc jej heatmapa potrzebuje pozycji.
+    if (!(result.race && result.race.detection && result.race.detection.mode === 'racing')) {
+      result.playerPos = result.playerPos.map(function (points, i) {
+        return result.matches[i] && result.matches[i].heatmapGrid ? [] : points
+      })
     }
     var packed = packAnalysis(result);
     self.postMessage({ type: 'result', result: packed.message }, packed.transfer)

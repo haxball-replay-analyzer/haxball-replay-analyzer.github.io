@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { classic } from "../../vendor/classic";
+import { traceAlpha } from "./heatmapScale";
 
 var bg_patterns = {};
 
@@ -201,6 +202,19 @@ export function drawStadium(ctx, stadium, scale, options) {
     }
     ctx.stroke();
   }
+}
+
+// Ślad jazdy na torze (po drawStadium): kółko wielkości auta w każdej pozycji, `rgb` to np. '255, 50, 50'.
+export function drawDrivingTrace(ctx, positions, rgb) {
+  if (!positions || positions.length === 0) return;
+  ctx.save();
+  ctx.fillStyle = `rgba(${rgb}, ${traceAlpha(positions.length).toFixed(3)})`;
+  for (let i = 0; i < positions.length; i++) {
+    ctx.beginPath();
+    ctx.arc(positions[i].x, positions[i].y, haxball.default_player_radius, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // B-31: szerokość elementu w px CSS (płótna w widoku statystyk dopasowują się do kolumny i telefonu).

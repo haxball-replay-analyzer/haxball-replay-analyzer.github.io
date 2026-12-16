@@ -1,10 +1,10 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useRef, useEffect, useMemo } from 'react';
-import { drawStadium, stadiumSize, fitSize, useElementWidth, redAttacksRight } from './StadiumCanvas';
+import { drawDrivingTrace, drawStadium, stadiumSize, fitSize, useElementWidth, redAttacksRight } from './StadiumCanvas';
 import { matchPlayers, playerCounts, resolveMapPlayer } from './PlayerStats';
 import { selectHeatmap, selectPlayer } from '../../slices/gameStatsSlice';
 import { classic } from '../../vendor/classic';
-import { goalScorer, gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss } from './heatmapScale';
+import { goalScorer, gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss, usesDrivingTrace } from './heatmapScale';
 
 // Limit płótna eksportu: przeglądarki mają ok. 32767 px na bok i 268 Mpx powierzchni.
 const EXPORT_MAX_SIDE = 16384, EXPORT_MAX_AREA = 200e6;
@@ -36,13 +36,14 @@ function useHeatmapData() {
   const mtc = useSelector(state => state.gameStats.selectedMatch)
   const playerPos = useSelector(state => state.gameStats.playerPos)
   const playerList = useSelector(state => state.gameStats.playerList)
+  const race = useSelector(state => state.gameStats.race)
   const selectedPlayer = useSelector(state => state.gameStats.selectedPlayer)
   const selectedHeatmap = useSelector(state => state.gameStats.selectedHeatmap)
   const m = match[mtc];
   const player = resolveMapPlayer(m, selectedPlayer);
   const team = (m.blueTeam || []).includes(player) && !(m.redTeam || []).includes(player) ? 'blue' : 'red';
   const layer = mapLayers(m).find((l) => l.id === selectedHeatmap) || LAYERS[0];
-  return { match, mtc, playerPos, playerList, player, team, layer };
+  return { match, mtc, playerPos, playerList, player, team, layer, trace: usesDrivingTrace(m, race) };
 }
 
 // B-23: siatka gracza z `heatmapGrid` (rdzeń, statsVersion 4); starsze dane: ta sama siatka z pozycji.
@@ -152,7 +153,8 @@ function drawHeatmap(ctx, scale, data) {
   const col = TEAM_COLORS[team];
 
   if (layer.id === 'Heatmap') {
-    drawHeatGrid(ctx, data.heat);
+    if (data.trace) drawDrivingTrace(ctx, playerPositions(data), col.rgb);
+    else drawHeatGrid(ctx, data.heat);
   } else if (layer.id === 'Goals') {
     for (const goal of m.goals) {
       // w trybie „space” gol nie ma współrzędnych strzału
@@ -266,10 +268,10 @@ function MapCanvas({ data, label }) {
 function PlayerMap({ ErrorBoundary }) {
   const dispatch = useDispatch();
   const base = useHeatmapData();
-  const { match, mtc, player, team, layer } = base;
+  const { match, mtc, player, team, layer, trace } = base;
   const m = match[mtc];
   const positions = playerPositions(base);
-  const heat = useMemo(() => (player == null ? null : playerHeat(m, positions, player, team)), [m, positions, player, team]);
+  const heat = useMemo(() => (player == null || trace ? null : playerHeat(m, positions, player, team)), [m, positions, player, team, trace]);
   const data = { ...base, heat };
   const players = matchPlayers(m);
   const layers = mapLayers(m);
@@ -288,7 +290,7 @@ function PlayerMap({ ErrorBoundary }) {
   if (layer.id === 'Heatmap') {
     const min = minutesOnPitch(m, player, team);
     caption = `Heatmap of ${player}` + (min != null ? `, ${min.toFixed(1)} min on the pitch` : '');
-    if (!heat || !(heat.max > 0)) emptyText = `No position data for ${player}`;
+    if (trace ? !(positions && positions.length > 0) : !heat || !(heat.max > 0)) emptyText = `No position data for ${player}`;
   } else {
     caption = `${count} ${count === 1 ? layer.noun[0] : layer.noun[1]} by ${player}`;
     if (count === 0) emptyText = `${player} had no ${layer.noun[1]} in this match`;
