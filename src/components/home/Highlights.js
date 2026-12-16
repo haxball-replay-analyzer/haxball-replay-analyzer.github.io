@@ -417,7 +417,8 @@ function slideDurationMs(item) {
 }
 
 // Przejścia jak w makiecie A2: slajd wyjeżdża w lewo, następny wjeżdża z prawej; paski u góry wypełniają się
-// przez czas slajdu (koniec animacji paska = następny slajd), więc pauza pod kursorem zatrzymuje też klip i pasek.
+// przez czas slajdu (koniec animacji paska = następny slajd), więc pauza zatrzymuje też klip i pasek.
+// Pauza jest tylko nad przyciskiem „Watch full replay” (kursor albo fokus): slajd nie zmieni się tuż przed kliknięciem.
 //
 // `items`: null = jeszcze nie pobrane. Sekcja ma stałą wysokość w każdym stanie (czeka, klipy, pusto, offline), żeby
 // odpowiedź serwera nie przesuwała strony. Do pierwszej gotowej klatki z wzorem boiska widać zasłonę, potem znika płynnie.
@@ -425,13 +426,12 @@ function Highlights({ items: given, offline = false, onWatch }) {
   const items = given || [];
   const [index, setIndex] = useState(0);
   const [prev, setPrev] = useState(null);
-  const [hovered, setHovered] = useState(false);
+  const [heldKey, setHeldKey] = useState(null); // slajd, którego przycisk jest pod kursorem albo ma fokus
   const [texturesReady, setTexturesReady] = useState(() => getFieldTextures() !== null);
   const count = items.length;
   const still = reducedMotion();
   const hasRealClips = count === 0 || items.some((it) => Boolean(it && it.clip));
   const ready = count > 0 && (texturesReady || !hasRealClips);
-  const paused = hovered || !ready;
 
   useEffect(() => {
     if (texturesReady || count === 0) return undefined;
@@ -450,6 +450,7 @@ function Highlights({ items: given, offline = false, onWatch }) {
   }
 
   const at = Math.max(0, Math.min(index, count - 1));
+  const paused = !ready || (heldKey !== null && heldKey === items[at].key);
   const message = count > 0 ? null : offline ? 'The replay server is offline, so there are no highlights right now.'
     : given ? 'No highlights this week yet.' : null;
 
@@ -497,7 +498,9 @@ function Highlights({ items: given, offline = false, onWatch }) {
               {metaParts.filter(Boolean).join(' · ')}
             </p>
           </div>
-          <button type='button' className='v4-btn v4-btn-primary' tabIndex={cls === 'v4-hl-out' ? -1 : undefined} onClick={() => onWatch(it)}>
+          <button type='button' className='v4-btn v4-btn-primary' tabIndex={cls === 'v4-hl-out' ? -1 : undefined} onClick={() => onWatch(it)}
+            onMouseEnter={() => setHeldKey(it.key)} onMouseLeave={() => setHeldKey(null)}
+            onFocus={() => setHeldKey(it.key)} onBlur={() => setHeldKey(null)}>
             Watch full replay →
           </button>
         </div>
@@ -511,13 +514,11 @@ function Highlights({ items: given, offline = false, onWatch }) {
         <h2 id='v4-hl-title' className='v4-panel-title'>Highlights</h2>
         <p className='v4-muted'>
           {hasRealClips
-            ? 'Top plays, goals, and overtakes from public replays. Hover to pause.'
-            : 'Latest public replays, one after another. Hover to pause.'}
+            ? 'Top plays, goals, and overtakes from public replays.'
+            : 'Latest public replays, one after another.'}
         </p>
       </div>
-      <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}
-        onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-        onFocus={() => setHovered(true)} onBlur={() => setHovered(false)}>
+      <div className={paused ? 'v4-hl-player v4-hl-paused' : 'v4-hl-player'}>
         {count > 0 && [
           prev !== null && prev < count && prev !== at && !still ? slide(prev, 'v4-hl-out') : null,
           slide(at, prev !== null && !still ? 'v4-hl-in' : 'v4-hl-on')
