@@ -4,7 +4,7 @@ import PrivacyNote from "./PrivacyNote";
 import ApiTile from "./ApiTile";
 import Highlights, { timeAgo, TEAM_SHOWN } from "./Highlights";
 import ServerStatus from "../replays/ServerStatus";
-import { formatRaceTime } from "../replays/MatchInfo";
+import { formatRaceTime, pitchTemplate } from "../replays/MatchInfo";
 import AboutTips from "./AboutTips";
 
 function Nick({ p, className }) {
@@ -31,8 +31,8 @@ function Team({ team, side }) {
   return (
     <span className={'v4-pr-team v4-pr-' + side}>
       {ordered.slice(0, wide).map((p, i) => <Nick key={p.nick + i} p={p} className={i >= narrow ? 'v4-pr-wide' : undefined} />)}
-      {n > wide && <span className='v4-muted v4-pr-wide'>+{n - wide}</span>}
-      {n > narrow && <span className='v4-muted v4-pr-narrow'>+{n - narrow}</span>}
+      {n > wide && <span className='v4-pr-dim v4-pr-wide'>+{n - wide}</span>}
+      {n > narrow && <span className='v4-pr-dim v4-pr-narrow'>+{n - narrow}</span>}
     </span>
   );
 }
@@ -52,31 +52,46 @@ function RowsPlaceholder({ rows, label }) {
 }
 
 // Wiersz „Public replays”: składy z nickami i wynik (mecz) albo podium z czasami (wyścig); klik otwiera powtórkę.
+// Wygląd jak karta na stronie „Public replays” (ReplayInfo.js, MatchInfo.js): u góry boisko w szablonie rodziny
+// stadionu (trawa, hala, tor z krawężnikami) z liniami i wynikiem w kole środkowym, pod nim ciemny pasek z opisem.
 function PublicRow({ r, onOpen }) {
   const meta = [r.name, r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null, timeAgo(r.sentDate)]
     .filter(Boolean).join(' · ');
+  const tpl = r.race ? 'race' : pitchTemplate(r.family);
   return (
     <li>
-      <button type='button' className='v4-pr-row' onClick={() => onOpen(r)}>
-        {r.race ? (
-          <span className='v4-pr-podium'>
-            {r.podium.length === 0 && <span className='v4-muted'>Race</span>}
-            {r.podium.map((p, i) => (
-              <span key={p.nick + i} className='v4-pr-place'>
-                <span className={'racePos racePos--' + (i + 1)}>{i + 1}</span><Nick p={p} /> <span className='v4-muted'>{p.time}</span>
+      <button type='button' className={'v4-pr-row v4-pr-row--' + tpl} onClick={() => onOpen(r)}>
+        <span className='v4-pr-field'>
+          {r.race ? (
+            <>
+              <span className='v4-pr-line v4-pr-stripe v4-pr-stripe--top' aria-hidden='true'></span>
+              <span className='v4-pr-line v4-pr-stripe v4-pr-stripe--bottom' aria-hidden='true'></span>
+              <span className='v4-pr-podium'>
+                {r.podium.length === 0 && <span className='v4-pr-dim'>Race</span>}
+                {r.podium.map((p, i) => (
+                  <span key={p.nick + i} className='v4-pr-place'>
+                    <span className={'racePos racePos--' + (i + 1)}>{i + 1}</span><Nick p={p} /> <span className='v4-pr-dim'>{p.time}</span>
+                  </span>
+                ))}
               </span>
-            ))}
-          </span>
-        ) : (
-          <span className='v4-pr-match'>
-            <Team team={r.redTeam} side='red' />
-            {r.red != null && r.blue != null
-              ? <span className='v4-score'><span className='v4-score-red'>{r.red}</span> : <span className='v4-score-blue'>{r.blue}</span></span>
-              : <span className='v4-muted'>vs</span>}
-            <Team team={r.blueTeam} side='blue' />
-          </span>
-        )}
-        <span className='v4-pr-meta v4-muted'>{meta}</span>
+            </>
+          ) : (
+            <>
+              <span className='v4-pr-line v4-pr-border' aria-hidden='true'></span>
+              <span className='v4-pr-line v4-pr-mid' aria-hidden='true'></span>
+              <span className='v4-pr-line v4-pr-box v4-pr-box--left' aria-hidden='true'></span>
+              <span className='v4-pr-line v4-pr-box v4-pr-box--right' aria-hidden='true'></span>
+              <span className='v4-pr-match'>
+                <Team team={r.redTeam} side='red' />
+                {r.red != null && r.blue != null
+                  ? <span className='v4-pr-score'><span className='v4-pr-score-red'>{r.red}</span><span className='v4-pr-score-sep'>:</span><span className='v4-pr-score-blue'>{r.blue}</span></span>
+                  : <span className='v4-pr-score v4-pr-score--vs'>vs</span>}
+                <Team team={r.blueTeam} side='blue' />
+              </span>
+            </>
+          )}
+        </span>
+        <span className='v4-pr-meta'>{meta}</span>
       </button>
     </li>
   );

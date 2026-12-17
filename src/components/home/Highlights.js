@@ -65,6 +65,7 @@ export function highlightsFromList(list) {
       id: r.PublicId || r.ReplayId,
       name: r.ReplayName || 'Replay',
       stadium: first && first.StadiumName ? first.StadiumName : null,
+      family: first && first.StadiumFamily ? first.StadiumFamily : null, // szablon boiska w wierszu „Public replays”
       red: !race && first ? first.RedScore : null,
       blue: !race && first ? first.BlueScore : null,
       race: race,
