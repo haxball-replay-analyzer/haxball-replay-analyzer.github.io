@@ -7,22 +7,32 @@ import ServerStatus from "../replays/ServerStatus";
 import { formatRaceTime } from "../replays/MatchInfo";
 import AboutTips from "./AboutTips";
 
-function Nick({ p }) {
+function Nick({ p, className }) {
   return (
-    <span className='v4-pr-nick'>
+    <span className={className ? 'v4-pr-nick ' + className : 'v4-pr-nick'}>
       {p.country && <span className={'flagico playerFlag f-' + p.country} role='img' aria-label={p.country.toUpperCase()}></span>}
       <span className='v4-pr-name'>{p.nick}</span>{p.goals > 0 && <span className='v4-pr-goals' aria-label={p.goals + (p.goals === 1 ? ' goal' : ' goals')}>{p.goals > 1 ? ' ⚽×' + p.goals : ' ⚽'}</span>}
     </span>
   );
 }
 
+// Skład ma stałą liczbę linii, więc wiersz ma stałą wysokość (bez skoku przy podmianie listy, B-64):
+// komputer: najwyżej 2 linie po 2 nicki (do TEAM_SHOWN nicków, przy większym składzie o jeden mniej i „+N”);
+// telefon (nick pod nickiem): najwyżej 3 linie (do 3 nicków, przy większym składzie 2 i „+N”).
+// Oba warianty są w DOM, CSS pokazuje właściwy (`v4-pr-wide`, `v4-pr-narrow`).
+const TEAM_SHOWN_NARROW = 3;
+
 function Team({ team, side }) {
   // Strzelcy najpierw (żeby gol nie schował się w „+N”), poza tym kolejność składu.
-  const shown = [...team.filter(p => p.goals > 0), ...team.filter(p => !(p.goals > 0))].slice(0, TEAM_SHOWN);
+  const ordered = [...team.filter(p => p.goals > 0), ...team.filter(p => !(p.goals > 0))];
+  const n = ordered.length;
+  const wide = n <= TEAM_SHOWN ? n : TEAM_SHOWN - 1;
+  const narrow = n <= TEAM_SHOWN_NARROW ? n : TEAM_SHOWN_NARROW - 1;
   return (
     <span className={'v4-pr-team v4-pr-' + side}>
-      {shown.map((p, i) => <Nick key={p.nick + i} p={p} />)}
-      {team.length > shown.length && <span className='v4-muted'>+{team.length - shown.length}</span>}
+      {ordered.slice(0, wide).map((p, i) => <Nick key={p.nick + i} p={p} className={i >= narrow ? 'v4-pr-wide' : undefined} />)}
+      {n > wide && <span className='v4-muted v4-pr-wide'>+{n - wide}</span>}
+      {n > narrow && <span className='v4-muted v4-pr-narrow'>+{n - narrow}</span>}
     </span>
   );
 }

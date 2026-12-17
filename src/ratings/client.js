@@ -126,6 +126,55 @@ export function saveClips(storage, clips, now = Date.now()) {
   }
 }
 
+// B-64: listy ze strony głównej z ostatniej wizyty („Public replays” → Latest, „For you” → futsal, football
+// i 4 tory wyścigowe). Widać je od razu, a odpowiedź serwera podmienia je w tym samym miejscu (stała wysokość
+// wierszy, bez skoku). Ten sam limit wieku co klipy; każda lista ma własny czas zapisu.
+const HOME_LISTS_KEY = 'hbra.homeLists.v1';
+export const HOME_LIST_NAMES = Object.freeze(['latest', 'futsal', 'football', 'racing']);
+
+function homeListItems(name, items) {
+  if (!Array.isArray(items)) return null;
+  const id = name === 'racing' ? 'trackHash' : 'key';
+  const valid = items.filter((it) => it && typeof it[id] === 'string');
+  return valid.length > 0 ? valid : null;
+}
+
+// Zapisany obiekt list albo {} (brak, uszkodzony, zablokowane localStorage).
+function readHomeLists(storage) {
+  try {
+    const saved = JSON.parse(storage.getItem(HOME_LISTS_KEY));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+// Zwraca { latest, futsal, football, racing }: lista albo null (brak, za stara, uszkodzona).
+export function loadHomeLists(storage, now = Date.now()) {
+  const saved = readHomeLists(storage);
+  const out = { latest: null, futsal: null, football: null, racing: null };
+  for (const name of HOME_LIST_NAMES) {
+    const entry = saved[name];
+    const age = entry ? now - entry.savedAt : NaN;
+    if (age >= 0 && age <= CLIPS_MAX_AGE_MS) out[name] = homeListItems(name, entry.items);
+  }
+  return out;
+}
+
+// Pusta lista usuwa zapamiętaną listę o tej nazwie (pozostałe zostają).
+export function saveHomeList(storage, name, items, now = Date.now()) {
+  if (!HOME_LIST_NAMES.includes(name)) return;
+  try {
+    const next = readHomeLists(storage);
+    const valid = homeListItems(name, items);
+    if (valid !== null) next[name] = { savedAt: now, items: valid };
+    else delete next[name];
+    storage.setItem(HOME_LISTS_KEY, JSON.stringify(next));
+  } catch {
+    // brak miejsca albo zablokowane localStorage: następna wizyta poczeka na serwer
+  }
+}
+
 export function getMatchRatingProfile(match) {
   const sha = match?.stadiumSummary?.physicsSha256;
   if (typeof sha !== 'string' || !sha) return null;

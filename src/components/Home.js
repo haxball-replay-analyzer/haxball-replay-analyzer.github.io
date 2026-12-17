@@ -17,7 +17,7 @@ import { reportServerConnection, reportServerNoAnswer, useServerStatus } from ".
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
-import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips } from "../ratings/client";
+import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList } from "../ratings/client";
 import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
@@ -205,11 +205,13 @@ function Home() {
   const racingTracks = useSelector(state => state.replays.racing.tracks);
   const racingStatus = useSelector(state => state.replays.racing.tracksStatus);
   const [unlisted, setUnlisted] = useState(false); // B-13: pole „Don't add this replay to the public list”
-  const [highlights, setHighlights] = useState(null); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”; null: jeszcze nie pobrane)
+  // B-64: listy z ostatniej wizyty, widoczne od razu; odpowiedź serwera podmienia je w tym samym miejscu.
+  const [savedLists] = useState(() => loadHomeLists(SOCKET_URL === null ? null : browserStorage()));
+  const [highlights, setHighlights] = useState(savedLists.latest); // B-14: najnowsze powtórki (tabela „Public replays” oraz zapas dla „Highlights”; null: jeszcze nie pobrane)
   // B-14 D1/R1: wycinki klipów .hbr2 z serwera (null: jeszcze nie pobrane, []: nie ma); na start klipy z ostatniej wizyty (B-62)
   const [serverHighlights, setServerHighlights] = useState(() => SOCKET_URL === null ? null : loadClips(browserStorage()));
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
-  const [modeReplays, setModeReplays] = useState({ futsal: null, football: null }); // B-44: powtórki w panelu „For you”
+  const [modeReplays, setModeReplays] = useState({ futsal: savedLists.futsal, football: savedLists.football }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
@@ -376,8 +378,12 @@ function Home() {
           reportServerNoAnswer();
         } else {
           applyConnectedHalves(x.replays);
-          if (target === 'home:mostViewed') setMostViewed(highlightsFromList(x.replays));
-          else setHighlights(highlightsFromList(x.replays));
+          const list = highlightsFromList(x.replays);
+          if (target === 'home:mostViewed') setMostViewed(list);
+          else {
+            setHighlights(list);
+            saveHomeList(browserStorage(), 'latest', list);
+          }
         }
       } else if (target === 'home:futsal' || target === 'home:football') {
         const key = target.slice(5);
@@ -387,7 +393,9 @@ function Home() {
           reportServerNoAnswer();
         } else {
           applyConnectedHalves(x.replays);
-          setModeReplays(prev => ({ ...prev, [key]: highlightsFromList(x.replays) }));
+          const list = highlightsFromList(x.replays);
+          setModeReplays(prev => ({ ...prev, [key]: list }));
+          saveHomeList(browserStorage(), key, list);
         }
       } else if (x.error === 'list_failed') {
         dispatch(listFailed());
@@ -1095,6 +1103,12 @@ function Home() {
 
   const tracksWithLap = sortTracks(racingTracks.filter(t => t.bestLap), 'recent');
   const topTracks = (tracksWithLap.length >= 4 ? tracksWithLap : sortTracks(racingTracks, 'races')).slice(0, 4);
+  // B-64: tory z ostatniej wizyty, dopóki serwer nie przyśle listy; każda nowa lista z serwera idzie do zapisu.
+  const segmentTracks = racingStatus === 'ready' || topTracks.length > 0 ? topTracks : (savedLists.racing || []);
+  const topTracksKey = racingStatus === 'ready' ? topTracks.map(t => t.trackHash + ':' + (t.bestLap ? t.bestLap.ms : '')).join(',') : null;
+  useEffect(() => {
+    if (topTracksKey !== null && SOCKET_URL !== null) saveHomeList(browserStorage(), 'racing', topTracks);
+  }, [topTracksKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -1123,7 +1137,7 @@ function Home() {
               override={modeState.override}
               historyCount={modeState.history.length}
               serverState={SOCKET_URL === null ? 'off' : serverStatus.status}
-              tracks={topTracks}
+              tracks={segmentTracks}
               tracksStatus={racingStatus}
               modeReplays={modeReplays}
               onOverride={changeModeOverride}

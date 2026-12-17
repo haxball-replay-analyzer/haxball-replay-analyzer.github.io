@@ -534,3 +534,57 @@ describe('highlights client (B-62)', () => {
     }
   });
 });
+
+describe('home lists from the last visit (B-64)', () => {
+  const row = (key) => ({ key, name: 'Replay ' + key, red: 1, blue: 0 });
+  const track = (trackHash) => ({ trackHash, name: 'Track', bestLap: { ms: 61000, nick: 'x' } });
+  const fakeStorage = (initial = {}) => {
+    const data = new Map(Object.entries(initial));
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+  };
+  const none = { latest: null, futsal: null, football: null, racing: null };
+
+  it('keeps each list with its own save time and age limit', async () => {
+    const { loadHomeLists, saveHomeList, CLIPS_MAX_AGE_MS } = await loadClient();
+    const storage = fakeStorage();
+    assert.deepEqual(loadHomeLists(storage), none);
+    saveHomeList(storage, 'latest', [row('a'), row('b')], 1000);
+    saveHomeList(storage, 'futsal', [row('f')], 5000);
+    saveHomeList(storage, 'racing', [track('t1')], 5000);
+    assert.deepEqual(loadHomeLists(storage, 1000 + CLIPS_MAX_AGE_MS), {
+      latest: [row('a'), row('b')], futsal: [row('f')], football: null, racing: [track('t1')]
+    });
+    // „latest” za stare, reszta jeszcze nie
+    assert.deepEqual(loadHomeLists(storage, 1001 + CLIPS_MAX_AGE_MS).latest, null);
+    assert.deepEqual(loadHomeLists(storage, 1001 + CLIPS_MAX_AGE_MS).futsal, [row('f')]);
+    assert.deepEqual(loadHomeLists(storage, 999), none); // zegar cofnięty
+  });
+
+  it('drops a list on an empty answer, skips bad rows and unknown names', async () => {
+    const { loadHomeLists, saveHomeList } = await loadClient();
+    const storage = fakeStorage();
+    saveHomeList(storage, 'latest', [row('a')], 1000);
+    saveHomeList(storage, 'football', [row('b')], 1000);
+    saveHomeList(storage, 'latest', [], 1000);
+    saveHomeList(storage, 'mostViewed', [row('c')], 1000);
+    assert.deepEqual(loadHomeLists(storage, 1000), { ...none, football: [row('b')] });
+    saveHomeList(storage, 'futsal', [null, { key: 5 }, row('ok')], 1000);
+    saveHomeList(storage, 'racing', [row('no-track-hash')], 1000);
+    assert.deepEqual(loadHomeLists(storage, 1000), { ...none, football: [row('b')], futsal: [row('ok')] });
+  });
+
+  it('survives broken or blocked storage', async () => {
+    const { loadHomeLists, saveHomeList } = await loadClient();
+    for (const bad of ['{', 'null', '[]', '"x"', '{"latest":{"savedAt":1000}}', '{"latest":{"savedAt":"x","items":[{"key":"a"}]}}', '{"latest":{"items":[{"key":"a"}]}}']) {
+      const storage = fakeStorage({ 'hbra.homeLists.v1': bad });
+      assert.deepEqual(loadHomeLists(storage, 1000), none, bad);
+      saveHomeList(storage, 'latest', [row('a')], 1000); // uszkodzony zapis nie blokuje nowego
+      assert.deepEqual(loadHomeLists(storage, 1000).latest, [row('a')], bad);
+    }
+    const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); }, removeItem() { throw new Error('denied'); } };
+    for (const s of [null, blocked]) {
+      assert.deepEqual(loadHomeLists(s), none);
+      assert.doesNotThrow(() => saveHomeList(s, 'latest', [row('a')]));
+    }
+  });
+});

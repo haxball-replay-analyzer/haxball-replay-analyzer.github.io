@@ -624,8 +624,9 @@ $v4-link: #8fb4f5;
   align-self: center;
 }
 
-// Wysokość wiersza listy wspólna dla prawdziwych wierszy (min-height) i zastępczych (HomePage.js, RowsPlaceholder),
-// żeby dane z serwera nie przesuwały strony. Nicki w dwóch liniach (telefon: 3 na 3, nick pod nickiem).
+// Wysokość wiersza listy wspólna dla prawdziwych wierszy (height) i zastępczych (HomePage.js, RowsPlaceholder),
+// żeby dane z serwera nie przesuwały strony. Skład w najwyżej dwóch liniach (telefon: trzech, nick pod nickiem;
+// `Team` w HomePage.js), opis w jednej. Stała wysokość także przy podmianie listy z ostatniej wizyty (B-64).
 .v4-home-main {
   --v4-row-public: 91px;
   --v4-row-replays: 85px;
@@ -645,7 +646,7 @@ $v4-link: #8fb4f5;
 .v4-public .v4-pr-list li,
 .v4-seg-body li {
   display: flex;
-  min-height: var(--v4-row);
+  height: var(--v4-row);
   box-sizing: border-box;
 }
 
@@ -734,10 +735,19 @@ $v4-link: #8fb4f5;
   gap: 2px 10px;
   min-width: 0;
 
+  // Każdy element najwyżej pół szerokości: dwa zawsze mieszczą się w linii, więc 4 elementy to najwyżej 2 linie.
+  > * {
+    max-width: calc(50% - 5px);
+  }
+
   &.v4-pr-red {
     justify-content: flex-end;
     text-align: right;
   }
+}
+
+.v4-pr-team .v4-pr-narrow {
+  display: none;
 }
 
 .v4-pr-red .v4-pr-nick {
@@ -782,6 +792,23 @@ $v4-link: #8fb4f5;
     &.v4-pr-red {
       align-items: flex-end;
     }
+
+    > * {
+      max-width: 100%;
+    }
+
+    .v4-pr-wide {
+      display: none;
+    }
+
+    .v4-pr-narrow {
+      display: inline;
+    }
+  }
+
+  // Podium w trzech liniach (bardzo wąski ekran) też mieści się w wierszu.
+  .v4-pr-podium {
+    row-gap: 2px;
   }
 
   .v4-pr-nick {
@@ -791,6 +818,8 @@ $v4-link: #8fb4f5;
 }
 
 .v4-pr-goals {
+  flex: none;
+  white-space: pre; // „ ⚽×2” w jednej linii, ze spacją przed (skraca się nick, nie znaczek)
   font-weight: 500;
   font-size: 12px;
 }
@@ -810,7 +839,9 @@ $v4-link: #8fb4f5;
 .v4-pr-meta {
   font-size: 12px;
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v4-pr-podium + .v4-pr-meta {

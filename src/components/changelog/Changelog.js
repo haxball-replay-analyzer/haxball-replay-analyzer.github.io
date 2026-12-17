@@ -30,7 +30,8 @@ const changelog = [
       'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order table in the player with gaps to the leader updated every second',
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots',
-      'The site opens faster, and the dates in the replay list filter use the date picker of your browser'
+      'The site opens faster: when you come back, Highlights, Public replays and "For you" appear at once and refresh in place',
+      'The dates in the replay list filter use the date picker of your browser'
     ]
   },
   {
