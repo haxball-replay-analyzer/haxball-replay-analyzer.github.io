@@ -312,7 +312,7 @@ function HomePage({
 
       {segment}
 
-      <div className='v4-row v4-row-top'>
+      <div className='v4-row'>
         <section className='v4-panel v4-public' aria-labelledby='v4-public-title'>
           <div className='v4-public-head'>
             <h2 id='v4-public-title' className='v4-panel-title'>Public replays</h2>

@@ -68,10 +68,6 @@ $v4-link: #8fb4f5;
   flex-wrap: wrap;
   gap: 20px;
   align-items: stretch;
-
-  &.v4-row-top {
-    align-items: flex-start;
-  }
 }
 
 .v4-panel {
@@ -1092,6 +1088,11 @@ $v4-link: #8fb4f5;
   .v4-cl-version {
     grid-template-columns: 1fr;
   }
+}
+
+// „What's new” ma wysokość „Public replays” (wiersz `.v4-row` rozciąga panele); kontakt na dole panelu.
+.v4-news .v4-contact {
+  margin-top: auto;
 }
 
 .v4-contact {
