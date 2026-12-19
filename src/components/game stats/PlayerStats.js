@@ -231,10 +231,11 @@ function PlayerStats({ onRetryRatings }) {
   const currentMatch = match[mtc];
   const matchRating = !connectedHalves && ratings?.status === 'ready' ? findMatchRating(ratings, mtc) : null;
   const profileLabel = resolveMatchProfileLabel(matchRating, ratings);
-  const hasRatings = Boolean(matchRating && matchRating.status === 'rated' && Array.isArray(matchRating.players) && matchRating.players.length > 0);
-  const ratedByNick = hasRatings
-    ? matchPlayerRatings(currentMatch.player, currentMatch.redTeam, currentMatch.blueTeam, matchRating.players)
-    : new Map();
+  const ratedByNick =
+    matchRating && matchRating.status === 'rated' && Array.isArray(matchRating.players) && matchRating.players.length > 0
+      ? matchPlayerRatings(currentMatch.player, currentMatch.redTeam, currentMatch.blueTeam, matchRating.players)
+      : new Map();
+  const hasRatings = ratedByNick.size > 0;
   const ratingVersion = matchRating?.ratingVersion || ratings?.ratingVersion || 1;
 
   let bestRating = -Infinity;

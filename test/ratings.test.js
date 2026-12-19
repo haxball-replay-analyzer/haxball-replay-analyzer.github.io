@@ -298,12 +298,14 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
       { nick: 'Bob' }
     ];
     const ratedPlayers = [
-      { nick: longNick.slice(0, 30), team: 'red', role: 'GK', ratingOverall: 8.42 },
-      { nick: 'Bob', team: 'blue', role: 'ATT', ratingOverall: 5.10 }
+      { nick: longNick.slice(0, 30), team: 'red', role: 'GK', ratingOverall: 8.42, minutesPlayed: 0.5 },
+      { nick: 'Bob', team: 'blue', role: 'ATT', ratingOverall: 5.10 },
+      { nick: 'ShortSub', team: 'blue', role: 'DEF', ratingOverall: 5.80, minutesPlayed: 0.49 }
     ];
-    const matched = matchPlayerRatings(matchPlayers, [longNick], ['Bob'], ratedPlayers);
+    const matched = matchPlayerRatings([...matchPlayers, { nick: 'ShortSub' }], [longNick], ['Bob', 'ShortSub'], ratedPlayers);
     assert.equal(matched.get(longNick).ratingOverall, 8.42);
     assert.equal(matched.get('Bob').role, 'ATT');
+    assert.equal(matched.get('ShortSub'), undefined);
 
     const cardMatched = matchCardPlayerRatings(
       [{ nick: longNick }, { nick: 'NoRating' }],
@@ -363,7 +365,7 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     ]) {
       assert.ok(!clientSrc.includes(forbiddenRule), `unexpected stadium rule in frontend client: ${forbiddenRule}`);
     }
-    for (const expectedText of ['3v3 Big', '3v3 Futsal (EU)', '3v3 Futsal (LatAm)', '4v4 Futsal (EU)', '4v4 Futsal (LatAm)', '2 minutes', '15 seconds', '30 seconds', '10 total kicks', '8.0+']) {
+    for (const expectedText of ['3v3 Big', '3v3 Futsal (EU)', '3v3 Futsal (LatAm)', '4v4 Futsal (EU)', '4v4 Futsal (LatAm)', '2 minutes', '30 seconds', '5 minutes', '90%', '10 total kicks', '8.0+']) {
       assert.ok(infoSrc.includes(expectedText), `expected guide content missing: ${expectedText}`);
     }
   });

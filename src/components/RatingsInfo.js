@@ -63,10 +63,10 @@ function RatingsInfo({ onClose }) {
           <p>To keep ratings fair, a match must pass clean-match eligibility thresholds:</p>
           <ul>
             <li><strong>Minimum length:</strong> at least 2 minutes of active match time.</li>
-            <li><strong>Stable lineups:</strong> consistent 3v3 (Big / Futsal) or 4v4 (Futsal) teams with fewer than 3 team changes.</li>
-            <li><strong>Active play:</strong> no player AFK for 15 seconds or more, and at least 10 total kicks.</li>
-            <li><strong>Short pauses:</strong> total pause time under 30 seconds.</li>
-            <li><strong>Normal play:</strong> fewer than 3 own goals and under 20 total goals.</li>
+            <li><strong>Stable lineups:</strong> consistent 3v3 (Big / Futsal) or 4v4 (Futsal) teams for at least 90% of play (substitutions are allowed; players need at least 30 seconds on the pitch to receive a rating).</li>
+            <li><strong>Active play:</strong> no player AFK for 30 seconds or more, and at least 10 total kicks.</li>
+            <li><strong>Pauses:</strong> total pause time under 5 minutes.</li>
+            <li><strong>Normal play:</strong> no player with 3 or more own goals (under 5 total own goals) and under 20 total goals.</li>
             <li><strong>Single halves only:</strong> combined halves (&ldquo;Connect 2 halves&rdquo;) are not rated.</li>
           </ul>
 

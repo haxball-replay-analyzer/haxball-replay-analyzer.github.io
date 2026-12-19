@@ -1,6 +1,7 @@
 export const PRODUCTION_API_URL = 'https://api.haxball-replay-analyzer.com';
 export const PRODUCTION_SOCKET_URL = 'wss://api.haxball-replay-analyzer.com/ws';
 export const BIG_3V3_PHYSICS_SHA256 = '18390683bb001741ba1742b976fc8258a3d56f20979034a23f0e60e5ca254c33';
+export const MIN_PLAYER_RATING_MINUTES = 0.5;
 
 export const SUPPORTED_RATING_PROFILES = Object.freeze({
   '3v3_big': Object.freeze({
@@ -56,7 +57,7 @@ export const INELIGIBLE_REASON_LABELS = Object.freeze({
   wrong_profile: 'Ratings are not available for this map or mode.',
   too_short: 'Not rated — match was too short.',
   afk: 'Not rated — an inactive player was detected.',
-  roster_churn: 'Not rated — too many roster changes during play.',
+  roster_churn: 'Not rated — uneven teams or excessive lineup changes.',
   long_pause: 'Not rated — match had a long pause.',
   troll_own_goals: 'Not rated — match had repeated own goals.',
   low_activity: 'Not rated — very low ball activity.',
@@ -389,6 +390,11 @@ export function matchPlayerRatings(matchPlayers, redTeam, blueTeam, ratedPlayers
     return result;
   }
 
+  const eligiblePlayers = ratedPlayers.filter(
+    (rp) => rp && (rp.minutesPlayed === undefined || rp.minutesPlayed === null || Number(rp.minutesPlayed) >= MIN_PLAYER_RATING_MINUTES)
+  );
+  if (eligiblePlayers.length === 0) return result;
+
   const redSet = new Set(Array.isArray(redTeam) ? redTeam : []);
   const blueSet = new Set(Array.isArray(blueTeam) ? blueTeam : []);
   const used = new Set();
@@ -399,17 +405,17 @@ export function matchPlayerRatings(matchPlayers, redTeam, blueTeam, ratedPlayers
     if (!team) continue;
 
     const targetNick = clipNick30(player.nick);
-    let idx = ratedPlayers.findIndex(
+    let idx = eligiblePlayers.findIndex(
       (rp, i) => !used.has(i) && rp.team === team && clipNick30(rp.nick) === targetNick
     );
     if (idx === -1) {
-      idx = ratedPlayers.findIndex(
+      idx = eligiblePlayers.findIndex(
         (rp, i) => !used.has(i) && clipNick30(rp.nick) === targetNick
       );
     }
     if (idx !== -1) {
       used.add(idx);
-      result.set(player.nick, ratedPlayers[idx]);
+      result.set(player.nick, eligiblePlayers[idx]);
     }
   }
 
