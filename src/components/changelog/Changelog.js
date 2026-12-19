@@ -16,7 +16,7 @@ const changelog = [
     changes: [
       'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment in the replay)',
       'New logo: the same picture in the top bar, on the browser tab and in the installed app',
-      'Mode switcher on the home page ("For you", Football, Futsal, Racing), cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
+      'Cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
       'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
       'Game stats: saves for players and teams, Pass network and Average positions with smarter label placement, Shot map with goals, and clearer log-scale heatmaps with a legend',
@@ -30,7 +30,7 @@ const changelog = [
       'Racing improvements: dedicated Racing tab with track lap records, track outlines, country flags, clickable "Watch lap" links, and a live race order table in the player with gaps to the leader updated every second',
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots',
-      'The site opens faster: when you come back, Highlights, Public replays and "For you" appear at once and refresh in place',
+      'The site opens faster: when you come back, Highlights and Public replays appear at once and refresh in place',
       'The dates in the replay list filter use the date picker of your browser'
     ]
   },

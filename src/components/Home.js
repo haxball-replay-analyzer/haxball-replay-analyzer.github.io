@@ -138,6 +138,8 @@ function fileEvent(file) {
 }
 
 const HIGHLIGHTS_TIMEOUT_MS = 8000; // brak odpowiedzi na zapytanie o klipy (jak PROBE_TIMEOUT_MS w ServerStatus.js)
+// B-44: segment „For you” ukryty w 4.0.0 — wrócimy do sposobu jego prezentacji w kolejnych wersjach.
+const SHOW_FOR_YOU_SEGMENT = false;
 
 function Home() {
 
@@ -1084,7 +1086,7 @@ function Home() {
 
   // B-44: dociągamy świeże dane do widocznych kart w panelu „For you” (tylko przy działającym serwerze).
   useEffect(() => {
-    if (!serverOnline) return;
+    if (!SHOW_FOR_YOU_SEGMENT || !serverOnline) return;
     if (segRacing && racingStatus === 'idle') {
       dispatch(requestTracks());
       sendMessage(JSON.stringify({ header: 'tracks' }));
@@ -1107,7 +1109,7 @@ function Home() {
   const segmentTracks = racingStatus === 'ready' || topTracks.length > 0 ? topTracks : (savedLists.racing || []);
   const topTracksKey = racingStatus === 'ready' ? topTracks.map(t => t.trackHash + ':' + (t.bestLap ? t.bestLap.ms : '')).join(',') : null;
   useEffect(() => {
-    if (topTracksKey !== null && SOCKET_URL !== null) saveHomeList(browserStorage(), 'racing', topTracks);
+    if (SHOW_FOR_YOU_SEGMENT && topTracksKey !== null && SOCKET_URL !== null) saveHomeList(browserStorage(), 'racing', topTracks);
   }, [topTracksKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -1131,7 +1133,7 @@ function Home() {
           onOpenApi={() => dispatch(setMainMode('api'))}
           onOpenDiscord={() => dispatch(setMainMode('discord'))}
           onOpenChangelog={() => dispatch(setMainMode('changelog'))}
-          segment={(
+          segment={SHOW_FOR_YOU_SEGMENT ? (
             <ModeSegment
               modes={segmentModes}
               override={modeState.override}
@@ -1146,7 +1148,7 @@ function Home() {
               onOpenTrack={openTrack}
               onOpenRatings={() => dispatch(setRatingsInfoOpen(true))}
             />
-          )}
+          ) : null}
         />
       </div>
       <DropZone enabled={homeVisible} onFile={handleIncomingFile} />
