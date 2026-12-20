@@ -1,5 +1,58 @@
 import { defineConfig, transformWithOxc } from 'vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Dev-only endpoint serving local *.live_rating.json sidecars exported by hbra-ai.
+// Strictly `apply: 'serve'` so nothing touches production `vite build`.
+function auditLiveRatingDevServer() {
+  return {
+    name: 'hbra:audit-live-rating',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__audit_live_rating__', (req, res) => {
+        try {
+          const reqUrl = new URL(req.url || '', 'http://localhost');
+          const rawName = (reqUrl.searchParams.get('name') || '').trim();
+          const safeName = path.basename(rawName);
+          if (!safeName || safeName !== rawName || !safeName.toLowerCase().endsWith('.hbr2')) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ error: 'Invalid replay filename' }));
+            return;
+          }
+          const sidecar = safeName + '.live_rating.json';
+          const rootDir = server.config.root || process.cwd();
+          const candidates = [];
+          const envDir = (process.env.VITE_LIVE_RATING_DIR || '').trim();
+          if (envDir) {
+            candidates.push(path.join(envDir, sidecar));
+          }
+          const modelsRoot = path.resolve(rootDir, '../hbra-ai/models');
+          if (fs.existsSync(modelsRoot)) {
+            for (const entry of fs.readdirSync(modelsRoot, { withFileTypes: true })) {
+              if (entry.isDirectory()) {
+                candidates.push(path.join(modelsRoot, entry.name, 'validation_replays', sidecar));
+              }
+            }
+          }
+          const found = candidates.find((p) => fs.existsSync(p));
+          if (!found) {
+            res.statusCode = 404;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Not found' }));
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(fs.readFileSync(found, 'utf-8'));
+        } catch {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: 'Internal error' }));
+        }
+      });
+    },
+  };
+}
 
 // JSX jest w plikach .js (spadek po Create React App), a Vite 8 czyta JSX tylko
 // w .jsx/.tsx. Ten plugin zamienia JSX w plikach .js z src/ na zwykły JS,
@@ -28,7 +81,7 @@ function jsxInJs() {
 
 // Build idzie do build/, jak w CRA, żeby `npm run deploy` (gh-pages -d build) się nie zmienił.
 export default defineConfig({
-  plugins: [jsxInJs(), react()],
+  plugins: [auditLiveRatingDevServer(), jsxInJs(), react()],
   // Stare hacki CSS dla IE (np. *vertical-align) Lightning CSS odrzuca; przeglądarki i tak je pomijają.
   css: { lightningcss: { errorRecovery: true } },
   // Serwer deweloperski przed startem skanuje źródła w poszukiwaniu zależności.
