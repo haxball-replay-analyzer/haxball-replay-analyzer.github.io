@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseLiveRatingPayload,
   lookupPlayerLiveState,
+  drawPlayerLiveRating,
   ratingBadgeColor,
   setLiveRatingData,
   getLiveRatingData,
@@ -57,13 +58,16 @@ test('lookupPlayerLiveState handles audit vs live modes, binary search, trim fal
   const stAudit = lookupPlayerLiveState(SAMPLE_PAYLOAD, 'ramy rabia', 165, 'audit');
   assert.equal(stAudit.rating, 6.45);
   assert.equal(stAudit.role, 'GK');
+  assert.equal(stAudit.decimals, 2);
   assert.equal(stAudit.events.length, 1);
   assert.equal(stAudit.events[0].delta, 0.33);
   assert.equal(stAudit.events[0].cat, 'def');
 
   const stLive = lookupPlayerLiveState(SAMPLE_PAYLOAD, 'ramy rabia', 165, 'live');
   assert.equal(stLive.rating, 6.8);
-  assert.equal(stLive.events[0].delta, 0.65);
+  assert.equal(stLive.role, null);
+  assert.equal(stLive.decimals, 1);
+  assert.equal(stLive.events.length, 0);
 
   // Event expired after 150 ticks (150 + 151 = 301)
   const stExpired = lookupPlayerLiveState(SAMPLE_PAYLOAD, 'ramy rabia', 301, 'audit');
@@ -81,4 +85,32 @@ test('ratingBadgeColor returns expected tiers', () => {
   assert.equal(ratingBadgeColor(6.1), '#f8fafc');
   assert.equal(ratingBadgeColor(5.4), '#facc15');
   assert.equal(ratingBadgeColor(4.2), '#f87171');
+});
+
+test('drawPlayerLiveRating formats live mode with 1 decimal without role/events and keeps audit full', () => {
+  function captureDraw(state) {
+    const texts = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
+      closePath() {},
+      fill() {},
+      stroke() {},
+      strokeText() {},
+      measureText(str) { return { width: str.length * 6 }; },
+      fillText(str) { texts.push(str); }
+    };
+    drawPlayerLiveRating(ctx, 100, 100, state);
+    return texts;
+  }
+
+  const stLive = lookupPlayerLiveState(SAMPLE_PAYLOAD, 'ramy rabia', 165, 'live');
+  assert.deepEqual(captureDraw(stLive), ['6.8']);
+
+  const stAudit = lookupPlayerLiveState(SAMPLE_PAYLOAD, 'ramy rabia', 165, 'audit');
+  assert.deepEqual(captureDraw(stAudit), ['GK 6.45', '+0.33 def']);
 });
