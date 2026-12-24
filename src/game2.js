@@ -27,6 +27,14 @@ import { restoreSnapshot } from '@hbra/replay-core';
 import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 import { openTrimDialog } from './recorder/TrimDialog.js';
+import {
+  clearLiveRatingData,
+  drawPlayerLiveRating,
+  getLiveRatingData,
+  lookupPlayerLiveState,
+  parseLiveRatingPayload,
+  setLiveRatingData
+} from './ratings/liveOverlay.js';
 // klasy klienta HaxBall wydzielone do rdzenia (nazwy po minifikacji)
 import {
   Ab, Bb, C, Cb, D, F, Ga, H, Ia, J, Jb, K, Kb, La, Ma, Na, Oa, Pa, Qa, S, U, Ua, V, Y,
@@ -67,6 +75,89 @@ var currentReplayTimestamp = null;
 var currentReplayVersion = null;
 var activeChatDragCleanup = null;
 var playedSinceOpen = false; // czy od otwarcia odtwarzacza ktoś puścił powtórkę (pomiar B-43)
+var liveRatingDevOverride = null; // null | { enabled: boolean, mode: 'audit' | 'live' }
+var liveRatingFetchSeq = 0;
+var liveRatingHudEl = null;
+
+function activeLiveRatingEnabled() {
+  if (null != liveRatingDevOverride) return !!liveRatingDevOverride.enabled;
+  return null != n.A && null != n.A.showLiveRating ? !!n.A.showLiveRating.L() : !1;
+}
+
+function activeLiveRatingMode() {
+  if (null != liveRatingDevOverride) return liveRatingDevOverride.mode;
+  return null != n.A && null != n.A.liveRatingMode && 'audit' === n.A.liveRatingMode.L() ? 'audit' : 'live';
+}
+
+function syncLiveRatingHud() {
+  var data = getLiveRatingData();
+  if (!data) {
+    if (liveRatingHudEl) liveRatingHudEl.style.display = 'none';
+    return;
+  }
+  if (!liveRatingHudEl) {
+    var box = window.document.createElement('div');
+    box.id = 'live-rating-hud';
+    box.style.cssText = 'position:fixed;top:10px;right:12px;z-index:20;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,0.82);border:1px solid rgba(255,255,255,0.2);color:#f8fafc;font:600 11px sans-serif;user-select:none;';
+    var toggleBtn = window.document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.dataset.role = 'toggle';
+    toggleBtn.style.cssText = 'cursor:pointer;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.25);background:#1e293b;color:#f8fafc;font:700 11px sans-serif;';
+    toggleBtn.onclick = function () {
+      var curEn = activeLiveRatingEnabled();
+      var curMode = activeLiveRatingMode();
+      liveRatingDevOverride = { enabled: !curEn, mode: curMode };
+      syncLiveRatingHud();
+    };
+    var modeBtn = window.document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.dataset.role = 'mode';
+    modeBtn.style.cssText = 'cursor:pointer;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.25);background:#1e293b;color:#cbd5e1;font:600 11px sans-serif;';
+    modeBtn.onclick = function () {
+      var curEn = activeLiveRatingEnabled();
+      var curMode = activeLiveRatingMode();
+      liveRatingDevOverride = { enabled: curEn, mode: 'audit' === curMode ? 'live' : 'audit' };
+      syncLiveRatingHud();
+    };
+    box.appendChild(toggleBtn);
+    box.appendChild(modeBtn);
+    window.document.body.appendChild(box);
+    liveRatingHudEl = box;
+  }
+  var on = activeLiveRatingEnabled();
+  var mode = activeLiveRatingMode();
+  var tBtn = liveRatingHudEl.querySelector('[data-role="toggle"]');
+  var mBtn = liveRatingHudEl.querySelector('[data-role="mode"]');
+  tBtn.textContent = on ? 'Live Rating: ON' : 'Live Rating: OFF';
+  tBtn.style.color = on ? '#4ade80' : '#94a3b8';
+  mBtn.textContent = 'audit' === mode ? 'Mode: Audit' : 'Mode: Live';
+  liveRatingHudEl.style.display = 'flex';
+}
+
+function resetLiveRatingState() {
+  ++liveRatingFetchSeq;
+  liveRatingDevOverride = null;
+  clearLiveRatingData();
+  syncLiveRatingHud();
+}
+
+function tryAutoLoadDevLiveRating(meta) {
+  if (!import.meta.env || !import.meta.env.DEV) return;
+  var name = meta && 'string' === typeof meta.name ? meta.name.trim() : '';
+  if (!name || !name.toLowerCase().endsWith('.hbr2')) return;
+  var seq = ++liveRatingFetchSeq;
+  window.fetch('/__audit_live_rating__?name=' + encodeURIComponent(name))
+    .then(function (res) { return res.ok ? res.json() : null; })
+    .then(function (json) {
+      if (seq !== liveRatingFetchSeq || !json) return;
+      var parsed = parseLiveRatingPayload(json);
+      if (!parsed) return;
+      setLiveRatingData(parsed);
+      liveRatingDevOverride = { enabled: !0, mode: 'audit' };
+      syncLiveRatingHud();
+    })
+    .catch(function () { /* no sidecar available */ });
+}
 
 function clampChatHeight(a) {
   return a != a ? 160 : 66 > a ? 66 : 400 < a ? 400 : a;
@@ -168,6 +259,7 @@ function setCurrentReplayMeta(meta) {
   var ts = resolveReplayTimestamp(currentReplayMeta);
   currentReplayTimestamp = ts;
   currentReplayAutoStyle = (null != ts && ts < REPLAY_MODERN_UI_CUTOFF) ? 'classic' : 'modern';
+  tryAutoLoadDevLiveRating(currentReplayMeta);
 }
 
 function isModernUiActive() {
@@ -198,6 +290,7 @@ function newReplay() {
   followNick = null;
   stopReplayScan();
   closeClipDialog();
+  resetLiveRatingState();
   replayerHooks.onClearStats();
 }
 
@@ -226,6 +319,7 @@ function bringReplayer() {
 function leaveReplayer() {
   // posprzątaj aktywne przeciąganie czatu (gdy wyjście następuje w trakcie drag) i zresetuj metadane stylu
   cleanupActiveChatDrag();
+  resetLiveRatingState();
   currentReplayMeta = null;
   currentReplayTimestamp = null;
   currentReplayAutoStyle = 'modern';
@@ -1400,7 +1494,7 @@ function aa(a) {
   }
   null == a && (a = !1);
   var k = this;
-  aa.N = '<div class=\'dialog settings-view\'><h1>Settings</h1><button data-hook=\'close\'>Close</button><div class=\'tabs\'><button data-hook=\'soundbtn\'>Sound</button><button id=\'video_button\' data-hook=\'videobtn\'>Video</button><button data-hook=\'inputbtn\'>Input</button><button data-hook=\'miscbtn\'>Misc</button></div><div data-hook=\'presskey\' tabindex=\'-1\'><div>Press a key</div></div><div class=\'tabcontents\'><div class=\'section\' data-hook=\'miscsec\'><div class=\'loc\' data-hook=\'loc\'></div><div class=\'loc\' data-hook=\'loc-ovr\'></div><button data-hook=\'loc-ovr-btn\'></button></div><div class=\'section\' data-hook=\'soundsec\'><div data-hook="tsound-main">Sounds enabled</div><div data-hook="tsound-chat">Chat sound enabled</div><div data-hook="tsound-highlight">Nick highlight sound enabled</div><div data-hook="tsound-crowd">Crowd sound enabled</div></div><div class=\'section\' data-hook=\'inputsec\'></div><div class=\'section\' data-hook=\'videosec\'><div>Viewport Mode:<select data-hook=\'viewmode\'><option>Dynamic</option><option>Restricted 840x410</option><option>Full 1x Zoom</option><option>Full 1.25x Zoom</option><option>Full 1.5x Zoom</option><option>Full 1.75x Zoom</option><option>Full 2x Zoom</option><option>Full 2.25x Zoom</option><option>Full 2.5x Zoom</option></select></div><div>Player UI Style:<select data-hook=\'uistyle\'><option>' + autoUiStyleOptionLabel() + '</option><option>Modern</option><option>Classic</option></select></div><div>FPS Limit:<select data-hook=\'fps\'><option>None (Recommended)</option><option>30</option></select></div><div>Resolution Scaling:<select data-hook=\'resscale\'><option>100%</option><option>75%</option><option>50%</option><option>25%</option></select></div><div>Player To Follow:<select id="selectPlayerToFollow" data-hook="follow">' + playersToFollowList() + '</select></div><div data-hook="tvideo-teamcol">Custom team colors enabled</div><div data-hook="tvideo-showindicators">Show chat indicators</div><div data-hook="tvideo-showavatars">Show player avatars</div><div class="option-row"><div class="option-label">Chat opacity</div><div class="option-value" data-hook="chatopacity-value">0.8</div><input class="slider" type="range" min="0.5" max="1" step="0.01" data-hook="chatopacity-range"></div><div>Chat background width:<select data-hook=\'chatbgmode\'><option>Full</option><option>Compact</option></select></div></div></div></div>';
+  aa.N = '<div class=\'dialog settings-view\'><h1>Settings</h1><button data-hook=\'close\'>Close</button><div class=\'tabs\'><button data-hook=\'soundbtn\'>Sound</button><button id=\'video_button\' data-hook=\'videobtn\'>Video</button><button data-hook=\'inputbtn\'>Input</button><button data-hook=\'miscbtn\'>Misc</button></div><div data-hook=\'presskey\' tabindex=\'-1\'><div>Press a key</div></div><div class=\'tabcontents\'><div class=\'section\' data-hook=\'miscsec\'><div class=\'loc\' data-hook=\'loc\'></div><div class=\'loc\' data-hook=\'loc-ovr\'></div><button data-hook=\'loc-ovr-btn\'></button></div><div class=\'section\' data-hook=\'soundsec\'><div data-hook="tsound-main">Sounds enabled</div><div data-hook="tsound-chat">Chat sound enabled</div><div data-hook="tsound-highlight">Nick highlight sound enabled</div><div data-hook="tsound-crowd">Crowd sound enabled</div></div><div class=\'section\' data-hook=\'inputsec\'></div><div class=\'section\' data-hook=\'videosec\'><div>Viewport Mode:<select data-hook=\'viewmode\'><option>Dynamic</option><option>Restricted 840x410</option><option>Full 1x Zoom</option><option>Full 1.25x Zoom</option><option>Full 1.5x Zoom</option><option>Full 1.75x Zoom</option><option>Full 2x Zoom</option><option>Full 2.25x Zoom</option><option>Full 2.5x Zoom</option></select></div><div>Player UI Style:<select data-hook=\'uistyle\'><option>' + autoUiStyleOptionLabel() + '</option><option>Modern</option><option>Classic</option></select></div><div>FPS Limit:<select data-hook=\'fps\'><option>None (Recommended)</option><option>30</option></select></div><div>Resolution Scaling:<select data-hook=\'resscale\'><option>100%</option><option>75%</option><option>50%</option><option>25%</option></select></div><div>Player To Follow:<select id="selectPlayerToFollow" data-hook="follow">' + playersToFollowList() + '</select></div><div data-hook="tvideo-teamcol">Custom team colors enabled</div><div data-hook="tvideo-showindicators">Show chat indicators</div><div data-hook="tvideo-showavatars">Show player avatars</div><div data-hook="tvideo-liverating">Show live ratings (opt-in)</div><div>Live rating mode:<select data-hook=\'liveratingmode\'><option>Live (growing time)</option><option>Audit (fixed match scale)</option></select></div><div class="option-row"><label style="cursor:pointer;text-decoration:underline;font-size:12px;">Load live rating JSON<input type="file" accept=".json" data-hook="liveratingfile" style="display:none"></label></div><div class="option-row"><div class="option-label">Chat opacity</div><div class="option-value" data-hook="chatopacity-value">0.8</div><input class="slider" type="range" min="0.5" max="1" step="0.01" data-hook="chatopacity-range"></div><div>Chat background width:<select data-hook=\'chatbgmode\'><option>Full</option><option>Compact</option></select></div></div></div></div>';
   this.g = v.Ga(aa.N);
   var l = v.Ea(this.g);
   // wybór gracza podpięty przy budowie widoku: ustawienia otwierają się od razu na ostatniej
@@ -1456,6 +1550,43 @@ function aa(a) {
   e('tvideo-teamcol', n.A.xm);
   e('tvideo-showindicators', n.A.Ak);
   e('tvideo-showavatars', n.A.lm);
+  e('tvideo-liverating', n.A.showLiveRating, function (a) {
+    if (null != liveRatingDevOverride) {
+      liveRatingDevOverride = { enabled: !!a, mode: liveRatingDevOverride.mode };
+    }
+    syncLiveRatingHud();
+  });
+  var liveRatingModes = ['live', 'audit'];
+  d('liveratingmode', n.A.liveRatingMode, function (a) {
+    return liveRatingModes[a] || 'live';
+  }, function (a) {
+    var idx = liveRatingModes.indexOf(a);
+    if (null != liveRatingDevOverride) {
+      liveRatingDevOverride = { enabled: liveRatingDevOverride.enabled, mode: liveRatingModes[0 <= idx ? idx : 0] };
+    }
+    syncLiveRatingHud();
+    return 0 <= idx ? idx : 0;
+  });
+  var liveRatingFileInput = l.get('liveratingfile');
+  if (liveRatingFileInput) {
+    liveRatingFileInput.onchange = function (ev) {
+      var f = ev.target && ev.target.files ? ev.target.files[0] : null;
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var parsed = parseLiveRatingPayload(String(reader.result || ''));
+        if (parsed) {
+          setLiveRatingData(parsed);
+          liveRatingDevOverride = { enabled: !0, mode: activeLiveRatingMode() };
+          syncLiveRatingHud();
+        } else {
+          replayerHooks.onMessage('Invalid live rating JSON file.', 'darkred', 5);
+        }
+      };
+      reader.readAsText(f);
+      ev.target.value = '';
+    };
+  }
   var chatOpacityVal = l.get('chatopacity-value'),
     chatOpacityRange = l.get('chatopacity-range');
   function syncChatOpacity() {
@@ -2669,6 +2800,8 @@ function Yb() {
   this.rd = c('extrapolation', 0);
   this.Sl = f('resolution_scale', 1);
   this.lm = b('show_avatars');
+  this.showLiveRating = g('show_live_rating', !1);
+  this.liveRatingMode = d('live_rating_mode', 'live', 16);
   this.chatHeight = c('chat_height', 160);
   this.chatOpacity = f('chat_opacity', 0.8);
   this.chatBgMode = d('chat_bg_mode', 'compact', 50);
@@ -6474,6 +6607,10 @@ Tb.prototype = {
     N.Gi(this.c, !0)
   },
   Nq: function (a, b) {
+    var liveData = getLiveRatingData();
+    var showLive = !!liveData && activeLiveRatingEnabled() && null != activeReplayer && null != activeReplayer.ya;
+    var liveRecTick = showLive ? Math.round(activeReplayer.ya.Qb * 0.06) : 0;
+    var liveMode = showLive ? activeLiveRatingMode() : 'live';
     for (var c = n.A.Ak.L(), d = 0, e = a.I; d < e.length;) {
       var f = e[d];
       ++d;
@@ -6482,7 +6619,11 @@ Tb.prototype = {
         var g = g.a,
           h = this.dd.get(f.V);
         c && h.Xf && this.c.drawImage(n.Dm, g.x - 0.5 * n.Dm.width, g.y - 35);
-        f != b && h.so(this.c, g.x, g.y + 50)
+        f != b && h.so(this.c, g.x, g.y + 50);
+        if (showLive) {
+          var liveState = lookupPlayerLiveState(liveData, f.w, liveRecTick, liveMode);
+          if (liveState) drawPlayerLiveRating(this.c, g.x, g.y, liveState);
+        }
       }
     }
   },
@@ -8569,7 +8710,7 @@ ab.tj = '<tr><td><span data-hook=\'tag\'></span><span data-hook=\'name\'></span>
 Aa.tj = '<div></div>';
 Za.N = '<div class=\'room-password-view\'><div class=\'dialog\'><h1>Password required</h1><div class=\'label-input\'><label>Password:</label><input data-hook=\'input\' /></div><div class=\'buttons\'><button data-hook=\'cancel\'>Cancel</button><button data-hook=\'ok\'>Ok</button></div></div></div>';
 Ya.N = '<div id=\'room-view\' class=\'room-view\'><div class=\'container\'><h1 data-hook=\'room-name\'></h1><div class=\'header-btns\'><button data-hook=\'rec-btn\'><i class=\'icon-circle\'></i>Rec</button><button data-hook=\'link-btn\'><i class=\'icon-link\'></i>Link</button><button data-hook=\'leave-btn\'><i class=\'icon-logout\'></i>Leave</button></div><div class=\'teams\'><div class=\'tools admin-only\'><button data-hook=\'auto-btn\'>Auto</button><button data-hook=\'rand-btn\'>Rand</button><button data-hook=\'lock-btn\'>Lock</button><button data-hook=\'reset-all-btn\'>Reset</button></div><div data-hook=\'red-list\'></div><div data-hook=\'spec-list\'></div><div data-hook=\'blue-list\'></div><div class=\'spacer admin-only\'></div></div><div class=\'settings\'><div><label class=\'lbl\'>Time limit</label><select data-hook=\'time-limit-sel\'></select></div><div><label class=\'lbl\'>Score limit</label><select data-hook=\'score-limit-sel\'></select></div><div><label class=\'lbl\'>Stadium</label><label class=\'val\' data-hook=\'stadium-name\'>testing the stadium name</label><button class=\'admin-only\' data-hook=\'stadium-pick\'>Pick</button></div></div><div class=\'controls admin-only\'><button data-hook=\'start-btn\'><i class=\'icon-play\'></i>Start game</button><button data-hook=\'stop-btn\'><i class=\'icon-stop\'></i>Stop game</button><button data-hook=\'pause-btn\'><i class=\'icon-pause\'></i>Pause</button></div></div></div>';
-aa.N = '<div class=\'dialog settings-view\'><h1>Settings</h1><button data-hook=\'close\'>Close</button><div class=\'tabs\'><button data-hook=\'soundbtn\'>Sound</button><button data-hook=\'videobtn\'>Video</button><button data-hook=\'inputbtn\'>Input</button><button data-hook=\'miscbtn\'>Misc</button></div><div data-hook=\'presskey\' tabindex=\'-1\'><div>Press a key</div></div><div class=\'tabcontents\'><div class=\'section\' data-hook=\'miscsec\'><div class=\'loc\' data-hook=\'loc\'></div><div class=\'loc\' data-hook=\'loc-ovr\'></div><button data-hook=\'loc-ovr-btn\'></button></div><div class=\'section\' data-hook=\'soundsec\'><div data-hook="tsound-main">Sounds enabled</div><div data-hook="tsound-chat">Chat sound enabled</div><div data-hook="tsound-highlight">Nick highlight sound enabled</div><div data-hook="tsound-crowd">Crowd sound enabled</div></div><div class=\'section\' data-hook=\'inputsec\'></div><div class=\'section\' data-hook=\'videosec\'><div>Viewport Mode:<select data-hook=\'viewmode\'><option>Dynamic</option><option>Restricted 840x410</option><option>Full 1x Zoom</option><option>Full 1.25x Zoom</option><option>Full 1.5x Zoom</option><option>Full 1.75x Zoom</option><option>Full 2x Zoom</option><option>Full 2.25x Zoom</option><option>Full 2.5x Zoom</option></select></div><div>Player UI Style:<select data-hook=\'uistyle\'><option>Auto (by replay date)</option><option>Modern</option><option>Classic</option></select></div><div>FPS Limit:<select data-hook=\'fps\'><option>None (Recommended)</option><option>30</option></select></div><div>Resolution Scaling:<select data-hook=\'resscale\'><option>100%</option><option>75%</option><option>50%</option><option>25%</option></select></div><div>Player To Follow:<select data-hook=\'follow\'>' + playersToFollowList() + '</select></div><div data-hook="tvideo-teamcol">Custom team colors enabled</div><div data-hook="tvideo-showindicators">Show chat indicators</div><div data-hook="tvideo-showavatars">Show player avatars</div><div class="option-row"><div class="option-label">Chat opacity</div><div class="option-value" data-hook="chatopacity-value">0.8</div><input class="slider" type="range" min="0.5" max="1" step="0.01" data-hook="chatopacity-range"></div><div>Chat background width:<select data-hook=\'chatbgmode\'><option>Full</option><option>Compact</option></select></div></div></div></div>';
+aa.N = '<div class=\'dialog settings-view\'><h1>Settings</h1><button data-hook=\'close\'>Close</button><div class=\'tabs\'><button data-hook=\'soundbtn\'>Sound</button><button data-hook=\'videobtn\'>Video</button><button data-hook=\'inputbtn\'>Input</button><button data-hook=\'miscbtn\'>Misc</button></div><div data-hook=\'presskey\' tabindex=\'-1\'><div>Press a key</div></div><div class=\'tabcontents\'><div class=\'section\' data-hook=\'miscsec\'><div class=\'loc\' data-hook=\'loc\'></div><div class=\'loc\' data-hook=\'loc-ovr\'></div><button data-hook=\'loc-ovr-btn\'></button></div><div class=\'section\' data-hook=\'soundsec\'><div data-hook="tsound-main">Sounds enabled</div><div data-hook="tsound-chat">Chat sound enabled</div><div data-hook="tsound-highlight">Nick highlight sound enabled</div><div data-hook="tsound-crowd">Crowd sound enabled</div></div><div class=\'section\' data-hook=\'inputsec\'></div><div class=\'section\' data-hook=\'videosec\'><div>Viewport Mode:<select data-hook=\'viewmode\'><option>Dynamic</option><option>Restricted 840x410</option><option>Full 1x Zoom</option><option>Full 1.25x Zoom</option><option>Full 1.5x Zoom</option><option>Full 1.75x Zoom</option><option>Full 2x Zoom</option><option>Full 2.25x Zoom</option><option>Full 2.5x Zoom</option></select></div><div>Player UI Style:<select data-hook=\'uistyle\'><option>Auto (by replay date)</option><option>Modern</option><option>Classic</option></select></div><div>FPS Limit:<select data-hook=\'fps\'><option>None (Recommended)</option><option>30</option></select></div><div>Resolution Scaling:<select data-hook=\'resscale\'><option>100%</option><option>75%</option><option>50%</option><option>25%</option></select></div><div>Player To Follow:<select data-hook=\'follow\'>' + playersToFollowList() + '</select></div><div data-hook="tvideo-teamcol">Custom team colors enabled</div><div data-hook="tvideo-showindicators">Show chat indicators</div><div data-hook="tvideo-showavatars">Show player avatars</div><div data-hook="tvideo-liverating">Show live ratings (opt-in)</div><div>Live rating mode:<select data-hook=\'liveratingmode\'><option>Live (growing time)</option><option>Audit (fixed match scale)</option></select></div><div class="option-row"><label style="cursor:pointer;text-decoration:underline;font-size:12px;">Load live rating JSON<input type="file" accept=".json" data-hook="liveratingfile" style="display:none"></label></div><div class="option-row"><div class="option-label">Chat opacity</div><div class="option-value" data-hook="chatopacity-value">0.8</div><input class="slider" type="range" min="0.5" max="1" step="0.01" data-hook="chatopacity-range"></div><div>Chat background width:<select data-hook=\'chatbgmode\'><option>Full</option><option>Compact</option></select></div></div></div></div>';
 aa.$l = 0;
 P.N = '<div class=\'simple-dialog-view\'><div class=\'dialog basic-dialog\'><h1 data-hook=\'title\'></h1><p data-hook=\'content\'></p><div class=\'buttons\' data-hook=\'buttons\'></div></div></div>';
 Xa.N = '<div class=\'stats-view\'><div data-hook=\'graph\'></div></div>';

@@ -54,19 +54,20 @@ function RatingsInfo({ onClose }) {
 
           <h3>Supported profiles &amp; eligibility (model v1)</h3>
           <p>
-            Model <strong>v1</strong> currently supports five profiles, each using its own dedicated model
+            Model <strong>v1</strong> currently supports six profiles, each using its own dedicated model
             for replays opened from the HBRA server or TheHax links: <strong>3v3 Big</strong>,{' '}
             <strong>3v3 Futsal (EU)</strong>, <strong>3v3 Futsal (LatAm)</strong>,{' '}
-            <strong>4v4 Futsal (EU)</strong>, and <strong>4v4 Futsal (LatAm)</strong>. Matches on other
-            maps or formats are not rated.
+            <strong>4v4 Futsal (EU)</strong>, <strong>4v4 Futsal (LatAm)</strong>, and{' '}
+            <strong>5v5 Futsal (LatAm)</strong>. Matches on other maps or formats are not rated.
           </p>
-          <p>To keep ratings fair, a match must pass clean-match eligibility thresholds:</p>
+          <p>To keep ratings fair, a match must pass eligibility thresholds:</p>
           <ul>
             <li><strong>Minimum length:</strong> at least 2 minutes of active match time.</li>
-            <li><strong>Stable lineups:</strong> consistent 3v3 (Big / Futsal) or 4v4 (Futsal) teams for at least 90% of play (substitutions are allowed; players need at least 30 seconds on the pitch to receive a rating).</li>
+            <li><strong>Stable lineups:</strong> consistent 3v3 (Big or Futsal), 4v4 (Futsal), or 5v5 (Futsal LatAm) teams for at least 90% of active play, with at most 12 team changes.</li>
             <li><strong>Active play:</strong> no player AFK for 30 seconds or more, and at least 10 total kicks.</li>
-            <li><strong>Pauses:</strong> total pause time under 5 minutes.</li>
-            <li><strong>Normal play:</strong> no player with 3 or more own goals (under 5 total own goals) and under 20 total goals.</li>
+            <li><strong>Pause limit:</strong> total pause time under 5 minutes.</li>
+            <li><strong>Normal play:</strong> fewer than 3 own goals by a single player, fewer than 5 total own goals, and under 20 total goals.</li>
+            <li><strong>Minimum player time:</strong> players with less than 30 seconds (&lt;0.5 min) of active play are not rated (brief substitute appearances are hidden).</li>
             <li><strong>Single halves only:</strong> combined halves (&ldquo;Connect 2 halves&rdquo;) are not rated.</li>
           </ul>
 
