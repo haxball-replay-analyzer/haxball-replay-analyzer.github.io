@@ -29,6 +29,13 @@ $v4-link: #8fb4f5;
   height: calc(100% - 35px);
   overflow-y: auto;
   overflow-x: hidden;
+  z-index: 5;
+
+  // pod stroną z menu albo powtórką; stan i przewinięcie zostają
+  &.is-hidden {
+    left: -150%;
+    visibility: hidden;
+  }
 }
 
 .v4-home-main,
@@ -1391,9 +1398,16 @@ $v4-link: #8fb4f5;
   }
 }
 
-.v4-api-page {
-  .v4-back {
-    margin-left: auto;
+// Strona z samym tekstem (Ratings, Privacy): węższa kolumna, żeby wiersze dało się czytać.
+.v4-text-page {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+
+  h3 {
+    margin: 8px 0 0;
+    font-size: 16px;
+    color: #fff;
   }
 }
 

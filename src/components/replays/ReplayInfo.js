@@ -4,7 +4,6 @@ import MatchInfo, { listMatchProfile, RaceInfo } from "./MatchInfo";
 import { PROFILE_LABELS } from "../../ratings/client";
 import { checkParamsExp, search4Replays } from "../Home";
 import { setAddress } from "../../urlParams";
-import $ from 'jquery'
 import { setMainMode } from "../../slices/mainModeSlice";
 import { showOnly, listMessage, initialFilters } from "../../slices/replaysSlice";
 
@@ -43,11 +42,9 @@ function ReplayInfo(props) {
   function watchReplay() {
     // TD-055: link z `PublicId` (UUID); liczba tylko na schemacie bez UUID (archiwum przed migracją).
     const addURL = "?replayId=" + (replay.PublicId || replay.ReplayId);
-    setAddress(addURL);
+    setAddress(addURL, { push: true });
+    dispatch(setMainMode('home'));
     checkParamsExp('list');
-    $('#ReplaysList').animate({
-      left: '-150%',
-    }, { duration: 700, easing: 'swing', queue: false, complete: function () { dispatch(setMainMode('home')) } });
   }
 
   // B-46: klik w nick albo w mapę pokazuje tylko powtórki z tym nickiem / na tej mapie.

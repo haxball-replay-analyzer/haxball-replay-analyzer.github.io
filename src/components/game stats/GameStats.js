@@ -1,5 +1,6 @@
 import { useSelector, useDispatch } from "react-redux";
-import { setMainMode } from "../../slices/mainModeSlice";
+import { setMainMode, setRatingsInfoOpen } from "../../slices/mainModeSlice";
+import RatingsInfo from "../RatingsInfo";
 import { Component, useCallback, useEffect, useRef, useState } from "react";
 import PlayerStats from "./PlayerStats";
 import ThirdStats from "./ThirdStats";
@@ -548,6 +549,7 @@ function GameStats(props) {
           </label>
         </footer>
       </div>
+      {ratingsInfoOpen && <RatingsInfo onClose={() => dispatch(setRatingsInfoOpen(false))} />}
     </div>
   );
 }

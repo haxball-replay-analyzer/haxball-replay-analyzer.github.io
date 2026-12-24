@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { setMainMode } from "../../slices/mainModeSlice";
+import { PageClose } from "../Header";
 import {
   requestTracks, tracksTimedOut, selectTrack, sortTracks, filterTracks, TRACK_SORTS, RACING_TIMEOUT_MS, TRACKS_FRESH_MS
 } from "../../slices/replaysSlice";
@@ -48,11 +48,6 @@ function RacingPage() {
   useEffect(() => {
     if (racing.tracksLoadedAt !== null && racing.tracksLoadedAt !== loadedAtMount.current) reportServerAnswer();
   }, [racing.tracksLoadedAt]);
-
-  function close() {
-    dispatch(selectTrack(null));
-    dispatch(setMainMode('home'));
-  }
 
   const selected = racing.selectedTrack;
   const tracks = sortTracks(filterTracks(racing.tracks, query), sort);
@@ -158,10 +153,7 @@ function RacingPage() {
         <h1>Racing</h1>
         <ServerStatus variant="badge" />
         <div style={{ flex: '1 1 0' }}></div>
-        <button className="ghostButton" onClick={close}>
-          Close
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-        </button>
+        <PageClose />
       </div>
       <div className="racingBody">{body}</div>
     </div>

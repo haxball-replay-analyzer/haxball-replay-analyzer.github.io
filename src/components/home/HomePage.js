@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Changelog from "../changelog/Changelog";
 import PrivacyNote from "./PrivacyNote";
+import { onPlainClick } from "../../urlParams";
 import ApiTile from "./ApiTile";
 import Highlights, { timeAgo, TEAM_SHOWN } from "./Highlights";
 import ServerStatus from "../replays/ServerStatus";
@@ -347,7 +348,7 @@ function HomePage({
           <div className='v4-changelog'>
             <Changelog versions={3} items={2} />
           </div>
-          <a href='#changelog' className='v4-link-btn' onClick={ev => { ev.preventDefault(); onOpenChangelog(); }}>Full changelog</a>
+          <a href='#changelog' className='v4-link-btn' onClick={onPlainClick(onOpenChangelog)}>Full changelog</a>
           <p className='v4-contact'>
             Contact: Discord falafel96, you can find me at <a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>, or turbofalafel@gmail.com.
             Found a bug? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Report it on GitHub</a>.

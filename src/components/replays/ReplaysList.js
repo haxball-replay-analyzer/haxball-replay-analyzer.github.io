@@ -1,10 +1,9 @@
 import { useDispatch, useSelector } from "react-redux";
-import { setMainMode } from "../../slices/mainModeSlice";
-import $ from 'jquery'
+import { PageClose } from "../Header";
 import ReplayInfo from "./ReplayInfo";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import ReplaysFilters from "./ReplaysFilters";
-import ServerStatus, { reportServerAnswer, reportServerNoAnswer } from "./ServerStatus";
+import ServerStatus, { useServerStatus, reportServerAnswer, reportServerNoAnswer } from "./ServerStatus";
 import {
   setReplaysType, setLoadingMore, setPeriodState, setAllReplaysLoaded, listTimedOut, listMessage, RACING_TIMEOUT_MS
 } from "../../slices/replaysSlice";
@@ -15,33 +14,26 @@ const PERIODS = [['week', 'Week'], ['month', 'Month'], ['all-time', 'All-time']]
 // B-15: bez odpowiedzi serwera w tym czasie lista pokazuje stan „offline” (serwer milczy np. przy błędzie bazy).
 const LIST_TIMEOUT_MS = RACING_TIMEOUT_MS;
 
+let savedScroll = 0; // przewinięcie listy: „Wstecz” z odtwarzacza wraca w to samo miejsce
+
 function ReplaysList() {
 
   const dispatch = useDispatch();
   const replays = useSelector(state => state.replays.replays);
   const replaysType = useSelector(state => state.replays.type);
   const filters = useSelector(state => state.replays.filters);
-  var mainMode = useSelector(stats => stats.mainMode.value)
+  const { status } = useServerStatus();
   var replaysLoaded = useSelector(state => state.replays.loaded)
   const loadingMore = useSelector(state => state.replays.loadingMore)
   const allReplaysLoaded = useSelector(state => state.replays.allReplaysLoaded)
   const listTimedOutNow = useSelector(state => state.replays.listTimedOut)
   const listError = useSelector(state => state.replays.listError)
 
-  function callbackFn() {
-    dispatch(setMainMode('home'))
-  }
-
-  function closeReplays() {
-
-    $('.roomlist-view').animate({
-      left: '0%',
-    }, { duration: 700, easing: 'swing', queue: false });
-
-    $('#ReplaysList').animate({
-      left: '150%',
-    }, { duration: 700, easing: 'swing', queue: false, complete: callbackFn });
-  }
+  const scrollRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!replaysLoaded) savedScroll = 0;
+    else if (scrollRef.current) scrollRef.current.scrollTop = savedScroll;
+  }, [replaysLoaded]);
 
   // Zmiana rodzaju listy zostawia filtry (dawniej lista wracała bez filtrów).
   function changeReplaysType(type) {
@@ -70,6 +62,7 @@ function ReplaysList() {
   // Kolejne 10 przy końcu listy (dawniej `scrollTopMax`, który ma tylko Firefox).
   function handleScroll(ev) {
     const el = ev.currentTarget;
+    if (replaysLoaded) savedScroll = el.scrollTop;
     if (el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) loadMore();
   }
 
@@ -110,18 +103,6 @@ function ReplaysList() {
     search4Replays(listMessage(filters, replaysType));
   }
 
-  useEffect(() => {
-    if (mainMode === 'replays') {
-      $('.roomlist-view').animate({
-        left: '-150%',
-      }, { duration: 700, easing: 'swing', queue: false });
-
-      $('#ReplaysList').animate({
-        left: '50%',
-      }, { duration: 700, easing: 'swing', queue: false });
-    }
-  }, [mainMode])
-
   const nickFilter = filters.players.length > 0;
 
   return (
@@ -140,14 +121,12 @@ function ReplaysList() {
           </div>
         )}
         <div style={{ flex: '1 1 0' }}></div>
-        <button className="ghostButton" onClick={closeReplays} id="closeReplaysButton">
-          Close
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-        </button>
+        <PageClose />
       </div>
       <ReplaysFilters />
-      <ServerStatus onRetry={retryList} />
-      <div className="replaysContainer" onScroll={handleScroll}>
+      {/* Bez paska „Connecting…”: znikałby po połączeniu i przesuwał listę (jak TD-081). */}
+      {status !== 'connecting' && <ServerStatus onRetry={retryList} />}
+      <div className="replaysContainer" ref={scrollRef} onScroll={handleScroll}>
         {replaysLoaded ? (
           <>
             {filters.modes.length > 0 && (
@@ -170,7 +149,9 @@ function ReplaysList() {
             )}
             {allReplaysLoaded && list.length !== 0 && <div className="replaysCount">Found {list.length} replays with given filters</div>}
           </>
-        ) : listTimedOutNow ? (
+        ) : status === 'off' ? (
+          <div className="replaysEmpty">Public replays need the replay server.</div>
+        ) : listTimedOutNow || status === 'offline' ? (
           <div className="replaysEmpty">No answer from the replay server.</div>
         ) : listError ? (
           <div className="replaysEmpty">Could not load the replay list. Please try again.</div>

@@ -27,7 +27,7 @@ import { restoreSnapshot } from '@hbra/replay-core';
 import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 import { openTrimDialog } from './recorder/TrimDialog.js';
-import { setAddress, trackFeature } from './urlParams.js';
+import { trackFeature } from './urlParams.js';
 import {
   clearLiveRatingData,
   drawPlayerLiveRating,
@@ -284,9 +284,7 @@ function cleanupActiveChatDrag() {
   }
 }
 
-function resetReplay() {
-
-}
+var loadSeq = 0; // plik czytany w chwili zamknięcia powtórki nie idzie już do analizy
 
 function newReplay() {
   cameraPoint = null;
@@ -298,28 +296,14 @@ function newReplay() {
 }
 
 function bringReplayer() {
-  $('.top-section').animate({
-    left: 0,
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('.bottom-section').animate({
-    left: 0,
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('.replay-controls-view').animate({
-    left: 0,
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('.game-view > .buttons').css('pointer-events', 'auto').animate({
-    opacity: 1,
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('#loading-screen').animate({
-    left: '-150%',
-  }, { duration: 700, easing: 'swing', queue: false });
+  $('.top-section, .bottom-section, .replay-controls-view').css('left', 0);
+  $('.game-view > .buttons').css({ 'pointer-events': 'auto', opacity: 1 });
 }
 
 function leaveReplayer() {
+  var open = activeReplayer;
+  loadSeq++;
+  gameResources.pending = null;
   // posprzątaj aktywne przeciąganie czatu (gdy wyjście następuje w trakcie drag) i zresetuj metadane stylu
   cleanupActiveChatDrag();
   resetLiveRatingState();
@@ -345,30 +329,19 @@ function leaveReplayer() {
   followView.room = null;
   followView.toWorld = null;
   playSounds = false;
-  // powrót do listy: adres bez `?replayId=` / `?thehax=` poprzedniej powtórki
-  if (window.location.search !== '') setAddress(window.location.pathname);
+  $('.simple-dialog-view').css('left', '150%');
+  // odtwarzacz znika od razu; stronę główną pokazuje Home.js (onLeave)
+  if (null != open) A.i(open.je.de);
+}
 
-  $('.roomlist-view').animate({
-    left: 0,
-  }, { duration: 700, easing: 'swing', queue: false });
+// Home.js: zamknięcie powtórki bez przycisku „Leave” („Wstecz” w przeglądarce, wczytanie następnej).
+export function closeReplay() {
+  leaveReplayer();
+}
 
-  $('.top-section').animate({
-    left: '150%',
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('.bottom-section').animate({
-    left: '150%',
-  }, { duration: 700, easing: 'swing', queue: false });
-
-  $('.game-view > .buttons').css('pointer-events', 'none').animate({
-    opacity: 0,
-  }, { duration: 400, easing: 'swing', queue: false });
-
-  $('.replay-controls-view').animate({
-    left: '150%',
-  }, { duration: 700, easing: 'swing', queue: false, complete: function () { resetReplay() } });
-
-  $("#loading-screen").css('left', '150%')
+// Home.js: strona z menu zakrywa odtwarzacz, więc powtórka nie gra pod spodem.
+export function pauseReplay() {
+  if (null != activeReplayer && !isRecorderBusy() && activeReplayer.je.isPlaying()) activeReplayer.je.togglePlayback();
 }
 
 function bringSettings() {
@@ -1763,7 +1736,9 @@ export function handleFile(e) {
     var a = a.item(0),
       b = new FileReader;
     setCurrentReplayMeta({ name: a.name, lastModified: a.lastModified });
+    var seq = ++loadSeq;
     b.onload = function () {
+      if (seq !== loadSeq) return;
       if (b.result.byteLength < 3000000) replayerHooks.onUpload(b.result, a.name.slice(0, -5), a.lastModified);
       else replayerHooks.onMessage('This file is too big to be sent to server. But don\'t worry, you can still watch it offline.', 'darkgoldenrod', 7)
       if (b.result.byteLength > 50_000) {
@@ -2008,10 +1983,6 @@ function ha(a) {
   };
   this.fp = d.get('leave');
   this.fp.onclick = function () {
-    // A.i(c.de);
-    resetReplay = function () {
-      A.i(c.de);
-    }
     leaveReplayer();
   }
 }
@@ -5684,9 +5655,6 @@ u.replayError = function (e) {
     d.Va = function () {
       d.Va = null;
       // u.xb()
-      $('.simple-dialog-view').animate({
-        left: '150%',
-      }, { duration: 700, easing: 'swing', queue: false });
       leaveReplayer();
     }
   }
@@ -5961,9 +5929,11 @@ Vb.prototype = {
     updateTimingTower(this)
   },
   Bd: function (a) {
+    // klawisze należą do strony albo okna nad odtwarzaczem (Esc zamyka tylko to, co na wierzchu)
+    if (window.document.body.classList.contains('hbra-page-open') || window.document.getElementById('game-stats')) return;
     // skróty odtwarzacza (B-36): bez otwartego okna (ustawienia, statystyki, nagrywanie)
     var act = shortcutAction(a);
-    if (null != act && !this.j.Zo() && !window.document.getElementById('game-stats') && !isRecorderBusy()) {
+    if (null != act && !this.j.Zo() && !isRecorderBusy()) {
       // przycisk z fokusem (np. play po kliknięciu) kliknąłby się jeszcze raz po puszczeniu spacji
       a.target && 'BUTTON' === a.target.tagName && a.target.blur();
       runShortcut(act, playerShortcutTarget(this)) && a.preventDefault();

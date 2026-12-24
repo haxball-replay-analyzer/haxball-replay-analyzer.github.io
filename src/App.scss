@@ -184,7 +184,8 @@ table {
   border-radius: 5px;
   position: absolute;
   top: calc(50% - 7.5vh);
-  left: 100%;
+  left: 35vw;
+  z-index: 6;
 
   &>h1 {
     font-size: 20px;
@@ -663,7 +664,8 @@ table {
 // Wyśrodkowanie przez `translateX(-50%)`: animacja w ReplaysList.js przesuwa `left` do 50%.
 #ReplaysList {
   position: absolute;
-  left: 150%;
+  left: 50%;
+  z-index: 6;
   width: min(1224px, calc(100% - 56px));
   transform: translateX(-50%);
   height: calc(90% - 35px);
@@ -1728,7 +1730,7 @@ table {
   }
 }
 
-// Decyzja 4: okno „Privacy” otwierane z górnego paska, nad każdym widokiem.
+// Okno „How ratings work” nad Game Stats.
 .privacy-overlay {
   position: fixed;
   inset: 0;
@@ -2118,6 +2120,59 @@ table {
   top: 0px;
   bottom: 0px;
   width: 100%
+}
+
+// Jedno przejście dla całej strony (decyzja 67): strony z menu, strona główna po powrocie, ekrany wczytywania, odtwarzacz.
+#ReplaysList,
+#RacingPage,
+.v4-mode-page,
+.loading,
+.game-view,
+.privacy-overlay,
+.v4-home:not(.is-hidden) {
+  animation: page-in 150ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+// Strona z menu zakrywa odtwarzacz i jego okna (stan zostaje).
+.hbra-page-open {
+
+  .game-view,
+  .settings-view,
+  .hbra-clip-backdrop {
+    visibility: hidden !important;
+  }
+}
+
+// Zamknięcie strony z menu (PageClose w Header.js)
+.pageClose {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid #3a4952;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  font-family: 'Open Sans', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: #222d33;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #ffdb72;
+    outline-offset: 2px;
+  }
 }
 
 // Wejście strony (B-61): krótkie, w CSS; każda dłuższa animacja to czekanie na gotową stronę.

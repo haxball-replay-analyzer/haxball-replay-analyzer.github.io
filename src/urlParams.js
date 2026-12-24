@@ -147,6 +147,16 @@ export function highlightWatchSearch(item) {
   return '?' + params.toString();
 }
 
+// ---- Strony z menu (decyzja 67) ----
+
+export const PAGES = ['replays', 'racing', 'api', 'discord', 'changelog', 'ratings', 'privacy'];
+
+// Kotwica adresu → tryb: `#api` → 'api', brak kotwicy albo nieznana → 'home'.
+export function modeFromHash(hash) {
+  const name = String(hash || '').replace(/^#/, '').toLowerCase();
+  return PAGES.includes(name) ? name : 'home';
+}
+
 // ---- Adres strony a Google Analytics (B-43, B-66, TD-087) ----
 // Adres ma nick (`follow`) i link powtórki (`replayId`, `thehax`), a Google Analytics bierze go sam do każdego
 // zdarzenia. Dlatego: adres dla GA jest zawsze czyszczony (startAnalytics, trackPage), a adres strony zmienia tylko
@@ -154,14 +164,13 @@ export function highlightWatchSearch(item) {
 
 const ANALYTICS_ID = 'UA-167792567-1'; // przekazuje dane do GA4 (Connected Site Tag)
 const ANALYTICS_HOSTS = ['haxball-replay-analyzer.com', 'www.haxball-replay-analyzer.com']; // nie z localhost
-const ANALYTICS_PAGES = ['replays', 'racing', 'api', 'discord', 'changelog', 'ratings', 'privacy'];
 let analyticsOn = false;
 let trackedPage = '/';
 const trackedFeatures = new Set(); // funkcje użyte przy bieżącej powtórce
 
 // Widok strony → ścieżka w GA; odtwarzacz i „Game Stats” to strona główna (mają własne zdarzenia).
 export function analyticsPath(page) {
-  return ANALYTICS_PAGES.includes(page) ? '/' + page : '/';
+  return PAGES.includes(page) ? '/' + page : '/';
 }
 
 // Adres dla GA: podstrona z kotwicy (`#racing` → `/racing`), z parametrów tylko kampania (`utm_*`, `gclid`).
@@ -184,13 +193,15 @@ export function analyticsUrl(href) {
 // Raz, przed startem aplikacji. Skrypt Google wczytujemy dopiero po `set`: po wczytaniu sam wysyła page_view.
 // `set` działa na wszystkie zdarzenia; parametry w `config` nie dochodzą do GA4 (sprawdzone 2026-12-24).
 export function startAnalytics() {
+  // „Wstecz”, „Dalej” i ręczna zmiana kotwicy: obsługuje je Home.js, a tag Google ich nie widzi (wysłałby pełny adres).
+  // Ten nasłuch musi być pierwszy, więc jest tu, przed skryptem Google, na każdym adresie (także localhost).
+  window.addEventListener('popstate', ev => { ev.stopImmediatePropagation(); navigationHandler(); });
+  window.addEventListener('hashchange', ev => ev.stopImmediatePropagation());
   if (!ANALYTICS_HOSTS.includes(window.location.hostname)) return;
   analyticsOn = true;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); }; // tag Google czyta obiekt `arguments`, nie tablicę
   trackedPage = analyticsPath(window.location.hash.slice(1).toLowerCase());
-  // „Wstecz” po zmianie adresu: tag Google wysłałby page_view z pełnym adresem. Strona nie używa popstate.
-  window.addEventListener('popstate', ev => ev.stopImmediatePropagation());
   const page = { page_location: analyticsUrl(window.location.href) };
   if (document.referrer) page.page_referrer = analyticsUrl(document.referrer);
   window.gtag('set', page);
@@ -204,9 +215,35 @@ export function startAnalytics() {
 
 // Jedyna droga zmiany adresu strony. Tag Google podmienia `history.pushState` i `replaceState`, żeby wysyłać
 // page_view z pełnym adresem; metody z prototypu go omijają.
-export function setAddress(url, { push = false, state = null } = {}) {
+// Wpis historii pamięta, która powtórka była wtedy otwarta (`replay`, 0 = żadna): po „Wstecz” Home.js wie, czy
+// odtwarzacz zostaje. Potrzebne dla plików z dysku, które nie mają adresu.
+let openReplay = 0;
+let navigationHandler = function () { };
+
+export function setAddress(url, { push = false } = {}) {
   const method = push ? 'pushState' : 'replaceState';
-  window.History.prototype[method].call(window.history, state, '', url);
+  window.History.prototype[method].call(window.history, { replay: openReplay }, '', url);
+}
+
+export function setOpenReplay(id) {
+  openReplay = id;
+}
+
+export function getOpenReplay() {
+  return openReplay;
+}
+
+export function setNavigationHandler(fn) {
+  navigationHandler = fn;
+}
+
+// Klik w link strony; Ctrl, Shift i Cmd zostają przeglądarce (nowa karta, nowe okno).
+export function onPlainClick(action) {
+  return function (ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    action();
+  };
 }
 
 export function trackEvent(name, params) {

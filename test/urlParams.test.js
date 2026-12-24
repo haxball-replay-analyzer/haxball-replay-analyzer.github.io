@@ -190,3 +190,31 @@ describe('Google Analytics (B-66, TD-087)', () => {
     assert.deepEqual(raw, []);
   });
 });
+
+describe('page address (decision 67)', () => {
+  it('maps the hash of every menu page to its mode, anything else to home', async () => {
+    const { PAGES, modeFromHash } = await load();
+    for (const page of PAGES) assert.equal(modeFromHash('#' + page), page);
+    assert.equal(modeFromHash('#API'), 'api');
+    for (const hash of ['', '#', '#home', '#stats', '#nope', undefined]) assert.equal(modeFromHash(hash), 'home');
+  });
+
+  it('keeps the number of the open replay in every history entry', async () => {
+    const { setAddress, setOpenReplay } = await load();
+    const calls = [];
+    class History {
+      pushState(state, _, url) { calls.push(['push', state, url]); }
+      replaceState(state, _, url) { calls.push(['replace', state, url]); }
+    }
+    globalThis.window = { History, history: new History() };
+    try {
+      setOpenReplay(7);
+      setAddress('/#api', { push: true });
+      setOpenReplay(0);
+      setAddress('/');
+    } finally {
+      delete globalThis.window;
+    }
+    assert.deepEqual(calls, [['push', { replay: 7 }, '/#api'], ['replace', { replay: 0 }, '/']]);
+  });
+});

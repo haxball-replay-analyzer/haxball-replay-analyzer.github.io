@@ -1,11 +1,12 @@
 import { useDispatch } from "react-redux";
-import { setPrivacyOpen } from "../slices/mainModeSlice";
+import { setMainMode } from "../slices/mainModeSlice";
+import { onPlainClick } from "../urlParams";
+import { PageClose } from "./Header";
 import { DISCORD_INVITE_URL } from "./home/ApiTile";
 
 // B-55: podstrona `#discord` o bocie: przykład odpowiedzi, sposoby użycia, ustawienia, uprawnienia i dopiero tu
 // przycisk dodania do serwera. Kod HBRA, MIT.
 // Obraz karty (public/discord-card.png) rysuje kod bota ze zmyślonych danych; wiadomość wokół niego to HTML bez działających przycisków.
-//   onBack  powrót na stronę główną
 
 const BASE = import.meta.env.BASE_URL || '/';
 const CARD_ALT = 'Match card: Red 3 : 2 Blue, with goal scorers and times, possession, shots, passes and kicks of both teams, and a table of players with ratings.';
@@ -62,13 +63,8 @@ function ExampleReply() {
   );
 }
 
-function DiscordPage({ onBack }) {
+function DiscordPage() {
   const dispatch = useDispatch();
-
-  function openPrivacy(ev) {
-    ev.preventDefault();
-    dispatch(setPrivacyOpen(true));
-  }
 
   return (
     <div className='v4-mode-page v4-api-page'>
@@ -77,7 +73,7 @@ function DiscordPage({ onBack }) {
           <section className='v4-panel v4-dc-intro'>
             <div className='v4-panel-head'>
               <h2 className='v4-panel-title'>Discord bot</h2>
-              <button type='button' className='v4-btn v4-back' onClick={onBack}>Back</button>
+              <PageClose />
             </div>
             <p>Give the bot a HaxBall replay (.hbr2) and it answers in the channel with a match card: score, goals, team stats, players and their ratings, plus a link to watch the replay.</p>
             {DISCORD_INVITE_URL && (
@@ -103,7 +99,7 @@ function DiscordPage({ onBack }) {
           <section className='v4-panel v4-dc-privacy'>
             <h2 className='v4-panel-title'>Permissions and privacy</h2>
             <Rows items={PERMISSIONS} />
-            <p>The bot uses only the replay you give it and does not read the other messages on your server. Files up to 10 MB work; those up to 3 MB are also saved on HBRA and get a link to the player. The person who sent a replay and the moderators can delete it. <a href='#privacy' onClick={openPrivacy}>Privacy</a></p>
+            <p>The bot uses only the replay you give it and does not read the other messages on your server. Files up to 10 MB work; those up to 3 MB are also saved on HBRA and get a link to the player. The person who sent a replay and the moderators can delete it. <a href='#privacy' onClick={onPlainClick(() => dispatch(setMainMode('privacy')))}>Privacy</a></p>
           </section>
         </div>
       </div>

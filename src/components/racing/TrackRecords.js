@@ -27,9 +27,9 @@ export function formatRecordDate(value) {
 export function watchReplay(publicId, dispatch, opts) {
   const url = watchReplayUrl(publicId, opts);
   if (!url) return;
-  setAddress(url);
-  checkParamsExp('track_record');
+  setAddress(url, { push: true });
   dispatch(setMainMode('home'));
+  checkParamsExp('track_record');
 }
 
 function Flag({ country }) {
@@ -80,6 +80,7 @@ function TrackRecords({ trackHash }) {
     dispatch(showOnly({ players }));
     dispatch(setReplaysType('latest'));
     search4Replays(listMessage({ ...initialFilters, players }, 'latest'));
+    dispatch(setMainMode('replays'));
   }
 
   const shown = showAll ? records : records.slice(0, TRACK_RECORDS_SHOWN);

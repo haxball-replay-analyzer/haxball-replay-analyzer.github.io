@@ -3,10 +3,12 @@ import { useDispatch } from 'react-redux';
 import { setMainMode, setVersion } from '../../slices/mainModeSlice.js';
 import { useEffect } from 'react';
 import { DISCORD_INVITE_URL } from '../home/ApiTile.js';
+import { onPlainClick } from '../../urlParams.js';
+import { PageClose } from '../Header.js';
 
 function DiscordPageLink() {
   const dispatch = useDispatch();
-  return <a href='#discord' onClick={ev => { ev.preventDefault(); dispatch(setMainMode('discord')); }}>How it works</a>;
+  return <a href='#discord' onClick={onPlainClick(() => dispatch(setMainMode('discord')))}>How it works</a>;
 }
 
 const changelog = [
@@ -16,6 +18,7 @@ const changelog = [
     changes: [
       'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment in the replay)',
       'New logo: the same picture in the top bar, on the browser tab and in the installed app',
+      'Every item in the top menu is now a page with its own link, and the Back button of your browser works: go back from a replay to the list, or from a page to your replay',
       'Cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
       'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
@@ -510,14 +513,14 @@ function Changelog({ versions = changelog.length, items = Infinity }) {
 }
 
 // Podstrona `#changelog` („Full changelog” na stronie głównej): wszystkie wersje na szerokość strony.
-export function ChangelogPage({ onBack }) {
+export function ChangelogPage() {
   return (
     <div className='v4-mode-page v4-api-page'>
       <div className='v4-api-inner v4-cl-inner'>
         <section className='v4-panel'>
           <div className='v4-panel-head'>
             <h2 className='v4-panel-title'>Changelog</h2>
-            <button type='button' className='v4-btn v4-back' onClick={onBack}>Back</button>
+            <PageClose />
           </div>
           <ol className='v4-cl-list'>
             {changelog.map(change => (
