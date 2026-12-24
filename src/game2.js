@@ -27,6 +27,7 @@ import { restoreSnapshot } from '@hbra/replay-core';
 import { drawPreview, frameIndexAt, framePreviewSupported } from './player/framePreview.js';
 import { runShortcut, shortcutAction } from './player/shortcuts.js';
 import { openTrimDialog } from './recorder/TrimDialog.js';
+import { setAddress, trackFeature } from './urlParams.js';
 import {
   clearLiveRatingData,
   drawPlayerLiveRating,
@@ -54,6 +55,8 @@ var replayerHooks = {
   onProgress: function (fraction) { }, // postęp analizy 0..1 (ekran „Analyzing...”)
   onShowStats: function (element, info) { }, // info.played: czy od otwarcia odtwarzacza ktoś kliknął „play” (B-43)
   onPlayerOpened: function () { }, // odtwarzacz z nową powtórką jest na ekranie (B-43)
+  onFirstPlay: function () { }, // pierwsze „play” w tej powtórce (B-66)
+  onReplayError: function (reason) { }, // powtórka się nie otworzyła: 'bad_version', 'too_long', 'download_failed', 'analysis_failed'
   onUpload: function (bytes, name, lastModified) { },
   onMessage: function (message, color, seconds) { },
   onLeave: function () { },
@@ -343,7 +346,7 @@ function leaveReplayer() {
   followView.toWorld = null;
   playSounds = false;
   // powrót do listy: adres bez `?replayId=` / `?thehax=` poprzedniej powtórki
-  if (window.location.search !== '') window.history.replaceState(null, null, window.location.pathname);
+  if (window.location.search !== '') setAddress(window.location.pathname);
 
   $('.roomlist-view').animate({
     left: 0,
@@ -792,6 +795,13 @@ function discUnderCursor(e) {
   return hit(room.K.ta.F[0]) ? 0 : null
 }
 
+// playedSinceOpen (B-43) i jedno zdarzenie na powtórkę (B-66)
+function markPlayed() {
+  if (playedSinceOpen) return;
+  playedSinceOpen = true;
+  replayerHooks.onFirstPlay();
+}
+
 function setPlayerToFollow(id) {
   playerToFollow = id;
   followNick = null;
@@ -837,6 +847,7 @@ function getCanvas(a) {
     } else {
       var id = discUnderCursor(e);
       if (null != id) setPlayerToFollow(id);
+      if (id) trackFeature('follow_player');
     }
     updateCanvasCursor(e.shiftKey);
   }
@@ -1060,6 +1071,7 @@ function recorderPlayer(b) {
 function openClipDialog() {
   var b = activeReplayer;
   if (null == b || null != clipDialog || null != captureActive) return;
+  trackFeature('clip_dialog');
   clipDialog = openTrimDialog(recorderPlayer(b), {
     onClose: function () { clipDialog = null }
   });
@@ -1292,6 +1304,7 @@ function createTimingTower(b) {
 
 // klik w wiersz tabeli: Player To Follow na tym kierowcy (klucz z rdzenia: nick albo „nick (2)”)
 function followDriverKey(driverKey) {
+  trackFeature('follow_player');
   var rep = activeReplayer && activeReplayer.ya ? activeReplayer.ya : null;
   var pl = rep ? findRoomPlayer(rep.T.I, driverKey) : null;
   if (null != pl) {
@@ -1502,7 +1515,8 @@ function aa(a) {
   var follow = l.get('follow');
   follow.onchange = function () {
     if ('fixed' === follow.value) return; // pinned point already active
-    setPlayerToFollow(Number(follow.value) || 0)
+    setPlayerToFollow(Number(follow.value) || 0);
+    if (Number(follow.value)) trackFeature('follow_player')
   };
   this.nd = l.get('close');
   var t = [
@@ -1929,14 +1943,14 @@ function ha(a) {
   this.startPlayback = function () {
     if (!e) {
       e = !0;
-      playedSinceOpen = !0;
+      markPlayed();
       setPlayIcon();
       b();
     }
   };
   d.get('play').onclick = function () {
     e = !e;
-    e && (playedSinceOpen = !0);
+    e && markPlayed();
     setPlayIcon();
     b()
   };
@@ -5618,6 +5632,7 @@ u.analysisDone = function (a, result) {
 };
 // komunikat i powrót z ekranu „Analyzing...” do listy
 u.resourcesFailed = function () {
+  replayerHooks.onReplayError('download_failed');
   replayerHooks.onMessage(RESOURCES_ERROR_MESSAGE, 'darkred', 10);
   leaveReplayer()
 };
@@ -5647,6 +5662,7 @@ u.openPlayer = function (a) {
 u.replayError = function (e) {
   var a;
   var c = e instanceof q ? e.Ta : e;
+  replayerHooks.onReplayError(c instanceof Kb ? 'bad_version' : c && ('replay_too_long' === c.code || 'replay_too_large' === c.code) ? 'too_long' : 'analysis_failed');
   if (c instanceof Kb) a = new P('Incompatible replay version', 'The replay file is of a different version. You can open simple player, without stats', [
     'Open player',
     'Cancel'

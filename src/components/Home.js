@@ -18,7 +18,7 @@ import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
 import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList } from "../ratings/client";
-import { parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
+import { trackEvent, trackPage, resetFeatures, setAddress, parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
 import DropZone from "./home/DropZone";
@@ -43,16 +43,20 @@ var waitingForStats = true;
 var waitingForSocket = true;
 var replayIdToSend;
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
-var loadedFromPastedLink = false; // B-38: odróżnia link wklejony w pole na stronie głównej w GA4
+// Skąd gość otworzył powtórkę (B-38, B-66): 'file', 'list', 'link' (adres strony), 'pasted_link', 'highlight',
+// 'track_record' albo 'thehax' (adres strony z `?thehax=`). Tylko do GA4.
+var replayOrigin = 'link';
+var replayMode = 'none'; // 'football', 'futsal', 'racing' albo 'none' (bez meczu); do GA4
 var listedForUpload = true; // B-13, decyzja 25: stan pola „Don't add this replay to the public list” przy wczytaniu pliku
 
-// Pomiar w Google Analytics (B-43): czy po wczytaniu powtórki gość od razu otwiera „Game Stats”.
-// Tylko źródło, czas i to, czy puścił odtwarzanie; bez nicków i nazw plików.
+// Pomiar w Google Analytics (B-43, B-66): skąd jest powtórka, czy gość ją puszcza, czy otwiera „Game Stats”
+// i dlaczego wczytanie się nie udało. Bez nicków i nazw plików.
 var playerOpenedAt = null; // Date.now() otwarcia odtwarzacza z bieżącą powtórką
 var statsOpenedSinceLoad = false; // liczymy tylko pierwsze otwarcie statystyk na powtórkę
 
-function trackEvent(name, params) {
-  if (typeof window.gtag === 'function') window.gtag('event', name, params);
+// reason: 'not_replay', 'bad_version', 'not_found', 'server_offline', 'download_failed', 'too_long', 'analysis_failed'
+function trackReplayError(reason) {
+  trackEvent('replay_error', { reason, source: replayOrigin });
 }
 
 const SOCKET_URL = resolveSocketUrl(import.meta.env); // null: bez serwera
@@ -233,9 +237,11 @@ function Home() {
     const hash = window.location.hash;
     const wanted = HASH_MODES.includes(mainMode) ? `#${mainMode}` : '';
     if (hash !== wanted && (wanted || HASH_MODES.includes(hash.slice(1)))) {
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${wanted}`);
+      setAddress(`${window.location.pathname}${window.location.search}${wanted}`, { state: window.history.state });
     }
   }, [mainMode, replayActive]);
+  const infoPage = useSelector(state => state.mainMode.privacyOpen ? 'privacy' : state.mainMode.ratingsInfoOpen ? 'ratings' : null);
+  useEffect(() => trackPage(infoPage || mainMode), [infoPage, mainMode]);
   const serverStatus = useServerStatus();
   const serverOnline = SOCKET_URL !== null && serverStatus.online;
   // Plik pójdzie na serwer: serwer ustawiony i połączenie otwarte albo w trakcie (zamknięte = nic nie wysyłamy).
@@ -286,7 +292,7 @@ function Home() {
     // console.log(x);
     if (x.header === 'insertedReplayId') {
       // Link tylko z `publicId` (TD-055); `id` (wewnętrzny numer) zostaje w setStats i zmianach autora.
-      window.history.pushState(null, null, replayLink(x.publicId, x.id));
+      setAddress(replayLink(x.publicId, x.id), { push: true });
       const targetId = x.publicId || x.id;
       activeUploadedPublicIdRef.current = targetId;
       setReplayId(x.id);
@@ -308,6 +314,7 @@ function Home() {
       const version = unsupportedVersionOf(replayParts[0]);
       replayParts = [];
       hideDownloadingScreen();
+      trackReplayError('bad_version');
       openModal(unsupportedVersionMessage(version), 'darkgoldenrod', 10);
     } else if (x.header === 'replaySent') {
       replaySource = 'server';
@@ -417,6 +424,7 @@ function Home() {
       applyClips(clips !== null && clips.length > 0 ? clips : null);
     } else if (x.header === 'invalidLink') {
       hideDownloadingScreen();
+      trackReplayError('not_found');
       openModal('Invalid link - replay with given ID doesn\'t exist', 'darkgoldenrod', 4)
     } else if (x.header === 'next10 stats') {
       if (x.error === 'list_failed') {
@@ -466,15 +474,18 @@ function Home() {
     }
   }
 
-  // Wołane raz przy wejściu na stronę i z listy powtórek (ReplayInfo ustawia `?replayId=`).
-  function checkParams() {
+  // Wołane raz przy wejściu na stronę i po ustawieniu `?replayId=` (lista, Highlights, rekordy torów, wklejony link).
+  function checkParams(origin = null) {
     const param = readReplayParam();
     if (param === null) return;
+    replayOrigin = origin || (param.kind === 'thehax' ? 'thehax' : 'link');
     if (param.kind === 'invalid') {
+      trackReplayError('not_found');
       openModal('Invalid replay ID format', 'darkgoldenrod', 4);
     } else if (param.kind === 'thehax') {
       loadFromTheHax(param.uuid);
     } else if (SOCKET_URL === null) {
+      trackReplayError('server_offline');
       openModal('Replay server is temporarily offline.', 'darkgoldenrod', 4);
     } else {
       const ws = getWebSocket();
@@ -498,7 +509,6 @@ function Home() {
   }
 
   function hideDownloadingScreen() {
-    loadedFromPastedLink = false;
     setReplayActive(false);
     $(function () {
       $('#downloading-screen').animate({
@@ -531,10 +541,12 @@ function Home() {
     fetch(`https://replay.thehax.pl/${uuid}/download`)
       .then(response => {
         if (!response.ok) {
+          trackReplayError('not_found');
           openModal('Replay not found', 'darkred', 4);
           return null;
         }
         if (response.headers.get('content-length') === '0') {
+          trackReplayError('not_found');
           openModal('Replay is empty', 'darkred', 4);
           return null;
         }
@@ -546,18 +558,23 @@ function Home() {
       })
       .then(data => {
         if (data === null || data.byteLength === 0) {
-          if (data !== null) openModal('Replay is empty', 'darkred', 4);
+          if (data !== null) {
+            trackReplayError('not_found');
+            openModal('Replay is empty', 'darkred', 4);
+          }
           hideDownloadingScreen();
           return;
         }
         // Dla nieistniejącej powtórki thehax.pl odpowiada stroną HTML ze statusem 200; plik .hbr2 zaczyna się od „HBR2”.
         if (!isHbr2(data)) {
+          trackReplayError('not_found');
           openModal('Replay not found', 'darkred', 4);
           hideDownloadingScreen();
           return;
         }
         const badVersion = unsupportedVersionOf(data);
         if (badVersion !== null) {
+          trackReplayError('bad_version');
           openModal(unsupportedVersionMessage(badVersion), 'darkgoldenrod', 10);
           hideDownloadingScreen();
           return;
@@ -580,6 +597,7 @@ function Home() {
       })
       .catch(err => {
         console.error('Błąd podczas pobierania danych:', err);
+        trackReplayError('download_failed');
         openModal('Error: Can\'t download the replay. Try again later.', 'darkred', 4);
         hideDownloadingScreen();
       });
@@ -611,21 +629,24 @@ function Home() {
 
   showReplaysExp = showReplays;
 
-  function gaSource() {
-    return loadedFromPastedLink ? 'pasted_link' : (replaySource || 'unknown');
-  }
-
   function playerOpenedExp() {
     playerOpenedAt = Date.now();
     statsOpenedSinceLoad = false;
-    trackEvent('replay_loaded', { source: gaSource() });
+    resetFeatures();
+    trackEvent('replay_loaded', { source: replayOrigin, replay_mode: replayMode });
+  }
+
+  function firstPlayExp() {
+    trackEvent('replay_played', { source: replayOrigin, replay_mode: replayMode });
   }
 
   function showStatsExp(elStyle, info) {
     if (playerOpenedAt !== null && !statsOpenedSinceLoad) {
       statsOpenedSinceLoad = true;
       trackEvent('stats_opened', {
-        source: gaSource(),
+        source: replayOrigin,
+        replay_mode: replayMode,
+        opened_by: 'click', // 'auto' dla opcji B-65
         seconds_since_load: Math.round((Date.now() - playerOpenedAt) / 1000),
         played_before: info && info.played ? 'yes' : 'no'
       });
@@ -655,6 +676,7 @@ function Home() {
   // B-44: każda wczytana powtórka (plik, serwer, thehax.pl) dopisuje swój tryb do historii w przeglądarce.
   function rememberReplayMode(validStats, race) {
     const isRace = Boolean(race && race.detection && race.detection.mode === 'racing');
+    replayMode = 'none';
     if (!isRace && validStats.length === 0) return;
     const mode = modeOfReplay({
       isRace,
@@ -662,6 +684,7 @@ function Home() {
       bgTypes: validStats.map(m => m.stadiumSummary?.bgType || m.stadium?.bg?.type || null),
       ballRadii: validStats.map(m => m.stadiumSummary?.ballRadius ?? null)
     });
+    replayMode = mode;
     setModeState(prev => {
       const next = recordReplay(prev, mode);
       saveState(browserStorage(), next);
@@ -811,7 +834,7 @@ function Home() {
 
   // Serwer ma już ten plik (`alreadyUploaded` po wysyłce albo `duplicate` przed nią, TD-023): przejście do niego.
   function showAlreadyUploaded(x) {
-    window.history.pushState(null, null, replayLink(x.publicId, x.replayId));
+    setAddress(replayLink(x.publicId, x.replayId), { push: true });
     // Serwer usunął świeżą kopię; oryginał należy do innego połączenia, więc zmian autora nie zapisze.
     setReplayId(null);
     const targetId = x.publicId || x.replayId;
@@ -883,6 +906,8 @@ function Home() {
   configureReplayer({
     onShowStats: showStatsExp,
     onPlayerOpened: playerOpenedExp,
+    onFirstPlay: firstPlayExp,
+    onReplayError: trackReplayError,
     onStats: setGameStatsExp,
     onRaceStats: setRaceStatsExp,
     onPlayerList: setPlayerListExp,
@@ -893,13 +918,12 @@ function Home() {
     onProgress: setAnalysisProgress,
     onLeave: () => {
       cancelRatingsFetch();
-      loadedFromPastedLink = false;
       setReplayActive(false);
     },
     onReplayReady: applyViewParams // U1: odtwarzacz woła raz po wczytaniu powtórki (pakiet ODTW)
   });
-  checkParamsExp = function () {
-    checkParams();
+  checkParamsExp = function (origin) {
+    checkParams(origin);
   }
 
   // B-03, B-04 (U1): `?follow=<nick>&t=<tick|mm:ss>` po wczytaniu powtórki (z linku, z listy i z pliku z dysku).
@@ -923,22 +947,24 @@ function Home() {
   // B-53: ta sama droga dla pliku z przycisku i upuszczonego na stronę (`File`, nie zdarzenie).
   async function handleIncomingFile(file) {
     if (!file) return false;
+    replayOrigin = 'file';
     // TD-067: najpierw nagłówek (12 bajtów). Inny plik: komunikat i zostajemy na stronie głównej.
     const head = await file.slice(0, 12).arrayBuffer().catch(() => null);
     if (head === null || !isReplayFile(head)) {
+      trackReplayError('not_replay');
       openModal(NOT_A_REPLAY_MESSAGE, 'darkgoldenrod', 6);
       return false;
     }
     // B-12: wersja spoza 1–3: komunikat; plik nie idzie ani do analizy, ani na serwer
     const badVersion = unsupportedVersionOf(head);
     if (badVersion !== null) {
+      trackReplayError('bad_version');
       openModal(unsupportedVersionMessage(badVersion), 'darkgoldenrod', 10);
       return false;
     }
 
     setReplayActive(true);
     replaySource = 'file';
-    loadedFromPastedLink = false;
     listedForUpload = !unlisted; // stan pola w chwili wczytania; późniejsza zmiana dotyczy następnego pliku
     activeServerReplayIdRef.current = null;
     activeThehaxUuidRef.current = null;
@@ -953,7 +979,7 @@ function Home() {
     // Adres nie może wskazywać poprzedniej powtórki (np. gdy serwer odrzuci ten plik, `uploadRejected`);
     // parametry widoku `follow` i `t` zostają (U1).
     const search = searchWithoutReplay(window.location.search);
-    if (window.location.search !== search) window.history.replaceState(null, null, window.location.pathname + search);
+    if (window.location.search !== search) setAddress(window.location.pathname + search);
     waitingForSocket = true;
     waitingForStats = true;
 
@@ -982,20 +1008,21 @@ function Home() {
   function openLink(text) {
     const search = replaySearchFromLink(text);
     if (search === null) return false;
-    loadedFromPastedLink = true;
-    window.history.replaceState(null, null, window.location.pathname + search);
-    checkParams();
+    setAddress(window.location.pathname + search);
+    checkParams('pasted_link');
     return true;
   }
 
-  function watchHighlight(item) {
+  // origin: 'highlight' (karta „Highlights”) albo 'list' (wiersz „Public replays”)
+  function watchFromHome(item, origin) {
     if (serverStatus.status === 'offline') { // klipy i listy zostają na stronie po zerwaniu połączenia
+      replayOrigin = origin;
+      trackReplayError('server_offline');
       openModal('Replay server is temporarily offline.', 'darkgoldenrod', 4);
       return;
     }
-    loadedFromPastedLink = false;
-    window.history.replaceState(null, null, window.location.pathname + highlightWatchSearch(item));
-    checkParams();
+    setAddress(window.location.pathname + highlightWatchSearch(item));
+    checkParams(origin);
   }
 
   // B-36: plik .hbr2 otwarty z systemu w zainstalowanej aplikacji (manifest.json, file_handlers).
@@ -1125,7 +1152,8 @@ function Home() {
           serverState={SOCKET_URL === null ? 'off' : serverStatus.status}
           highlights={highlights}
           highlightClips={serverHighlights}
-          onWatchHighlight={watchHighlight}
+          onWatchHighlight={item => watchFromHome(item, 'highlight')}
+          onOpenReplay={item => watchFromHome(item, 'list')}
           mostViewed={mostViewed}
           onLoadMostViewed={loadMostViewed}
           onShowReplays={showReplays}
@@ -1144,7 +1172,7 @@ function Home() {
               modeReplays={modeReplays}
               onOverride={changeModeOverride}
               onAction={segmentAction}
-              onOpenReplay={watchHighlight}
+              onOpenReplay={item => watchFromHome(item, 'list')}
               onOpenTrack={openTrack}
               onOpenRatings={() => dispatch(setRatingsInfoOpen(true))}
             />

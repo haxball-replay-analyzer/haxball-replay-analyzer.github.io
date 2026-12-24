@@ -160,3 +160,33 @@ describe('highlightWatchSearch & clip playback', () => {
     assert.equal(steps, 240);
   });
 });
+
+describe('Google Analytics (B-66, TD-087)', () => {
+  const site = 'https://haxball-replay-analyzer.com/';
+
+  it('keeps nicks and replay links out of the address sent to GA', async () => {
+    const { analyticsUrl } = await load();
+    assert.equal(analyticsUrl(site + '?replayId=abc&follow=Nick&t=1:30&utm_source=discord_bot'), site + '?utm_source=discord_bot');
+    assert.equal(analyticsUrl(site + '?thehax=abc&unknown=Nick#racing'), site + 'racing');
+    assert.equal(analyticsUrl(site + '#Nick'), site);
+    assert.equal(analyticsUrl(''), '');
+  });
+
+  it('knows only the public pages', async () => {
+    const { analyticsPath } = await load();
+    assert.equal(analyticsPath('racing'), '/racing');
+    assert.equal(analyticsPath('stats'), '/');
+    assert.equal(analyticsPath('home'), '/');
+  });
+
+  // Tag Google wysyła page_view z pełnym adresem przy każdym history.pushState / replaceState.
+  it('changes the address only through setAddress', () => {
+    const { readdirSync, readFileSync } = require('node:fs');
+    const path = require('node:path');
+    const src = path.join(__dirname, '..', 'src');
+    const raw = readdirSync(src, { recursive: true })
+      .filter(f => /\.js$/.test(f) && !f.startsWith('vendor'))
+      .filter(f => /history\.(push|replace)State\(|location\.(hash|search)\s*=[^=]/.test(readFileSync(path.join(src, f), 'utf8')));
+    assert.deepEqual(raw, []);
+  });
+});

@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { selectRaceDriver, selectRaceSession } from '../../slices/gameStatsSlice';
 import { seekToTick } from '../../game2';
+import { trackEvent } from '../../urlParams';
 import { LapTimeChart, PositionChart, formatDeltaMs, formatGapMs, formatLapMs } from './RaceCharts';
 import RaceTrackPreview from './RaceTrackPreview';
 
@@ -76,6 +77,7 @@ export default function RaceStats({ onClose, onSwitchToFootball, ErrorBoundary, 
     a.download = (stadium.name || trackName || 'track') + '.hbs';
     document.body.appendChild(a);
     a.click();
+    trackEvent('file_saved', { kind: 'map_hbs' });
     document.body.removeChild(a);
     setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   }

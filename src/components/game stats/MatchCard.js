@@ -6,6 +6,7 @@ import { drawStadium, stadiumSize } from './StadiumCanvas';
 import { teamComparisonRows } from './TeamComparison';
 import { goalScorer, hasXg } from './heatmapScale';
 import { classic } from '../../vendor/classic';
+import { trackEvent } from '../../urlParams';
 
 export const CARD_W = 1200, CARD_H = 675;
 const FONT = '"Open Sans", system-ui, sans-serif';
@@ -266,6 +267,7 @@ function MatchCardDialog({ match, redName, blueName, onClose }) {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      trackEvent('file_saved', { kind: 'match_card' });
       setStatus('Downloaded.');
     });
   }
@@ -274,7 +276,10 @@ function MatchCardDialog({ match, redName, blueName, onClose }) {
     // ClipboardItem z obietnicą: Safari wymaga wywołania write() od razu w obsłudze kliknięcia.
     const blob = new Promise((resolve, reject) => canvasRef.current.toBlob((b) => (b ? resolve(b) : reject(new Error('no image'))), 'image/png'));
     navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })])
-      .then(() => setStatus('Copied. Paste it in a chat.'))
+      .then(() => {
+        trackEvent('file_saved', { kind: 'match_card_copy' });
+        setStatus('Copied. Paste it in a chat.');
+      })
       .catch(() => setStatus('Copying is not allowed here. Use Download PNG.'));
   }
 

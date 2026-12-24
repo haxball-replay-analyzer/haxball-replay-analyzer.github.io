@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { trackEvent } from '../../urlParams';
 import { drawDrivingTrace, drawStadium, fitSize, stadiumSize } from './StadiumCanvas';
 
 const PREVIEW_W = 500;
@@ -120,6 +121,7 @@ export default function RaceTrackPreview({ stadium, finishLine, positions, drive
         a.href = url;
         a.download = rawName;
         a.click();
+        trackEvent('file_saved', { kind: 'heatmap_png' });
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }, 'image/png');
     } catch (e) {

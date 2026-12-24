@@ -4,6 +4,7 @@ import { drawDrivingTrace, drawStadium, stadiumSize, fitSize, useElementWidth, r
 import { matchPlayers, playerCounts, resolveMapPlayer } from './PlayerStats';
 import { selectHeatmap, selectPlayer } from '../../slices/gameStatsSlice';
 import { classic } from '../../vendor/classic';
+import { trackEvent, trackFeature } from '../../urlParams';
 import { goalScorer, gridBounds, gridFromPositions, playerGridFrom, scaleMax, heatPixels, cellSeconds, heatGradientCss, usesDrivingTrace } from './heatmapScale';
 
 // Limit płótna eksportu: przeglądarki mają ok. 32767 px na bok i 268 Mpx powierzchni.
@@ -222,6 +223,7 @@ function downloadPng(data) {
       a.href = url;
       a.download = name;
       a.click();
+      trackEvent('file_saved', { kind: 'heatmap_png' });
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, 'image/png');
   } catch (e) {
@@ -312,14 +314,14 @@ function PlayerMap({ ErrorBoundary }) {
       </div>
       <div className="v4s-map-controls">
         <label className="v4s-sr" htmlFor="v4s-map-player">Player</label>
-        <select id="v4s-map-player" className="v4s-select" value={player} onChange={(e) => dispatch(selectPlayer(e.target.value))}>
+        <select id="v4s-map-player" className="v4s-select" value={player} onChange={(e) => { trackFeature('heatmap'); dispatch(selectPlayer(e.target.value)); }}>
           {players.map((p) => (
             <option key={p.team + '|' + p.nick} value={p.nick}>{p.nick} ({p.team === 'red' ? 'Red' : 'Blue'})</option>
           ))}
         </select>
         <div className="v4s-seg" role="group" aria-label="Map layer">
           {layers.map((l) => (
-            <button key={l.id} type="button" className={l.id === layer.id ? 'on' : ''} aria-pressed={l.id === layer.id} onClick={() => dispatch(selectHeatmap(l.id))}>
+            <button key={l.id} type="button" className={l.id === layer.id ? 'on' : ''} aria-pressed={l.id === layer.id} onClick={() => { trackFeature('heatmap'); dispatch(selectHeatmap(l.id)); }}>
               {l.label}
             </button>
           ))}

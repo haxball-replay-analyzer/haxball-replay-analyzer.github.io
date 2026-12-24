@@ -11,6 +11,7 @@
 import { isReplayFile, readReplayHeader, trimReplay } from '@hbra/replay-core';
 import { MAX_CLIP_SECONDS, recordClip, supportedVideoType } from './Recorder.js';
 import { selectRegion } from './RegionSelector.js';
+import { trackEvent } from '../urlParams.js';
 import { TICKS_PER_SEC, frameStep, outputSize, regionPixels } from './frameSource.js';
 
 export var DEFAULT_SECONDS = 5;
@@ -451,6 +452,7 @@ export function openTrimDialog(player, options) {
       result.appendChild(v);
     }
     var link = el('a', { href: state.url, download: fileName, className: 'clip-download', text: 'Download ' + fileName + ' (' + formatBytes(blob.size) + ')' });
+    link.addEventListener('click', function () { trackEvent('file_saved', { kind: isImage ? 'gif' : isVideo ? 'video' : 'hbr2_cut' }) });
     result.appendChild(link);
     return link;
   }

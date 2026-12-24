@@ -14,6 +14,7 @@ import MatchCardButton from "./MatchCard";
 import RaceStats from "./RaceStats";
 import { changeTeamNames, sendMessageExp } from "../Home";
 import { openModal } from "../Modal";
+import { trackEvent, trackFeature } from "../../urlParams";
 import { goalScorer, mergeHalvesGrid, swapEventTeams } from "./heatmapScale";
 
 // Czas zamknięcia okna (ms); musi pasować do animacji `v4s-out` w v4-stats.scss.
@@ -101,6 +102,7 @@ export function DownloadMapButton({ stadium, fallbackName }) {
     a.download = (stadium.name || fallbackName || 'map') + ".hbs";
     document.body.appendChild(a);
     a.click();
+    trackEvent('file_saved', { kind: 'map_hbs' });
     document.body.removeChild(a);
     setTimeout(() => window.URL.revokeObjectURL(url), 1000);
   }
@@ -201,9 +203,9 @@ function GoalsList({ match, redName, blueName, onWatch }) {
 
 // B-25, B-35, xG: mapy drużyn w jednej karcie (sieć podań, średnie pozycje, strzały).
 const TEAM_VIEWS = [
-  { id: 'passes', label: 'Pass network' },
-  { id: 'positions', label: 'Positions' },
-  { id: 'shots', label: 'Shots' }
+  { id: 'passes', label: 'Pass network', feature: 'pass_network' },
+  { id: 'positions', label: 'Positions', feature: 'average_positions' },
+  { id: 'shots', label: 'Shots', feature: 'shot_map' }
 ];
 
 function TeamMaps({ match, mtc, redName, blueName, ErrorBoundary }) {
@@ -221,7 +223,7 @@ function TeamMaps({ match, mtc, redName, blueName, ErrorBoundary }) {
       <div className="v4s-map-controls">
         <div className="v4s-seg" role="group" aria-label="Team map">
           {TEAM_VIEWS.map((v) => (
-            <button key={v.id} type="button" className={v.id === view ? 'on' : ''} aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>
+            <button key={v.id} type="button" className={v.id === view ? 'on' : ''} aria-pressed={v.id === view} onClick={() => { trackFeature(v.feature); setView(v.id); }}>{v.label}</button>
           ))}
         </div>
         {view === 'passes' && (
@@ -479,7 +481,7 @@ function GameStats(props) {
     );
     const actions = (
       <>
-        {(match.length === 2 && userUploaded) && <button type="button" className="v4s-btn ghost" onClick={connectHalves}>Connect 2 halves</button>}
+        {(match.length === 2 && userUploaded) && <button type="button" className="v4s-btn ghost" onClick={() => { trackFeature('connect_halves'); connectHalves(); }}>Connect 2 halves</button>}
         {(connectedHalves && userUploaded) && <button type="button" className="v4s-btn ghost" onClick={splitHalvesFn}>Split halves back</button>}
         <MatchCardButton match={current} redName={redName} blueName={blueName} />
         <DownloadMapButton stadium={current.stadium} />

@@ -6,7 +6,7 @@ import {
 } from "../../slices/replaysSlice";
 import { setMainMode } from "../../slices/mainModeSlice";
 import { sendMessageExp, checkParamsExp, search4Replays } from "../Home";
-import { watchReplayUrl } from "../../urlParams";
+import { setAddress, watchReplayUrl } from "../../urlParams";
 import ServerStatus, { reportServerAnswer, reportServerNoAnswer } from "../replays/ServerStatus";
 import RaceOutline from "../replays/RaceOutline";
 import { formatRaceTime, formatGap } from "../replays/MatchInfo";
@@ -27,8 +27,8 @@ export function formatRecordDate(value) {
 export function watchReplay(publicId, dispatch, opts) {
   const url = watchReplayUrl(publicId, opts);
   if (!url) return;
-  window.history.replaceState(null, null, url);
-  checkParamsExp();
+  setAddress(url);
+  checkParamsExp('track_record');
   dispatch(setMainMode('home'));
 }
 

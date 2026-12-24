@@ -4,6 +4,7 @@ import { setMainMode, setPrivacyOpen, setRatingsInfoOpen } from "../slices/mainM
 import RatingsInfo from "./RatingsInfo";
 import { DISCORD_INVITE_URL } from "./home/ApiTile";
 import { showReplaysExp } from "./Home";
+import { setAddress } from "../urlParams";
 
 const EXTERNAL_GROUPS = [
   {
@@ -90,7 +91,7 @@ function Header() {
   // żeby odświeżenie go nie otwierało.
   function clearHash(hash) {
     if (window.location.hash === hash) {
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+      setAddress(`${window.location.pathname}${window.location.search}`, { state: window.history.state });
     }
   }
 
@@ -265,7 +266,7 @@ function PrivacyInfo({ onClose }) {
             </>
           )}
           <h3>Analytics</h3>
-          <p>The site uses Google Analytics to count visits (pages, country, device). Google Analytics does not get your replay files, nicks or chat.</p>
+          <p>The site uses Google Analytics to count visits (pages, country, device) and to see which features are used, for example that a replay was opened, a heatmap was viewed, a clip was saved or a file failed to load. Google Analytics does not get your replay files, replay links, nicks or chat.</p>
           <button type='button' onClick={onClose}>Back</button>
         </div>
       </div>

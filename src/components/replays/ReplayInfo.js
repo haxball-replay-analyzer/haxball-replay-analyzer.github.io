@@ -3,6 +3,7 @@ import { useSelector, useDispatch } from "react-redux";
 import MatchInfo, { listMatchProfile, RaceInfo } from "./MatchInfo";
 import { PROFILE_LABELS } from "../../ratings/client";
 import { checkParamsExp, search4Replays } from "../Home";
+import { setAddress } from "../../urlParams";
 import $ from 'jquery'
 import { setMainMode } from "../../slices/mainModeSlice";
 import { showOnly, listMessage, initialFilters } from "../../slices/replaysSlice";
@@ -42,8 +43,8 @@ function ReplayInfo(props) {
   function watchReplay() {
     // TD-055: link z `PublicId` (UUID); liczba tylko na schemacie bez UUID (archiwum przed migracją).
     const addURL = "?replayId=" + (replay.PublicId || replay.ReplayId);
-    window.history.replaceState(null, null, addURL);
-    checkParamsExp();
+    setAddress(addURL);
+    checkParamsExp('list');
     $('#ReplaysList').animate({
       left: '-150%',
     }, { duration: 700, easing: 'swing', queue: false, complete: function () { dispatch(setMainMode('home')) } });

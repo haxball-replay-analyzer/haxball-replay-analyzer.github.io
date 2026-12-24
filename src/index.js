@@ -3,6 +3,9 @@ import App from './App';
 import store from './store';
 import { Provider } from 'react-redux';
 import { startApp } from './game2.js';
+import { startAnalytics } from './urlParams.js';
+
+startAnalytics();
 
 // Interfejs odtwarzacza HaxBall startuje przed Reactem, tak jak dawniej przy imporcie game2.js.
 startApp();

@@ -5,9 +5,10 @@
 //     t       moment startu: `12345` (tick powtórki) albo `m:ss` / `mm:ss` / `h:mm:ss` (sekundy od początku)
 //     embed   zarezerwowane (B-02), dziś bez działania
 //   tickOf(t)              → tick dla seekToTick (sekundy × 60) albo null
+//   startAnalytics, trackEvent, trackPage, trackFeature, setAddress: Google Analytics bez nicków (na końcu pliku)
 //   viewParamsQuery(search) → `&follow=…&t=…` do doklejenia do linku `?replayId=` (pusty napis, gdy brak)
 //
-// Bez DOM: test w test/urlParams.test.js.
+// Bez DOM (poza częścią GA): test w test/urlParams.test.js.
 
 export const TICKS_PER_SECOND = 60;
 const MAX_NICK_LENGTH = 100; // nick w HaxBallu ma do 25 znaków; zapas na „nick (2)” i spacje
@@ -144,4 +145,89 @@ export function highlightWatchSearch(item) {
     params.set('follow', item.focusNick.trim());
   }
   return '?' + params.toString();
+}
+
+// ---- Adres strony a Google Analytics (B-43, B-66, TD-087) ----
+// Adres ma nick (`follow`) i link powtórki (`replayId`, `thehax`), a Google Analytics bierze go sam do każdego
+// zdarzenia. Dlatego: adres dla GA jest zawsze czyszczony (startAnalytics, trackPage), a adres strony zmienia tylko
+// setAddress. Zdarzenia bez nicków, nazw plików, nazw drużyn, identyfikatorów powtórek i wpisanego tekstu.
+
+const ANALYTICS_ID = 'UA-167792567-1'; // przekazuje dane do GA4 (Connected Site Tag)
+const ANALYTICS_HOSTS = ['haxball-replay-analyzer.com', 'www.haxball-replay-analyzer.com']; // nie z localhost
+const ANALYTICS_PAGES = ['replays', 'racing', 'api', 'discord', 'changelog', 'ratings', 'privacy'];
+let analyticsOn = false;
+let trackedPage = '/';
+const trackedFeatures = new Set(); // funkcje użyte przy bieżącej powtórce
+
+// Widok strony → ścieżka w GA; odtwarzacz i „Game Stats” to strona główna (mają własne zdarzenia).
+export function analyticsPath(page) {
+  return ANALYTICS_PAGES.includes(page) ? '/' + page : '/';
+}
+
+// Adres dla GA: podstrona z kotwicy (`#racing` → `/racing`), z parametrów tylko kampania (`utm_*`, `gclid`).
+export function analyticsUrl(href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return '';
+  }
+  const kept = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (/^utm_[a-z_]+$/.test(key) || key === 'gclid') kept.append(key, value);
+  }
+  const page = analyticsPath(url.hash.slice(1).toLowerCase());
+  const query = kept.toString();
+  return url.origin + (page === '/' ? url.pathname : page) + (query === '' ? '' : '?' + query);
+}
+
+// Raz, przed startem aplikacji. Skrypt Google wczytujemy dopiero po `set`: po wczytaniu sam wysyła page_view.
+// `set` działa na wszystkie zdarzenia; parametry w `config` nie dochodzą do GA4 (sprawdzone 2026-12-24).
+export function startAnalytics() {
+  if (!ANALYTICS_HOSTS.includes(window.location.hostname)) return;
+  analyticsOn = true;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { window.dataLayer.push(arguments); }; // tag Google czyta obiekt `arguments`, nie tablicę
+  trackedPage = analyticsPath(window.location.hash.slice(1).toLowerCase());
+  // „Wstecz” po zmianie adresu: tag Google wysłałby page_view z pełnym adresem. Strona nie używa popstate.
+  window.addEventListener('popstate', ev => ev.stopImmediatePropagation());
+  const page = { page_location: analyticsUrl(window.location.href) };
+  if (document.referrer) page.page_referrer = analyticsUrl(document.referrer);
+  window.gtag('set', page);
+  window.gtag('js', new Date());
+  window.gtag('config', ANALYTICS_ID);
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ANALYTICS_ID;
+  document.head.appendChild(script);
+}
+
+// Jedyna droga zmiany adresu strony. Tag Google podmienia `history.pushState` i `replaceState`, żeby wysyłać
+// page_view z pełnym adresem; metody z prototypu go omijają.
+export function setAddress(url, { push = false, state = null } = {}) {
+  const method = push ? 'pushState' : 'replaceState';
+  window.History.prototype[method].call(window.history, state, '', url);
+}
+
+export function trackEvent(name, params) {
+  if (analyticsOn) window.gtag('event', name, params);
+}
+
+export function trackPage(page) {
+  const path = analyticsPath(page);
+  if (!analyticsOn || path === trackedPage) return;
+  trackedPage = path;
+  window.gtag('set', { page_location: window.location.origin + path });
+  window.gtag('event', 'page_view');
+}
+
+// `feature_used`: każda funkcja najwyżej raz na powtórkę; `resetFeatures` przy otwarciu nowej.
+export function trackFeature(feature) {
+  if (trackedFeatures.has(feature)) return;
+  trackedFeatures.add(feature);
+  trackEvent('feature_used', { feature });
+}
+
+export function resetFeatures() {
+  trackedFeatures.clear();
 }

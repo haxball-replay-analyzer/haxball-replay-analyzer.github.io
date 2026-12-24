@@ -238,7 +238,8 @@ export function ModeSegment({
 //   uploads             plik pójdzie na serwer (PrivacyNote)
 //   unlisted, onUnlistedChange   pole „Don't add this replay to the public list” (B-13)
 //   serverState         'off' | 'connecting' | 'online' | 'offline'
-//   highlights, highlightClips, onWatchHighlight  karty „Highlights” (klipy D1/R1 lub fallback z listy) i wiersze „Public replays”
+//   highlights, highlightClips, onWatchHighlight  karty „Highlights” (klipy D1/R1 lub fallback z listy)
+//   onOpenReplay  wiersz „Public replays”
 //                       (null: jeszcze nie pobrane, pusta lista: nie ma)
 //   mostViewed          najczęściej oglądane (null: jeszcze nie pobrane); onLoadMostViewed() pobiera
 //   onShowReplays(type) 'latest' albo 'mostViewed'
@@ -247,7 +248,7 @@ export function ModeSegment({
 //   onOpenChangelog()   podstrona z pełnym changelogiem (#changelog)
 //   segment             element z segmentem wg trybu gracza (B-44) albo null
 function HomePage({
-  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverState, highlights, highlightClips = null, onWatchHighlight,
+  onFileInput, offline, uploads, unlisted, onUnlistedChange, serverState, highlights, highlightClips = null, onWatchHighlight, onOpenReplay,
   onShowReplays, onOpenLink, onOpenApi, onOpenDiscord, onOpenChangelog, segment, mostViewed, onLoadMostViewed
 }) {
   const [link, setLink] = useState('');
@@ -337,7 +338,7 @@ function HomePage({
             <p className='v4-muted'>No public replays this week yet.</p>
           ) : (
             <ul className='v4-pr-list'>
-              {rows.slice(0, 6).map(r => <PublicRow key={r.key} r={r} onOpen={onWatchHighlight} />)}
+              {rows.slice(0, 6).map(r => <PublicRow key={r.key} r={r} onOpen={onOpenReplay} />)}
             </ul>
           )}
         </section>

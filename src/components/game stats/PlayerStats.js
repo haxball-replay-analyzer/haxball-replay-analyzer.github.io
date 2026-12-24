@@ -1,6 +1,7 @@
 import { useSelector, useDispatch } from "react-redux";
 import { selectStat, selectPlayer, selectHeatmap, selectRatingPlayer } from "../../slices/gameStatsSlice";
 import { setRatingsInfoOpen } from "../../slices/mainModeSlice";
+import { trackFeature } from "../../urlParams";
 import {
   RATING_COMPONENTS,
   componentBarGeometry,
@@ -262,6 +263,7 @@ function PlayerStats({ onRetryRatings }) {
   const breakdownRow = hasRatings ? rows.find((r) => r.nick === selectedRatingPlayer && r.rating) : null;
 
   function showOnMap(nick, layer) {
+    trackFeature('heatmap');
     dispatch(selectPlayer(nick));
     dispatch(selectHeatmap(layer));
     // Na wąskim ekranie mapa jest pod tabelą: przewiń do niej, żeby było widać zmianę.
@@ -369,7 +371,10 @@ function PlayerStats({ onRetryRatings }) {
                           className={'v4s-rate' + tierClass(pr.ratingOverall) + (best ? ' best' : '') + (open ? ' open' : '')}
                           aria-expanded={open}
                           title="Show rating breakdown"
-                          onClick={() => dispatch(selectRatingPlayer(open ? null : row.nick))}
+                          onClick={() => {
+                            if (!open) trackFeature('rating_breakdown');
+                            dispatch(selectRatingPlayer(open ? null : row.nick));
+                          }}
                         >
                           {best ? '★ ' : ''}{formatRatingScore(pr.ratingOverall)}
                         </button>
