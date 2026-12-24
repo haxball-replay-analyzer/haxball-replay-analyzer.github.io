@@ -20,6 +20,7 @@ const changelog = [
       'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
       'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
       'Game stats: saves for players and teams, Pass network and Average positions with smarter label placement, Shot map with goals, and clearer log-scale heatmaps with a legend',
+      'Game stats: tick "Always open stats after loading a file" at the bottom of the window to see the stats of your own replays right away',
       'Match card: download or copy an image with the score, goals and team stats',
       'Goal scorer updates: the last player who touched the ball (including body deflections) gets the goal; own goals are marked OG, and passes now count in Space mode too',
       'New Clip button in the player: interactive timeline range bar, one-click Match Splitter presets to pick full matches, GIF or video recording (± 5 s, any area, camera on ball or any player), and direct .hbr2 replay cutting',

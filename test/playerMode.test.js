@@ -127,3 +127,38 @@ describe('storage', () => {
     assert.deepEqual(loadState(throwing), emptyState());
   });
 });
+
+describe('auto stats (B-65)', () => {
+  it('is off by default and survives a reload', async () => {
+    const { loadAutoStats, saveAutoStats } = await load();
+    const data = new Map();
+    const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
+    assert.equal(loadAutoStats(storage), false);
+    saveAutoStats(storage, true);
+    assert.equal(loadAutoStats(storage), true);
+    saveAutoStats(storage, false);
+    assert.equal(loadAutoStats(storage), false);
+  });
+
+  it('works without localStorage', async () => {
+    const { loadAutoStats, saveAutoStats } = await load();
+    const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('full'); } };
+    assert.equal(loadAutoStats(null), false);
+    assert.equal(loadAutoStats(throwing), false);
+    assert.equal(saveAutoStats(throwing, true), false);
+  });
+
+  it('opens stats only for an own file with a match or a race', async () => {
+    const { shouldAutoOpenStats } = await load();
+    const base = { enabled: true, origin: 'file', replayMode: 'football', viewParams: false, mainMode: 'home' };
+    assert.equal(shouldAutoOpenStats(base), true);
+    assert.equal(shouldAutoOpenStats({ ...base, replayMode: 'racing' }), true);
+    assert.equal(shouldAutoOpenStats({ ...base, enabled: false }), false);
+    for (const origin of ['list', 'link', 'pasted_link', 'highlight', 'track_record', 'thehax']) {
+      assert.equal(shouldAutoOpenStats({ ...base, origin }), false, origin);
+    }
+    assert.equal(shouldAutoOpenStats({ ...base, replayMode: 'none' }), false);
+    assert.equal(shouldAutoOpenStats({ ...base, viewParams: true }), false);
+    assert.equal(shouldAutoOpenStats({ ...base, mainMode: 'api' }), false);
+  });
+});

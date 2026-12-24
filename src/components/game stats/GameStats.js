@@ -541,11 +541,18 @@ function GameStats(props) {
         tabIndex={-1}
       >
         {content}
+        <footer className="v4s-footer">
+          <label className="v4s-check">
+            <input type="checkbox" checked={props.autoStats} onChange={(e) => props.onAutoStatsChange(e.target.checked)} />
+            <span>Always open stats after loading a file</span>
+          </label>
+        </footer>
       </div>
     </div>
   );
 }
 
+// autoStats, onAutoStatsChange: opcja B-65, stan trzyma Home.js
 function SafeGameStats(props) {
   const dispatch = useDispatch();
   return (

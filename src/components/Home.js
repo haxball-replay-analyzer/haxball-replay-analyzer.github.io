@@ -20,7 +20,7 @@ import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSION
 import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList } from "../ratings/client";
 import { trackEvent, trackPage, resetFeatures, setAddress, parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
-import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState } from "./home/playerMode";
+import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState, loadAutoStats, saveAutoStats, shouldAutoOpenStats } from "./home/playerMode";
 import DropZone from "./home/DropZone";
 import { highlightsFromList } from "./home/Highlights";
 import ApiPage from "./ApiPage";
@@ -219,6 +219,7 @@ function Home() {
   const [mostViewed, setMostViewed] = useState(null); // tabela „Public replays”, zakładka „Most viewed”
   const [modeReplays, setModeReplays] = useState({ futsal: savedLists.futsal, football: savedLists.football }); // B-44: powtórki w panelu „For you”
   const [replayActive, setReplayActive] = useState(false); // powtórka się wczytuje albo jest w odtwarzaczu
+  const [autoStats, setAutoStats] = useState(() => loadAutoStats(browserStorage())); // B-65: statystyki od razu po wczytaniu pliku
   const [modeState, setModeState] = useState(() => loadState(browserStorage())); // B-44: tryb gracza
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false); // B-36
   // B-15: stan serwera jeden dla listy, Racing i strony głównej (src/components/replays/ServerStatus.js)
@@ -634,23 +635,38 @@ function Home() {
     statsOpenedSinceLoad = false;
     resetFeatures();
     trackEvent('replay_loaded', { source: replayOrigin, replay_mode: replayMode });
+    const viewParams = hasViewParams(parseReplayUrlParams(window.location.search));
+    if (shouldAutoOpenStats({ enabled: autoStats, origin: replayOrigin, replayMode, viewParams, mainMode })) {
+      trackStatsOpened('auto', false);
+      dispatch(setMainMode('stats'));
+    }
+  }
+
+  function changeAutoStats(on) {
+    setAutoStats(on);
+    saveAutoStats(browserStorage(), on);
   }
 
   function firstPlayExp() {
     trackEvent('replay_played', { source: replayOrigin, replay_mode: replayMode });
   }
 
-  function showStatsExp(elStyle, info) {
+  // openedBy: 'click' (przycisk „Game Stats”) albo 'auto' (opcja B-65); liczy się pierwsze otwarcie po wczytaniu.
+  function trackStatsOpened(openedBy, played) {
     if (playerOpenedAt !== null && !statsOpenedSinceLoad) {
       statsOpenedSinceLoad = true;
       trackEvent('stats_opened', {
         source: replayOrigin,
         replay_mode: replayMode,
-        opened_by: 'click', // 'auto' dla opcji B-65
+        opened_by: openedBy,
         seconds_since_load: Math.round((Date.now() - playerOpenedAt) / 1000),
-        played_before: info && info.played ? 'yes' : 'no'
+        played_before: played ? 'yes' : 'no'
       });
     }
+  }
+
+  function showStatsExp(elStyle, info) {
+    trackStatsOpened('click', Boolean(info && info.played));
     const rect = elStyle.getBoundingClientRect();
     dispatch(setDivStyle({
       offsetLeft: rect.left,
@@ -1184,6 +1200,8 @@ function Home() {
       <LoadingScreen progress={analysisProgress} />
       {mainMode === 'stats' && (
         <GameStats
+          autoStats={autoStats}
+          onAutoStatsChange={changeAutoStats}
           replayId={replayId}
           onRetryRatings={() => {
             const req = lastRatingsRequestRef.current;

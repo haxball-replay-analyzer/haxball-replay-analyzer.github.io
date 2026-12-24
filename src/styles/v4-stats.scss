@@ -363,6 +363,34 @@ $v4s-blue-bar: #4f84e8;
   padding: 20px 24px 32px;
 }
 
+// B-65: stały pasek pod treścią (nie przewija się), z opcją otwierania statystyk od razu.
+.v4s-footer {
+  flex: none;
+  display: flex;
+  padding: 0 24px;
+  border-top: 1px solid #2c373d;
+  background-color: $v4s-header-bg;
+}
+
+.v4s-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: #cbd5e1;
+  font-size: 13px;
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    flex: none;
+    accent-color: $v4s-btn;
+    cursor: pointer;
+  }
+}
+
 .v4s-columns {
   display: flex;
   flex-wrap: wrap;
@@ -1397,6 +1425,10 @@ input.v4s-team-name {
 
   .v4s-body {
     padding: 12px 12px 28px;
+  }
+
+  .v4s-footer {
+    padding: 0 12px;
   }
 
   .v4s-main {

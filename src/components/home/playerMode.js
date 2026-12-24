@@ -10,6 +10,8 @@
 //   recordReplay(state, mode) → nowy stan          (stan: { v, history: [mode…], primary, override })
 //   visibleModes(state) → [mode…]                  (pusta lista = brak segmentu)
 //   loadState(storage) / saveState(storage, state)
+//
+// B-65: na końcu pliku druga rzecz zapamiętana w przeglądarce, opcja „Always open stats after loading a file”.
 
 export const MODES = ['football', 'futsal', 'racing'];
 export const HISTORY_SIZE = 50;
@@ -118,4 +120,31 @@ export function saveState(storage, state) {
   } catch {
     return false;
   }
+}
+
+// B-65, decyzja 65: „Always open stats after loading a file” (pole na dole okna statystyk), domyślnie wyłączone.
+export const AUTO_STATS_KEY = 'hbra.autoStats.v1';
+
+export function loadAutoStats(storage) {
+  try {
+    return Boolean(storage) && storage.getItem(AUTO_STATS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveAutoStats(storage, on) {
+  try {
+    if (storage) storage.setItem(AUTO_STATS_KEY, on ? '1' : '0');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Czy po otwarciu odtwarzacza od razu pokazać statystyki: tylko własny plik, w którym jest mecz albo wyścig
+// (`replayMode` inny niż 'none'), bez wskazanej chwili ani gracza w adresie (`?t=`, `?follow=`) i tylko wtedy,
+// gdy gość nie przeszedł w czasie analizy do innego widoku.
+export function shouldAutoOpenStats({ enabled, origin, replayMode, viewParams, mainMode }) {
+  return Boolean(enabled) && origin === 'file' && replayMode !== 'none' && !viewParams && mainMode === 'home';
 }
