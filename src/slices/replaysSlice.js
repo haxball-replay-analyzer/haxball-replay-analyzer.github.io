@@ -24,6 +24,7 @@ export const RATING_FILTERS = [
   ['3v3_futsal_latam', '3v3 Futsal (LatAm)'],
   ['4v4_futsal_eu', '4v4 Futsal (EU)'],
   ['4v4_futsal_latam', '4v4 Futsal (LatAm)'],
+  ['5v5_futsal_latam', '5v5 Futsal (LatAm)'],
 ];
 
 export const initialFilters = {

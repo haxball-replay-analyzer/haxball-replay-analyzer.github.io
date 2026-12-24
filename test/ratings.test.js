@@ -31,9 +31,28 @@ describe('ratings client: config and profile detection', () => {
     assert.equal(resolveApiBaseUrl({ PROD: false, VITE_HBRA_API_URL: 'http://127.0.0.1:8081///' }), 'http://127.0.0.1:8081');
   });
 
-  it('detects 3v3_big and lightweight 3v3/4v4 futsal candidates while rejecting other modes', async () => {
-    const { isSupportedRatingMatch, hasSupportedRatingMatch } = await loadClient();
+  it('detects 3v3_big and lightweight futsal candidates while rejecting other modes', async () => {
+    const {
+      SUPPORTED_RATING_PROFILES,
+      PROFILE_LABELS,
+      isSupportedRatingMatch,
+      hasSupportedRatingMatch
+    } = await loadClient();
     const { analyzeReplay } = await loadCore();
+
+    const expectedProfiles = [
+      '3v3_big',
+      '3v3_futsal_eu',
+      '3v3_futsal_latam',
+      '4v4_futsal_eu',
+      '4v4_futsal_latam',
+      '5v5_futsal_latam'
+    ];
+    assert.deepEqual(Object.keys(SUPPORTED_RATING_PROFILES), expectedProfiles);
+    assert.deepEqual(Object.keys(PROFILE_LABELS), expectedProfiles);
+    assert.equal(PROFILE_LABELS['3v3_futsal_eu'], '3v3 Futsal (EU)');
+    assert.equal(PROFILE_LABELS['3v3_futsal_latam'], '3v3 Futsal (LatAm)');
+    assert.equal(PROFILE_LABELS['5v5_futsal_latam'], '5v5 Futsal (LatAm)');
 
     const bigReplay = analyzeReplay(new Uint8Array(fs.readFileSync(path.join(FIXTURES, 'HBReplay-2020-04-02-23h11m.hbr2'))));
     assert.equal(isSupportedRatingMatch(bigReplay.matches[0]), true);
@@ -44,9 +63,9 @@ describe('ratings client: config and profile detection', () => {
     assert.equal(hasSupportedRatingMatch(otherReplay.matches), false);
     assert.equal(hasSupportedRatingMatch([]), false);
 
-    const make4v4Candidate = (summaryOverrides = {}, matchOverrides = {}) => ({
-      redTeam: ['r1', 'r2', 'r3', 'r4'],
-      blueTeam: ['b1', 'b2', 'b3', 'b4'],
+    const makeCandidate = (teamSize, summaryOverrides = {}, matchOverrides = {}) => ({
+      redTeam: Array.from({ length: teamSize }, (_, i) => `r${i + 1}`),
+      blueTeam: Array.from({ length: teamSize }, (_, i) => `b${i + 1}`),
       spaceMode: false,
       realSoccerMode: false,
       stadiumSummary: {
@@ -59,24 +78,20 @@ describe('ratings client: config and profile detection', () => {
       ...matchOverrides
     });
 
-    // Kandydaci 4v4 (EU ~755x339 r=6.4 oraz LatAm ~800x350 r=6.0) i 3v3 futsal (EU/LatAm ~620x270 r=6.25 oraz EU 755x339 r=6.4)
-    assert.equal(isSupportedRatingMatch(make4v4Candidate()), true);
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({ width: 800, height: 350, ballRadius: 6.0 })), true);
-    assert.equal(
-      isSupportedRatingMatch(make4v4Candidate({ width: 620, height: 270, ballRadius: 6.25 }, { redTeam: ['r1', 'r2', 'r3'], blueTeam: ['b1', 'b2', 'b3'] })),
-      true
-    );
-    assert.equal(
-      isSupportedRatingMatch(make4v4Candidate({}, { redTeam: ['r1', 'r2', 'r3'], blueTeam: ['b1', 'b2', 'b3'] })),
-      true
-    );
+    // Kandydaci 3v3 / 4v4 / 5v5 futsal (EU i LatAm)
+    assert.equal(isSupportedRatingMatch(makeCandidate(3)), true);
+    assert.equal(isSupportedRatingMatch(makeCandidate(3, { width: 620, height: 270, ballRadius: 6.25 })), true);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4)), true);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4, { width: 800, height: 350, ballRadius: 6.0 })), true);
+    assert.equal(isSupportedRatingMatch(makeCandidate(5, { width: 1080, height: 532, ballRadius: 6.4 })), true);
+    assert.equal(isSupportedRatingMatch(makeCandidate(5, { width: 1080, height: 560, ballRadius: 6.4 })), true);
 
-    // Odrzucone: 2v2 z małą piłką, za duża mapa, Real Soccer, SpaceBounce, mapa bez 2 bramek
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { redTeam: ['r1', 'r2'], blueTeam: ['b1', 'b2'] })), false);
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({ width: 1200, height: 600, ballRadius: 6.4 })), false);
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { realSoccerMode: true })), false);
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({}, { spaceMode: true })), false);
-    assert.equal(isSupportedRatingMatch(make4v4Candidate({ goalCount: 0 })), false);
+    // Odrzucone: 2v2 z małą piłką, mapa ponad zakres, Real Soccer, SpaceBounce, mapa bez 2 bramek
+    assert.equal(isSupportedRatingMatch(makeCandidate(2)), false);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4, { width: 1400, height: 700, ballRadius: 6.4 })), false);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4, {}, { realSoccerMode: true })), false);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4, {}, { spaceMode: true })), false);
+    assert.equal(isSupportedRatingMatch(makeCandidate(4, { goalCount: 0 })), false);
   });
 });
 
@@ -363,7 +378,24 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     ]) {
       assert.ok(!clientSrc.includes(forbiddenRule), `unexpected stadium rule in frontend client: ${forbiddenRule}`);
     }
-    for (const expectedText of ['3v3 Big', '3v3 Futsal (EU)', '3v3 Futsal (LatAm)', '4v4 Futsal (EU)', '4v4 Futsal (LatAm)', '2 minutes', '15 seconds', '30 seconds', '10 total kicks', '8.0+']) {
+    for (const expectedText of [
+      '3v3 Big',
+      '3v3 Futsal (EU)',
+      '3v3 Futsal (LatAm)',
+      '4v4 Futsal (EU)',
+      '4v4 Futsal (LatAm)',
+      '5v5 Futsal (LatAm)',
+      '2 minutes',
+      '90%',
+      '12 team changes',
+      '30 seconds',
+      '5 minutes',
+      '10 total kicks',
+      '5 total own goals',
+      '20 total goals',
+      '0.5 min',
+      '8.0+'
+    ]) {
       assert.ok(infoSrc.includes(expectedText), `expected guide content missing: ${expectedText}`);
     }
   });
@@ -381,6 +413,10 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
       'LatAm Label'
     );
     assert.equal(
+      resolveMatchProfileLabel({ profileKey: '3v3_big' }, { profileKey: 'auto', profileLabel: null }),
+      '3v3 Big'
+    );
+    assert.equal(
       resolveMatchProfileLabel({ profileKey: '3v3_futsal_eu' }, { profileKey: 'auto', profileLabel: null }),
       '3v3 Futsal (EU)'
     );
@@ -389,8 +425,8 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
       '3v3 Futsal (LatAm)'
     );
     assert.equal(
-      resolveMatchProfileLabel({ profileKey: '3v3_big' }, { profileKey: 'auto', profileLabel: null }),
-      '3v3 Big'
+      resolveMatchProfileLabel({ profileKey: '5v5_futsal_latam' }, { profileKey: 'auto', profileLabel: null }),
+      '5v5 Futsal (LatAm)'
     );
     assert.equal(
       resolveMatchProfileLabel(null, { profileKey: 'auto', profileLabel: null }),
@@ -402,13 +438,16 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
     assert.equal(shouldShowIneligibleBanner({ status: 'ineligible', ineligibleReason: 'too_short' }), true);
     assert.equal(shouldShowIneligibleBanner({ status: 'ineligible', ineligibleReason: 'afk' }), true);
 
-    assert.deepEqual(RATING_FILTERS.map(([k]) => k), ['any', '3v3_big', '3v3_futsal_eu', '3v3_futsal_latam', '4v4_futsal_eu', '4v4_futsal_latam']);
+    assert.deepEqual(
+      RATING_FILTERS.map(([k]) => k),
+      ['any', '3v3_big', '3v3_futsal_eu', '3v3_futsal_latam', '4v4_futsal_eu', '4v4_futsal_latam', '5v5_futsal_latam']
+    );
     let state = reducer(undefined, { type: '@@INIT' });
     assert.equal(state.filters.ratingProfile, null);
-    state = reducer(state, setRatingProfile('3v3_futsal_eu'));
-    assert.equal(state.filters.ratingProfile, '3v3_futsal_eu');
+    state = reducer(state, setRatingProfile('5v5_futsal_latam'));
+    assert.equal(state.filters.ratingProfile, '5v5_futsal_latam');
     const msg = listMessage(state.filters, 'latest');
-    assert.equal(msg.ratingProfile, '3v3_futsal_eu');
+    assert.equal(msg.ratingProfile, '5v5_futsal_latam');
     state = reducer(state, resetFilters());
     assert.deepEqual(state.filters, initialFilters);
   });
