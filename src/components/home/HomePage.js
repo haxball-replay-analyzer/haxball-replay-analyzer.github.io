@@ -102,15 +102,15 @@ function PublicRow({ r, onOpen }) {
 const SEGMENTS = {
   racing: {
     title: 'Latest track records',
-    action: 'Open Racing →'
+    action: 'Open Racing'
   },
   futsal: {
     title: 'Latest futsal matches',
-    action: 'Browse futsal replays →'
+    action: 'Browse futsal replays'
   },
   football: {
     title: 'Latest football matches',
-    action: 'Browse football replays →'
+    action: 'Browse football replays'
   }
 };
 
@@ -214,7 +214,7 @@ export function ModeSegment({
                 <div className='v4-seg-actions'>
                   <button type='button' className='v4-btn v4-btn-primary' onClick={() => onAction(mode)}>{SEGMENTS[mode].action}</button>
                   {mode === 'futsal' && typeof onOpenRatings === 'function' && (
-                    <button type='button' className='v4-link-btn' onClick={onOpenRatings}>How ratings work →</button>
+                    <button type='button' className='v4-link-btn' onClick={onOpenRatings}>How ratings work</button>
                   )}
                 </div>
               </div>
@@ -324,7 +324,7 @@ function HomePage({
               </div>
             )}
             {showLists && (
-              <button type='button' className='v4-link-btn' onClick={() => onShowReplays(listTab)}>Browse all replays →</button>
+              <button type='button' className='v4-link-btn' onClick={() => onShowReplays(listTab)}>Browse all replays</button>
             )}
           </div>
           {rows === null && noServer ? (
@@ -347,7 +347,7 @@ function HomePage({
           <div className='v4-changelog'>
             <Changelog versions={3} items={2} />
           </div>
-          <a href='#changelog' className='v4-link-btn' onClick={ev => { ev.preventDefault(); onOpenChangelog(); }}>Full changelog →</a>
+          <a href='#changelog' className='v4-link-btn' onClick={ev => { ev.preventDefault(); onOpenChangelog(); }}>Full changelog</a>
           <p className='v4-contact'>
             Contact: Discord falafel96, you can find me at <a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>, or turbofalafel@gmail.com.
             Found a bug? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Report it on GitHub</a>.

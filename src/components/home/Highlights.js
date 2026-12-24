@@ -524,7 +524,7 @@ function Highlights({ items: given, offline = false, onWatch }) {
           <button type='button' className='v4-btn v4-btn-primary' tabIndex={cls === 'v4-hl-out' ? -1 : undefined} onClick={() => onWatch(it)}
             onMouseEnter={() => setHeldKey(it.key)} onMouseLeave={() => setHeldKey(null)}
             onFocus={() => setHeldKey(it.key)} onBlur={() => setHeldKey(null)}>
-            Watch full replay →
+            Watch full replay
           </button>
         </div>
       </article>

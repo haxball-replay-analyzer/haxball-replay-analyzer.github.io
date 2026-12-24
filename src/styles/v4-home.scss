@@ -266,6 +266,7 @@ $v4-link: #8fb4f5;
 
 // Kafelki bota i API: niskie (tytuł i przycisk w jednym rzędzie), żeby kolumna nie rozciągała wczytywania pliku
 .v4-tiles {
+  container-type: inline-size;
   flex: 1 1 300px;
   min-width: 0;
   display: flex;
@@ -276,10 +277,10 @@ $v4-link: #8fb4f5;
 .v4-tile {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   align-content: center;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 12px;
   padding: 16px 20px;
 
   h2 {
@@ -298,6 +299,46 @@ $v4-link: #8fb4f5;
     box-sizing: border-box;
     color: #fff; // przycisk bota jest linkiem
   }
+
+  // Wąski kafelek (telefon, okno ok. 1000 px): ikona, „Match stats API” i przycisk w jednej linii.
+  @container (max-width: 390px) {
+    h2 {
+      font-size: 17px;
+    }
+
+    .v4-btn {
+      padding: 0 12px;
+    }
+
+    .v4-tile-icon {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  @container (max-width: 335px) {
+    column-gap: 8px;
+    padding: 16px;
+
+    h2 {
+      font-size: 15px;
+    }
+
+    .v4-btn {
+      padding: 0 10px;
+    }
+  }
+}
+
+.v4-tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background-color: $v4-panel-2;
+  color: $v4-link;
 }
 
 // Highlights

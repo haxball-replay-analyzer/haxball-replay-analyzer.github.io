@@ -81,7 +81,7 @@ function DiscordPage({ onBack }) {
             </div>
             <p>Give the bot a HaxBall replay (.hbr2) and it answers in the channel with a match card: score, goals, team stats, players and their ratings, plus a link to watch the replay.</p>
             {DISCORD_INVITE_URL && (
-              <a className='v4-btn v4-btn-primary v4-dc-add' href={DISCORD_INVITE_URL} target='_blank' rel='noreferrer'>Add to server →</a>
+              <a className='v4-btn v4-btn-primary v4-dc-add' href={DISCORD_INVITE_URL} target='_blank' rel='noreferrer'>Add to server</a>
             )}
             <p className='v4-muted'>Free. You need the Manage Server permission to add it. Not an admin? Send them the link to this page.</p>
           </section>
