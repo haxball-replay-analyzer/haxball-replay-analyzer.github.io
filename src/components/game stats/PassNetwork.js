@@ -4,8 +4,8 @@
 // piłki dotknął rywal.
 import { useMemo } from 'react';
 import { PitchView } from './StadiumCanvas';
-import { useAveragePositions, PlayerNode, TEAM_FILL, NODE_FONT_PX } from './AveragePositions';
-import { labelPositions, passPairs, teamPassLinks } from './heatmapScale';
+import { useAveragePositions, PlayerNodes, TEAM_FILL } from './AveragePositions';
+import { passPairs, teamPassLinks } from './heatmapScale';
 
 const MAX_LIST = 5;
 
@@ -56,30 +56,14 @@ export default function PassNetwork({ match, team, teamName }) {
                 </line>
               );
             })}
-            {(() => {
-              const list = [...nodes.values()];
-              const radius = (n) => 5 + 7 * Math.sqrt((involvement.get(n.nick) || 0) / maxInv);
-              const pos = labelPositions(list.map((n) => ({ x: n.x, y: n.y, r: radius(n) / scale, nick: n.nick })), NODE_FONT_PX / scale, bounds);
-              return list.map((n, i) => {
+            <PlayerNodes
+              nodes={[...nodes.values()].map((n) => {
                 const inv = involvement.get(n.nick) || 0;
-                return (
-                  <PlayerNode
-                    key={n.nick}
-                    x={n.x} y={n.y}
-                    r={radius(n)}
-                    labelDx={pos[i].dx}
-                    labelDy={pos[i].dy}
-                    labelAnchor={pos[i].anchor}
-                    labelFar={pos[i].far}
-                    scale={scale}
-                    team={team}
-                    nick={n.nick}
-                    faded={inv === 0}
-                    title={`${n.nick}: ${inv} passes made or received`}
-                  />
-                );
-              });
-            })()}
+                return { ...n, r: 5 + 7 * Math.sqrt(inv / maxInv), faded: inv === 0, title: `${n.nick}: ${inv} passes made or received` };
+              })}
+              scale={scale}
+              bounds={bounds}
+            />
           </>
         )}
       </PitchView>

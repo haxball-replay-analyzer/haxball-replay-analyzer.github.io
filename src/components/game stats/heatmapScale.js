@@ -309,111 +309,167 @@ export function labelOffsets(nodes, fs, maxChars = 10) {
   });
 }
 
-// Dwuwymiarowe rozmieszczanie podpisów kropek (poniżej, powyżej, prawo, lewo, skosy i dalsze miejsca)
-// z unikaniem innych podpisów, kropek i wyjścia poza boisko (`bounds`).
-// Wynik: [{ dx, dy, anchor, far }] w kolejności `nodes`.
+// Przybliżona szerokość pogrubionego podpisu (w wysokościach czcionki), z zapasem na obrys.
+function labelWidth(nick, maxChars) {
+  let w = 0;
+  for (const ch of Array.from(String(nick || '')).slice(0, maxChars)) {
+    if (/[ijlI.,:;|!' ]/.test(ch)) w += 0.36;
+    else if (/[mwMW@%]/.test(ch) || ch.codePointAt(0) >= 0x1100) w += 1;
+    else if (/[A-Z]/.test(ch)) w += 0.7;
+    else w += 0.62;
+  }
+  return Math.max(1, w) + 0.4;
+}
+
+// Prostokąt podpisu dla miejsca `p` = { dx, dy, anchor } (dy: linia bazowa).
+export function labelBox(n, p, fs, maxChars = 10) {
+  const w = labelWidth(n.nick, maxChars) * fs;
+  const cx = n.x + p.dx;
+  const x0 = p.anchor === 'start' ? cx - fs * 0.2 : p.anchor === 'end' ? cx - w + fs * 0.2 : cx - w / 2;
+  return { x0, x1: x0 + w, y0: n.y + p.dy - fs * 0.95, y1: n.y + p.dy + fs * 0.3 };
+}
+
+const boxesOverlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// odstęp między prostokątem a brzegiem kropki (ujemny = nachodzą)
+const dotGap = (b, n) => Math.hypot(n.x - clamp(n.x, b.x0, b.x1), n.y - clamp(n.y, b.y0, b.y1)) - n.r;
+
+// Czy odcinek { x1, y1, x2, y2 } przechodzi przez prostokąt (obcinanie Lianga-Barsky'ego).
+function lineHitsBox(l, b) {
+  let t0 = 0, t1 = 1;
+  const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+  for (const [p, q] of [[-dx, l.x1 - b.x0], [dx, b.x1 - l.x1], [-dy, l.y1 - b.y0], [dy, b.y1 - l.y1]]) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else if (p < 0) t0 = Math.max(t0, q / p);
+    else t1 = Math.min(t1, q / p);
+  }
+  return t0 < t1;
+}
+
+function linesCross(a, b) {
+  const side = (l, x, y) => (l.x2 - l.x1) * (y - l.y1) - (l.y2 - l.y1) * (x - l.x1);
+  return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
+}
+
+function lineHitsDot(l, n) {
+  const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
+  const t = clamp(((n.x - l.x1) * dx + (n.y - l.y1) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(l.x1 + t * dx - n.x, l.y1 + t * dy - n.y) < n.r;
+}
+
+// Rozmieszczanie podpisów kropek: wszystkie naraz, nie po kolei. Podpis ma nie zasłaniać innych podpisów
+// ani kropek, mieścić się w `bounds` i być bliżej swojej kropki niż cudzej. Gdy się nie da, dostaje linię
+// do swojej kropki. Wynik: [{ dx, dy, anchor, leader }] w kolejności `nodes`; leader = null albo odcinek
+// { x1, y1, x2, y2 } od brzegu kropki do podpisu, w układzie mapy.
 export function labelPositions(nodes, fs, bounds = null, maxChars = 10) {
   if (!Array.isArray(nodes) || nodes.length === 0) return [];
-  const step = fs * 1.35;
-  const labelBox = (n, dx, dy, anchor) => {
-    const chars = Math.max(1, Math.min(Array.from(String(n.nick || '')).length, maxChars));
-    const w = Math.max(fs * 1.4, chars * fs * 0.72 + fs * 0.8);
-    const cx = n.x + dx;
-    const x0 = anchor === 'start' ? cx : anchor === 'end' ? cx - w : cx - w / 2;
-    const x1 = x0 + w;
-    const cy = n.y + dy;
-    return { x0, x1, y0: cy - fs * 0.95, y1: cy + fs * 0.30 };
-  };
-  const overlapArea = (a, b, pad = 0) => {
-    const ox = Math.min(a.x1 + pad, b.x1 + pad) - Math.max(a.x0 - pad, b.x0 - pad);
-    if (ox <= 0) return 0;
-    const oy = Math.min(a.y1 + pad, b.y1 + pad) - Math.max(a.y0 - pad, b.y0 - pad);
-    return oy > 0 ? ox * oy : 0;
-  };
-  const dotBoxes = nodes.map((n) => {
-    const p = n.r + fs * 0.15;
-    return { x0: n.x - p, x1: n.x + p, y0: n.y - p, y1: n.y + p };
-  });
-  const order = nodes.map((_, i) => i).sort((a, b) => nodes[a].y - nodes[b].y || nodes[a].x - nodes[b].x || a - b);
-  const placed = [];
-  const out = new Array(nodes.length);
 
-  for (const i of order) {
-    const n = nodes[i];
+  const options = nodes.map((n, i) => {
     const r = n.r;
-    const below = r + fs * 1.05;
-    const above = -(r + fs * 0.35);
-    const mid = fs * 0.35;
-    const g = r + fs * 0.45;
-    const candidates = [
+    const below = r + fs * 1.05, above = -(r + fs * 0.35), mid = fs * 0.35;
+    const side = r + fs * 0.35, diag = r * 0.7 + fs * 0.1;
+    const places = [
       { dx: 0, dy: below, anchor: 'middle' },
       { dx: 0, dy: above, anchor: 'middle' },
-      { dx: g, dy: mid, anchor: 'start' },
-      { dx: -g, dy: mid, anchor: 'end' },
-      { dx: g, dy: below, anchor: 'start' },
-      { dx: -g, dy: below, anchor: 'end' },
-      { dx: g, dy: above, anchor: 'start' },
-      { dx: -g, dy: above, anchor: 'end' }
+      { dx: side, dy: mid, anchor: 'start' },
+      { dx: -side, dy: mid, anchor: 'end' },
+      { dx: diag, dy: below - r * 0.2, anchor: 'start' },
+      { dx: -diag, dy: below - r * 0.2, anchor: 'end' },
+      { dx: diag, dy: above + r * 0.2, anchor: 'start' },
+      { dx: -diag, dy: above + r * 0.2, anchor: 'end' }
     ];
-    for (let k = 1; k <= 5; k++) {
-      candidates.push(
-        { dx: 0, dy: below + k * step, anchor: 'middle' },
-        { dx: 0, dy: above - k * step, anchor: 'middle' }
-      );
-      const sx = g + k * fs * 1.1;
-      for (const dy of [mid, below, above, below + step, above - step, below + 2 * step, above - 2 * step]) {
-        candidates.push(
-          { dx: sx, dy, anchor: 'start' },
-          { dx: -sx, dy, anchor: 'end' }
-        );
+    // dalsze miejsca dookoła kropki
+    const hw = labelWidth(n.nick, maxChars) * fs / 2, hh = fs * 0.625;
+    for (const gap of [0.8, 1.5, 2.4, 3.5, 5, 7]) {
+      for (let k = 0; k < 16; k++) {
+        const c = Math.cos(k * Math.PI / 8), s = Math.sin(k * Math.PI / 8);
+        const d = r + gap * fs;
+        places.push({
+          dx: c * d + clamp(c * 3, -1, 1) * hw,
+          dy: s * d + clamp(s * 3, -1, 1) * hh + fs * 0.325,
+          anchor: 'middle'
+        });
       }
-      candidates.push(
-        { dx: g, dy: below + k * step, anchor: 'start' },
-        { dx: -g, dy: below + k * step, anchor: 'end' },
-        { dx: g, dy: above - k * step, anchor: 'start' },
-        { dx: -g, dy: above - k * step, anchor: 'end' }
-      );
     }
-
-    const penalty = (c) => {
-      const b = labelBox(n, c.dx, c.dy, c.anchor);
-      let cost = 0;
-      for (const p of placed) {
-        const area = overlapArea(b, p, fs * 0.12);
-        if (area > 0) cost += 500 + (1000 * area) / (fs * fs);
-      }
-      for (let j = 0; j < dotBoxes.length; j++) {
-        if (j === i) continue;
-        if (overlapArea(b, dotBoxes[j], 0) > 0) cost += 200;
-      }
+    return places.map((p, k) => {
+      const box = labelBox(n, p, fs, maxChars);
+      const own = Math.max(0, dotGap(box, n)) / fs;
+      let cost = Math.max(0, own - 0.15) * 3 + Math.min(k, 8) * 0.05;
+      let nearest = Infinity;
+      nodes.forEach((o, j) => {
+        if (j === i) return;
+        const g = dotGap(box, o) / fs;
+        if (g < 0) cost += 60;
+        nearest = Math.min(nearest, g);
+      });
+      const unclear = nearest < own + 0.35;
+      if (unclear) cost += 4 + 4 * (own + 0.35 - Math.max(0, nearest));
       if (bounds) {
-        const m = fs * 0.2;
-        if (b.x0 < bounds.minX + m) cost += 300 + (bounds.minX + m - b.x0);
-        if (b.x1 > bounds.maxX - m) cost += 300 + (b.x1 - (bounds.maxX - m));
-        if (b.y0 < bounds.minY + m) cost += 300 + (bounds.minY + m - b.y0);
-        if (b.y1 > bounds.maxY - m) cost += 300 + (b.y1 - (bounds.maxY - m));
+        const out = Math.max(0, bounds.minX - box.x0) + Math.max(0, box.x1 - bounds.maxX) +
+          Math.max(0, bounds.minY - box.y0) + Math.max(0, box.y1 - bounds.maxY);
+        if (out > 0) cost += 300 + out / fs;
       }
-      cost += (Math.hypot(c.dx, c.dy) / fs) * 0.01;
-      return cost;
-    };
+      let leader = null;
+      if (own > 0.6 || (unclear && own > 0.25)) {
+        const x2 = clamp(n.x, box.x0, box.x1), y2 = clamp(n.y, box.y0, box.y1);
+        const d = Math.hypot(x2 - n.x, y2 - n.y);
+        leader = { x1: n.x + (x2 - n.x) * r / d, y1: n.y + (y2 - n.y) * r / d, x2, y2 };
+        nodes.forEach((o, j) => { if (j !== i && lineHitsDot(leader, o)) cost += 15; });
+      }
+      return { place: { dx: p.dx, dy: p.dy, anchor: p.anchor, leader }, box, leader, cost };
+    }).sort((a, b) => a.cost - b.cost);
+  });
 
-    let best = candidates[0];
-    let bestCost = Infinity;
-    for (const c of candidates) {
-      const v = penalty(c);
-      if (v < bestCost) {
-        bestCost = v;
-        best = c;
+  const pairCost = (a, b) => {
+    let cost = 0;
+    if (boxesOverlap(a.box, b.box)) cost += 500;
+    if (a.leader && lineHitsBox(a.leader, b.box)) cost += 40;
+    if (b.leader && lineHitsBox(b.leader, a.box)) cost += 40;
+    if (a.leader && b.leader && linesCross(a.leader, b.leader)) cost += 40;
+    return cost;
+  };
+
+  // Najtańsze miejsce podpisu i przy ustalonych pozostałych (opcje są posortowane po własnym koszcie).
+  const bestFor = (i, chosen) => {
+    let best = null, bestCost = Infinity;
+    for (const o of options[i]) {
+      if (o.cost >= bestCost) break;
+      let cost = o.cost;
+      for (let j = 0; j < chosen.length && cost < bestCost; j++) {
+        if (j !== i && chosen[j]) cost += pairCost(o, chosen[j]);
       }
-      if (v < 1) break;
+      if (cost < bestCost) { best = o; bestCost = cost; }
     }
-    placed.push(labelBox(n, best.dx, best.dy, best.anchor));
-    out[i] = {
-      dx: best.dx,
-      dy: best.dy,
-      anchor: best.anchor,
-      far: Math.hypot(best.dx, best.dy) > r + fs * 1.9
-    };
+    return best;
+  };
+  const totalCost = (chosen) => {
+    let total = 0;
+    chosen.forEach((a, i) => {
+      total += a.cost;
+      for (let j = i + 1; j < chosen.length; j++) total += pairCost(a, chosen[j]);
+    });
+    return total;
+  };
+
+  const order = nodes.map((_, i) => i).sort((a, b) => nodes[a].y - nodes[b].y || nodes[a].x - nodes[b].x || a - b);
+  let chosen = new Array(nodes.length).fill(null);
+  for (const i of order) chosen[i] = bestFor(i, chosen);
+  let total = totalCost(chosen);
+  // Poprawianie: podpis próbuje tańszego miejsca, a podpisy, którym przeszkadza, szukają sobie nowego.
+  for (let pass = 0; pass < 6; pass++) {
+    let improved = false;
+    for (const i of order) {
+      for (const o of options[i].slice(0, 24)) {
+        if (o === chosen[i]) continue;
+        const next = chosen.slice();
+        next[i] = o;
+        for (const j of order) if (j !== i && pairCost(o, next[j]) > 0) next[j] = bestFor(j, next);
+        const t = totalCost(next);
+        if (t < total - 1e-9) { chosen = next; total = t; improved = true; }
+      }
+    }
+    if (!improved) break;
   }
-  return out;
+  return chosen.map((o) => o.place);
 }

@@ -31,25 +31,36 @@ export function shortNick(nick, max = 10) {
   return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('');
 }
 
-// Kropka gracza z podpisem; rozmiary w px CSS przeliczone na jednostki gry.
-// labelDx, labelDy, labelAnchor, labelFar: pozycja podpisu (labelPositions); domyślnie pod kropką.
-export const NODE_FONT_PX = 11;
+const NODE_FONT_PX = 11;
 
-export function PlayerNode({ x, y, r, scale, team, nick, title, faded, labelDx = 0, labelDy, labelAnchor = 'middle', labelFar = false }) {
+// Kropki graczy z podpisami; rozmiary w px CSS przeliczone na jednostki gry.
+// nodes: [{ x, y, r (px), team, nick, title, faded }]. Podpisy i linie są nad wszystkimi kropkami.
+export function PlayerNodes({ nodes, scale, bounds }) {
   const fs = NODE_FONT_PX / scale;
-  const dx = labelDx || 0;
-  const dy = labelDy ?? r / scale + fs * 1.05;
+  const pos = labelPositions(nodes.map((n) => ({ x: n.x, y: n.y, r: n.r / scale, nick: shortNick(n.nick) })), fs, bounds);
+  const cls = (n) => 'v4s-node' + (n.faded ? ' faded' : '');
   return (
-    <g className={'v4s-node' + (faded ? ' faded' : '')}>
-      <title>{title || nick}</title>
-      {labelFar && (
-        <line x1={x} y1={y} x2={x + dx} y2={y + dy - fs * 0.35} strokeWidth={1 / scale} className="v4s-node-leader" />
-      )}
-      <circle cx={x} cy={y} r={r / scale} fill={TEAM_FILL[team]} stroke="#10161a" strokeWidth={2 / scale} />
-      <text x={x + dx} y={y + dy} fontSize={fs} textAnchor={labelAnchor} className="v4s-node-label" strokeWidth={3 / scale}>
-        {shortNick(nick)}
-      </text>
-    </g>
+    <>
+      {nodes.map((n) => (
+        <g key={n.team + '|' + n.nick} className={cls(n)}>
+          <title>{n.title || n.nick}</title>
+          <circle cx={n.x} cy={n.y} r={n.r / scale} fill={TEAM_FILL[n.team]} stroke="#10161a" strokeWidth={2 / scale} />
+        </g>
+      ))}
+      {nodes.map((n, i) => pos[i].leader && (
+        <g key={n.team + '|' + n.nick} className={cls(n)}>
+          <line {...pos[i].leader} strokeWidth={3.5 / scale} className="v4s-node-leader-edge" />
+          <line {...pos[i].leader} strokeWidth={1.5 / scale} className="v4s-node-leader" />
+        </g>
+      ))}
+      {nodes.map((n, i) => (
+        <g key={n.team + '|' + n.nick} className={cls(n)}>
+          <text x={n.x + pos[i].dx} y={n.y + pos[i].dy} fontSize={fs} textAnchor={pos[i].anchor} className="v4s-node-label" strokeWidth={3 / scale}>
+            {shortNick(n.nick)}
+          </text>
+        </g>
+      ))}
+    </>
   );
 }
 
@@ -61,24 +72,7 @@ export default function AveragePositions({ match, redName, blueName }) {
   return (
     <>
       <PitchView stadium={match.stadium} label={label}>
-        {(scale, bounds) => {
-          const pos = labelPositions(avgs.map((a) => ({ x: a.x, y: a.y, r: 7 / scale, nick: a.nick })), NODE_FONT_PX / scale, bounds);
-          return avgs.map((a, i) => (
-            <PlayerNode
-              key={a.team + '|' + a.nick}
-              x={a.x}
-              y={a.y}
-              r={7}
-              scale={scale}
-              team={a.team}
-              nick={a.nick}
-              labelDx={pos[i].dx}
-              labelDy={pos[i].dy}
-              labelAnchor={pos[i].anchor}
-              labelFar={pos[i].far}
-            />
-          ));
-        }}
+        {(scale, bounds) => <PlayerNodes nodes={avgs.map((a) => ({ ...a, r: 7 }))} scale={scale} bounds={bounds} />}
       </PitchView>
       <p className="v4s-map-note v4s-muted">
         {avgs.length === 0 ? 'No position data in this match.' : 'Each dot is the average position of a player in this match.'}

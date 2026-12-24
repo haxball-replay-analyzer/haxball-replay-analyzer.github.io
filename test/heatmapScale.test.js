@@ -200,11 +200,11 @@ describe('player labels on team maps', () => {
   });
 
   it('places clustered 2D labels without overlaps and inside pitch bounds', async () => {
-    const { labelPositions } = await load();
+    const { labelBox, labelPositions } = await load();
     const fs = 12;
     const bounds = { minX: -550, maxX: 550, minY: -250, maxY: 250 };
     const single = labelPositions([{ x: 0, y: 0, r: 7, nick: 'A' }], fs, bounds);
-    assert.deepEqual(single, [{ dx: 0, dy: 7 + fs * 1.05, anchor: 'middle', far: false }]);
+    assert.deepEqual(single, [{ dx: 0, dy: 7 + fs * 1.05, anchor: 'middle', leader: null }]);
 
     const cluster = Array.from({ length: 12 }, (_, i) => ({
       x: ((i % 4) - 1.5) * 14,
@@ -215,15 +215,7 @@ describe('player labels on team maps', () => {
     const pos = labelPositions(cluster, fs, bounds);
     assert.equal(pos.length, 12);
 
-    const boxOf = (n, p) => {
-      const chars = Math.max(1, Math.min(Array.from(String(n.nick)).length, 10));
-      const w = Math.max(fs * 1.4, chars * fs * 0.72 + fs * 0.8);
-      const cx = n.x + p.dx;
-      const x0 = p.anchor === 'start' ? cx : p.anchor === 'end' ? cx - w : cx - w / 2;
-      const cy = n.y + p.dy;
-      return { x0, x1: x0 + w, y0: cy - fs * 0.95, y1: cy + fs * 0.30 };
-    };
-    const boxes = cluster.map((n, i) => boxOf(n, pos[i]));
+    const boxes = cluster.map((n, i) => labelBox(n, pos[i], fs));
     for (let i = 0; i < boxes.length; i++) {
       assert.ok(boxes[i].x0 >= bounds.minX && boxes[i].x1 <= bounds.maxX, `label ${i} inside X bounds`);
       assert.ok(boxes[i].y0 >= bounds.minY && boxes[i].y1 <= bounds.maxY, `label ${i} inside Y bounds`);
@@ -233,6 +225,29 @@ describe('player labels on team maps', () => {
         assert.equal(overlaps, false, `labels ${i} and ${j} should not overlap`);
       }
     }
+  });
+
+  it('keeps every label clear of other dots, and joined to its own dot when another dot is as close', async () => {
+    const { labelBox, labelPositions } = await load();
+    const fs = 11;
+    const bounds = { minX: 24, maxX: 500, minY: 112, maxY: 326 };
+    const nodes = [[116, 215, 'AAAA'], [199, 212, 'Bbbbbbb'], [206, 215, '#Ccc#'], [206, 198, 'ddddd'], [231, 226, 'Eeeeee#18'], [293, 215, 'FfFffff']]
+      .map(([x, y, nick]) => ({ x, y, r: 7, nick }));
+    const pos = labelPositions(nodes, fs, bounds);
+    const gap = (b, n) => Math.hypot(n.x - Math.max(b.x0, Math.min(b.x1, n.x)), n.y - Math.max(b.y0, Math.min(b.y1, n.y))) - n.r;
+    const boxes = nodes.map((n, i) => labelBox(n, pos[i], fs));
+    boxes.forEach((b, i) => {
+      nodes.forEach((n, j) => {
+        if (j === i) return;
+        assert.ok(gap(b, n) >= 0, `label ${i} covers dot ${j}`);
+        assert.ok(pos[i].leader || gap(b, n) > gap(b, nodes[i]), `label ${i} is closer to dot ${j}`);
+        const o = boxes[j];
+        assert.ok(!(b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1), `labels ${i} and ${j} overlap`);
+      });
+    });
+    // samotna kropka obok skupiska zachowuje podpis przy sobie, a podpis E nie trafia pod kropkę F
+    assert.equal(pos[5].leader, null);
+    assert.ok(gap(boxes[4], nodes[4]) < gap(boxes[4], nodes[5]));
   });
 });
 
