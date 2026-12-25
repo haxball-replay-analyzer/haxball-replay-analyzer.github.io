@@ -6,32 +6,53 @@ import { showReplaysExp } from "./Home";
 import { selectTrack } from "../slices/replaysSlice";
 import { onPlainClick } from "../urlParams";
 
-const EXTERNAL_GROUPS = [
+// Strony HBRA na pasku. Na telefonie zostają trzy pierwsze, a `TOOL_PAGES` są w menu „More”.
+const PLAYER_PAGES = [
+  { mode: 'home', label: 'Analyze' },
+  { mode: 'replays', label: <><span className="v4-wide-only">Public replays</span><span className="v4-phone-only">Replays</span></> },
+  { mode: 'racing', label: 'Racing' }
+];
+
+const TOOL_PAGES = [
+  ...(DISCORD_INVITE_URL ? [{ mode: 'discord', label: 'Discord bot' }] : []),
+  { mode: 'api', label: 'API' }
+];
+
+const REPO_URL = 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io';
+
+// Menu „More”: `mode` = strona HBRA, `href` = link zewnętrzny w nowej karcie (z ikoną).
+const MORE_GROUPS = [
+  { items: TOOL_PAGES, phoneOnly: true },
   {
-    label: 'HaxBall',
+    label: 'About HBRA',
+    items: [
+      { mode: 'ratings', label: 'How ratings work' },
+      { mode: 'changelog', label: "What's new", showVersion: true },
+      { mode: 'privacy', label: 'Privacy' },
+      { label: 'Help', href: REPO_URL + '#readme' },
+      { label: 'Report a bug', href: REPO_URL + '/issues' },
+      { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
+    ]
+  },
+  {
+    label: 'HaxBall sites',
     items: [
       { label: 'Play HaxBall', href: 'https://www.haxball.com/play' },
       { label: 'News', href: 'http://blog.haxball.com' },
-      { label: 'Community', href: 'https://www.haxball.com/community' }
-    ]
-  },
-  {
-    label: 'Ecosystem',
-    items: [
+      { label: 'Community', href: 'https://www.haxball.com/community' },
       { label: 'HaxRacing', href: 'https://haxracing.com' },
       { label: 'Stadium Editor', href: 'https://haxball-stadium-editor.github.io' }
     ]
-  },
-  {
-    label: 'Project',
-    items: [
-      ...(DISCORD_INVITE_URL ? [{ label: 'Discord bot', mode: 'discord' }] : []),
-      { label: 'Help', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io#readme' },
-      { label: 'Report Bugs', href: 'https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' },
-      { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
-    ]
   }
 ];
+
+function Icon({ d, size = 14, className }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
 
 // Logo projektu, to samo co avatar bota Discord i ikony w public/ (hax.ico, icon-192.png, icon-512.png).
 // Wpisane w kod, więc jest od pierwszej klatki.
@@ -60,22 +81,21 @@ function Header() {
   const version = useSelector((state) => state.mainMode.version);
   const mainMode = useSelector((state) => state.mainMode.value);
   const dispatch = useDispatch();
-  const [linksOpen, setLinksOpen] = useState(false);
-  const linksBtnRef = useRef(null);
-  const linksMenuRef = useRef(null);
-  const navRef = useRef(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreBtnRef = useRef(null);
+  const moreMenuRef = useRef(null);
 
   useEffect(() => {
-    if (!linksOpen) return undefined;
+    if (!moreOpen) return undefined;
     function onDocMouseDown(ev) {
-      if (linksMenuRef.current && linksMenuRef.current.contains(ev.target)) return;
-      if (linksBtnRef.current && linksBtnRef.current.contains(ev.target)) return;
-      setLinksOpen(false);
+      if (moreMenuRef.current && moreMenuRef.current.contains(ev.target)) return;
+      if (moreBtnRef.current && moreBtnRef.current.contains(ev.target)) return;
+      setMoreOpen(false);
     }
     function onDocKey(ev) {
       if (ev.key === 'Escape') {
-        setLinksOpen(false);
-        if (linksBtnRef.current) linksBtnRef.current.focus();
+        setMoreOpen(false);
+        if (moreBtnRef.current) moreBtnRef.current.focus();
       }
     }
     document.addEventListener('mousedown', onDocMouseDown);
@@ -84,19 +104,12 @@ function Header() {
       document.removeEventListener('mousedown', onDocMouseDown);
       document.removeEventListener('keydown', onDocKey);
     };
-  }, [linksOpen]);
-
-  // Telefon: menu przewija się w bok, więc pokazujemy w nim otwartą stronę.
-  useEffect(() => {
-    const nav = navRef.current;
-    const link = nav && nav.querySelector('.v4-nav-active');
-    if (link) nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-  }, [mainMode]);
+  }, [moreOpen]);
 
   // Pozycja menu to strona: klik zawsze ją otwiera, od początku (Public replays bez filtrów, Racing z listą torów).
   function openPage(mode) {
     return onPlainClick(() => {
-      setLinksOpen(false);
+      setMoreOpen(false);
       if (mode === 'replays') {
         showReplaysExp('latest');
         return;
@@ -106,15 +119,29 @@ function Header() {
     });
   }
 
-  function navLink(mode, label) {
-    // „Analyze” to strona główna razem z odtwarzaczem i oknem Game Stats
-    const active = mainMode === mode || (mode === 'home' && mainMode === 'stats');
+  // „Analyze” to strona główna razem z odtwarzaczem i oknem Game Stats
+  function isActive(mode) {
+    return mainMode === mode || (mode === 'home' && mainMode === 'stats');
+  }
+
+  function pageLink({ mode, label, showVersion }, className = '') {
+    const active = isActive(mode);
     return (
-      <a href={'#' + mode} className={active ? 'v4-nav-active' : undefined} aria-current={active ? 'page' : undefined} onClick={openPage(mode)}>
+      <a
+        key={mode}
+        href={'#' + mode}
+        className={(className + (active ? ' v4-nav-active' : '')).trim() || undefined}
+        aria-current={active ? 'page' : undefined}
+        onClick={openPage(mode)}
+      >
         {label}
+        {showVersion && <span className="v4-more-version">v{version}</span>}
       </a>
     );
   }
+
+  const inMore = ['ratings', 'changelog', 'privacy'].includes(mainMode);
+  const inMoreOnPhone = TOOL_PAGES.some(page => page.mode === mainMode);
 
   return (
     <>
@@ -133,51 +160,41 @@ function Header() {
             v{version}
           </a>
         </div>
-        <nav ref={navRef} className="v4-nav" aria-label="Main navigation">
-          {navLink('home', 'Analyze')}
-          {navLink('replays', 'Public replays')}
-          {navLink('racing', 'Racing')}
-          {navLink('api', 'API')}
-          {navLink('ratings', 'Ratings')}
-          {navLink('privacy', 'Privacy')}
+        <nav className="v4-nav" aria-label="Main navigation">
+          {PLAYER_PAGES.map(page => pageLink(page))}
+          <span className="v4-nav-sep v4-wide-only" aria-hidden="true"></span>
+          {TOOL_PAGES.map(page => pageLink(page, 'v4-wide-only'))}
         </nav>
         <button
-          ref={linksBtnRef}
+          ref={moreBtnRef}
           type="button"
-          className={'v4-links-btn' + (linksOpen ? ' is-open' : '') + (mainMode === 'discord' ? ' v4-nav-active' : '')}
-          aria-expanded={linksOpen}
-          aria-haspopup="menu"
-          onClick={() => setLinksOpen(v => !v)}
+          className={'v4-more-btn' + (moreOpen ? ' is-open' : '') + (inMore ? ' has-active' : '') + (inMoreOnPhone ? ' has-active-phone' : '')}
+          aria-label="More"
+          aria-expanded={moreOpen}
+          aria-controls="v4-more-menu"
+          onClick={() => setMoreOpen(v => !v)}
         >
-          Links ▾
+          <span className="v4-wide-only">More</span>
+          <Icon className="v4-wide-only" d="M6 9l6 6l6 -6" />
+          <Icon className="v4-phone-only" size={18} d="M4 6h16M4 12h16M4 18h16" />
         </button>
       </header>
-      {linksOpen && (
-        <div ref={linksMenuRef} className="v4-links-menu" role="menu" aria-label="Links">
-          {EXTERNAL_GROUPS.map(group => (
-            <div key={group.label} className="v4-links-group">
-              <div className="v4-links-group-title">{group.label}</div>
+      {moreOpen && (
+        <nav ref={moreMenuRef} id="v4-more-menu" className="v4-more-menu" aria-label="More">
+          {MORE_GROUPS.map(group => (
+            <div key={group.label || 'tools'} className={'v4-more-group' + (group.phoneOnly ? ' v4-phone-only' : '')}>
+              {group.label && <div className="v4-more-group-title">{group.label}</div>}
               {group.items.map(item => (
-                item.mode ? (
-                  <a key={item.mode} href={'#' + item.mode} role="menuitem" onClick={openPage(item.mode)}>
+                item.mode ? pageLink(item) : (
+                  <a key={item.href} href={item.href} target="_blank" rel="noreferrer" onClick={() => setMoreOpen(false)}>
                     {item.label}
-                  </a>
-                ) : (
-                  <a
-                    key={item.href}
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    role="menuitem"
-                    onClick={() => setLinksOpen(false)}
-                  >
-                    {item.label}
+                    <Icon className="v4-more-ext" d="M12 6H6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5" />
                   </a>
                 )
               ))}
             </div>
           ))}
-        </div>
+        </nav>
       )}
     </>
   );
