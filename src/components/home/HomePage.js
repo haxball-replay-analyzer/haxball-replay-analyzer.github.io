@@ -351,7 +351,7 @@ function HomePage({
           <a href='#changelog' className='v4-link-btn' onClick={onPlainClick(onOpenChangelog)}>Full changelog</a>
           <p className='v4-contact'>
             Contact: Discord falafel96, you can find me at <a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>, or turbofalafel@gmail.com.
-            Found a bug? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Report it on GitHub</a>.
+            Found a bug or have an idea? <a href='https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/issues' target='_blank' rel='noreferrer'>Tell me on GitHub</a>.
           </p>
         </section>
       </div>

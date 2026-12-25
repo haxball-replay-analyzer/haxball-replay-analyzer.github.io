@@ -30,8 +30,7 @@ const MORE_GROUPS = [
       { mode: 'changelog', label: "What's new", showVersion: true },
       { mode: 'privacy', label: 'Privacy' },
       { label: 'Help', href: REPO_URL + '#readme' },
-      { label: 'Report a bug', href: REPO_URL + '/issues' },
-      { label: 'Old version', href: 'https://kpias760.github.io/haxball-replay-analyzer.github.io/' }
+      { label: 'Bugs & ideas', href: REPO_URL + '/issues' }
     ]
   },
   {
