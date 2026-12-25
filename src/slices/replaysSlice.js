@@ -198,6 +198,37 @@ export function parseTrackRecordsMessage(x) {
   return { trackHash, track, records };
 }
 
+// B-69: kierowcy do szukania po nicku. Odpowiedź `{ header: 'drivers', drivers: [{ nick, country, tracks, records }] }`.
+function parseDriver(d) {
+  if (d === null || typeof d !== 'object' || text(d.nick, 30) === '') return null;
+  return { nick: text(d.nick, 30), country: countryOf(d.country), tracks: count(d.tracks), records: count(d.records) };
+}
+
+export function parseDriversMessage(x) {
+  return (x && Array.isArray(x.drivers) ? x.drivers : []).map(parseDriver).filter(Boolean);
+}
+
+// Odpowiedź `{ header: 'driverRecords', nick, driver, records }`: tory kierowcy w kolejności serwera (od najlepszego
+// miejsca); null bez nicku.
+export function parseDriverRecordsMessage(x) {
+  if (!x || text(x.nick, 30) === '') return null;
+  const records = (Array.isArray(x.records) ? x.records : []).map((raw) => {
+    const r = parseRecord(raw);
+    if (r === null || r.rank === null || typeof raw.trackHash !== 'string' || raw.trackHash === '') return null;
+    return {
+      ...r,
+      trackHash: raw.trackHash.slice(0, 128),
+      trackName: text(raw.trackName, 100).trim() || 'Unnamed track',
+      drivers: count(raw.drivers),
+      gapMs: count(raw.gapMs)
+    };
+  }).filter(Boolean);
+  return { nick: text(x.nick, 30), driver: parseDriver(x.driver ?? null), records };
+}
+
+// Klucz w `racing.driverRecords`; przedrostek, bo nick może być dowolnym napisem (też `__proto__`).
+export const driverKey = (nick) => 'n:' + nick.slice(0, 30);
+
 // Kolejność listy torów (przyciski nad listą).
 export const TRACK_SORTS = [
   ['races', 'Most raced'],
@@ -206,7 +237,8 @@ export const TRACK_SORTS = [
   ['name', 'Name'],
 ];
 
-export function sortTracks(tracks, key) {
+// `reverse`: odwrotna kolejność (drugi klik w nagłówek kolumny); tory bez rekordu zostają na końcu.
+export function sortTracks(tracks, key, reverse = false) {
   const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || (a.trackHash < b.trackHash ? -1 : a.trackHash > b.trackHash ? 1 : 0);
   const recordDate = (t) => {
     const ms = t.bestLap && t.bestLap.date ? Date.parse(t.bestLap.date) : NaN;
@@ -216,22 +248,43 @@ export function sortTracks(tracks, key) {
     races: (a, b) => b.races - a.races || byName(a, b),
     drivers: (a, b) => b.drivers - a.drivers || byName(a, b),
     recent: (a, b) => (recordDate(b) === recordDate(a) ? 0 : recordDate(b) > recordDate(a) ? 1 : -1) || byName(a, b),
+    holder: (a, b) => (a.bestLap && b.bestLap ? a.bestLap.nick.localeCompare(b.bestLap.nick, 'en', { sensitivity: 'base' }) : 0) || byName(a, b),
     name: byName
   }[key] || byName;
-  return tracks.slice().sort(cmp);
+  const emptyLast = key === 'recent' || key === 'holder' ? (a, b) => (a.bestLap ? 0 : 1) - (b.bestLap ? 0 : 1) : () => 0;
+  return tracks.slice().sort((a, b) => emptyLast(a, b) || (reverse ? cmp(b, a) : cmp(a, b)));
 }
 
-// Pole „Find a track”: fragment nazwy bez wielkości liter.
+// Porównanie w polu szukania: bez wielkości liter i ogonków.
+function folded(value) {
+  return typeof value === 'string' ? value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() : '';
+}
+
+// Pole „Find a track or driver”: fragment nazwy toru albo nicku rekordzisty.
 export function filterTracks(tracks, query) {
-  const q = typeof query === 'string' ? query.trim().toLowerCase() : '';
-  return q === '' ? tracks : tracks.filter((t) => t.name.toLowerCase().includes(q));
+  const q = folded(query);
+  return q === '' ? tracks : tracks.filter((t) => folded(t.name).includes(q) || (t.bestLap !== null && folded(t.bestLap.nick).includes(q)));
+}
+
+export const DRIVER_QUERY_MIN = 2; // od ilu znaków szukamy kierowców
+
+// Kierowcy z fragmentem nicku: najpierw nick równy, potem od początku, potem reszta (w grupie kolejność serwera).
+export function findDrivers(drivers, query) {
+  const q = folded(query);
+  if (q.length < DRIVER_QUERY_MIN) return [];
+  const place = (nick) => (nick === q ? 0 : nick.startsWith(q) ? 1 : nick.includes(q) ? 2 : 3);
+  return drivers.map((d) => [place(folded(d.nick)), d]).filter(([p]) => p < 3).sort((a, b) => a[0] - b[0]).map(([, d]) => d);
 }
 
 const initialRacing = {
   tracks: [],
   tracksStatus: 'idle', // idle | loading | ready | timeout
   tracksLoadedAt: null,
-  selectedTrack: null, // trackHash
+  // Otwarte widoki, ostatni na ekranie: { track: trackHash } albo { driver: nick }; pusto = lista torów
+  trail: [],
+  drivers: [],
+  driversStatus: 'idle', // idle | loading | ready | timeout
+  driverRecords: {}, // driverKey(nick) → { status, driver, records }
   records: {} // trackHash → { status: 'loading' | 'ready' | 'timeout', track, records }
 };
 
@@ -265,7 +318,37 @@ export const replaysSlice = createSlice({
       if (state.racing.tracksStatus === 'loading') state.racing.tracksStatus = 'timeout'
     },
     selectTrack: (state, action) => {
-      state.racing.selectedTrack = action.payload || null
+      state.racing.trail = action.payload ? [{ track: action.payload }] : []
+    },
+    // Tor z widoku kierowcy albo kierowca z tabeli toru: „Back” wraca do poprzedniego widoku.
+    openRacingView: (state, action) => {
+      state.racing.trail = state.racing.trail.concat(action.payload).slice(-20)
+    },
+    racingBack: (state) => {
+      state.racing.trail.pop()
+    },
+    requestDrivers: (state) => {
+      state.racing.driversStatus = 'loading'
+    },
+    receiveDrivers: (state, action) => {
+      state.racing.drivers = action.payload
+      state.racing.driversStatus = 'ready'
+    },
+    driversTimedOut: (state) => {
+      if (state.racing.driversStatus === 'loading') state.racing.driversStatus = 'timeout'
+    },
+    requestDriverRecords: (state, action) => {
+      const key = driverKey(action.payload);
+      const old = state.racing.driverRecords[key];
+      state.racing.driverRecords[key] = { status: 'loading', driver: old ? old.driver : null, records: old ? old.records : [] }
+    },
+    receiveDriverRecords: (state, action) => {
+      const { nick, driver, records } = action.payload;
+      state.racing.driverRecords[driverKey(nick)] = { status: 'ready', driver, records }
+    },
+    driverRecordsTimedOut: (state, action) => {
+      const r = state.racing.driverRecords[driverKey(action.payload)];
+      if (r && r.status === 'loading') r.status = 'timeout'
     },
     requestTrackRecords: (state, action) => {
       const old = state.racing.records[action.payload];
@@ -373,7 +456,8 @@ export const {
   setReplays, addMoreReplays, setReplaysType, setReplaysLoaded, setSearchIn, setSearchText, addPlayer, removePlayer,
   setStadium, showOnly, resetFilters, setModes, setRatingProfile, setStartDate, setEndDate, setPeriodState,
   setLoadingMore, setAllReplaysLoaded, listTimedOut, listFailed, moreListFailed, requestTracks, receiveTracks, tracksTimedOut, selectTrack, requestTrackRecords,
-  receiveTrackRecords, trackRecordsTimedOut
+  receiveTrackRecords, trackRecordsTimedOut, openRacingView, racingBack, requestDrivers, receiveDrivers, driversTimedOut,
+  requestDriverRecords, receiveDriverRecords, driverRecordsTimedOut
 } = replaysSlice.actions
 
 // B-41: wiadomość z serwera dla zakładki „Racing” → akcja Redux albo null (inne nagłówki).
@@ -381,6 +465,11 @@ export const {
 export function racingMessageAction(x) {
   if (!x || typeof x !== 'object') return null;
   if (x.header === 'tracks') return receiveTracks(parseTracksMessage(x));
+  if (x.header === 'drivers') return receiveDrivers(parseDriversMessage(x));
+  if (x.header === 'driverRecords') {
+    const parsed = parseDriverRecordsMessage(x);
+    return parsed === null ? null : receiveDriverRecords(parsed);
+  }
   if (x.header === 'trackRecords') {
     const parsed = parseTrackRecordsMessage(x);
     return parsed === null ? null : receiveTrackRecords(parsed);

@@ -493,6 +493,56 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
   });
 });
 
+describe('Racing: tracks and drivers (B-69)', () => {
+  const lap = (nick, date) => ({ ms: 1000, nick, date });
+  const track = (name, races, bestLap = null) => ({ trackHash: name, name, races, drivers: races, bestLap });
+
+  it('finds tracks by name or record holder and drivers by a part of the nick', async () => {
+    const { parseTrack, filterTracks, findDrivers } = await loadReplaysSlice();
+    const tracks = [track('Monza', 3, lap('Zoë')), track('Autódromo', 2, lap('bob')), track('Empty', 0)].map(parseTrack);
+    const names = (q) => filterTracks(tracks, q).map((t) => t.name);
+    assert.deepEqual(names('autodromo'), ['Autódromo']);
+    assert.deepEqual(names(' ZOE '), ['Monza']);
+    assert.equal(names('').length, 3);
+    const drivers = ['xann', 'Annie', 'ann', 'bob'].map((nick) => ({ nick }));
+    assert.deepEqual(findDrivers(drivers, 'ANN').map((d) => d.nick), ['ann', 'Annie', 'xann']);
+    assert.deepEqual(findDrivers(drivers, 'a'), []);
+  });
+
+  it('sorts both ways and keeps tracks without a record last', async () => {
+    const { sortTracks } = await loadReplaysSlice();
+    const tracks = [track('A', 0), track('B', 5, lap('zed', '2026-01-01')), track('C', 9, lap('amy', '2026-02-01'))];
+    const order = (...args) => sortTracks(tracks, ...args).map((t) => t.name).join('');
+    assert.deepEqual([order('holder'), order('holder', true), order('recent'), order('recent', true)], ['CBA', 'BCA', 'CBA', 'BCA']);
+    assert.deepEqual([order('races'), order('races', true), order('name', true)], ['CBA', 'ABC', 'CBA']);
+  });
+
+  it('reads driver messages, drops bad rows and keeps the trail of open views', async () => {
+    const { default: reducer, racingMessageAction, requestDriverRecords, driverRecordsTimedOut, openRacingView, racingBack, selectTrack, driverKey } = await loadReplaysSlice();
+    let state = reducer(undefined, { type: '@@INIT' });
+    state = reducer(state, racingMessageAction({ header: 'drivers', drivers: [{ nick: 'Ann', country: 'PL', tracks: 2, records: 1 }, { nick: '' }, null] }));
+    assert.deepEqual(state.racing.drivers, [{ nick: 'Ann', country: 'pl', tracks: 2, records: 1 }]);
+
+    state = reducer(state, requestDriverRecords('__proto__'));
+    state = reducer(state, driverRecordsTimedOut('__proto__'));
+    assert.equal(state.racing.driverRecords[driverKey('__proto__')].status, 'timeout');
+    const good = { trackHash: 'h1', trackName: 'Monza', rank: 2, drivers: 8, nick: 'Ann', lapMs: 41000, gapMs: 1000, lapStartTick: 5, replayPublicId: '12', date: '2026-01-01' };
+    state = reducer(state, racingMessageAction({ header: 'driverRecords', nick: 'Ann', driver: { nick: 'Ann' }, records: [good, { ...good, trackHash: '' }, { ...good, lapMs: 0 }, null] }));
+    const entry = state.racing.driverRecords[driverKey('Ann')];
+    assert.equal(entry.status, 'ready');
+    assert.equal(entry.records.length, 1);
+    assert.deepEqual([entry.records[0].rank, entry.records[0].drivers, entry.records[0].gapMs], [2, 8, 1000]);
+    assert.equal(racingMessageAction({ header: 'driverRecords' }), null);
+
+    state = reducer(state, selectTrack('h1'));
+    state = reducer(state, openRacingView({ driver: 'Ann' }));
+    assert.deepEqual(state.racing.trail, [{ track: 'h1' }, { driver: 'Ann' }]);
+    state = reducer(state, racingBack());
+    assert.deepEqual(state.racing.trail, [{ track: 'h1' }]);
+    assert.deepEqual(reducer(state, selectTrack(null)).racing.trail, []);
+  });
+});
+
 describe('highlights client (B-62)', () => {
   const clip = (key) => ({ key, clip: 'SEJSMg==', caption: 'Goal' });
   const fakeStorage = (initial = {}) => {
