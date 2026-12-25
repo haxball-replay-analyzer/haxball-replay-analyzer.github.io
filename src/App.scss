@@ -1699,9 +1699,23 @@ table {
   padding: 5px 15px 5px 15px;
   border-radius: 8px;
   font-weight: bold;
-  display: none;
   border: 2px solid white;
-  left: -150%;
+  left: 10px;
+  max-width: calc(100vw - 20px);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 150ms ease-out, visibility 0s linear 150ms;
+
+  &.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 .header {

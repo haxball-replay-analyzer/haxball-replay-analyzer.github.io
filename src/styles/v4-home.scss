@@ -22,7 +22,7 @@ $v4-link: #8fb4f5;
   white-space: nowrap;
 }
 
-// Kontener strony głównej: ta sama klasa `.roomlist-view` (animacje jQuery w Home.js i game2.js), ale
+// Kontener strony głównej: ta sama klasa `.roomlist-view` (układ w haxball.scss), ale
 // zamiast okna na środku przewijana strona pod górnym paskiem (35 px).
 .roomlist-view.v4-home {
   display: block;

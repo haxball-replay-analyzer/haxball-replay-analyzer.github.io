@@ -15,7 +15,6 @@
 /* eslint-disable no-undef */
 /* eslint-disable no-unused-expressions */
 
-import $ from 'jquery';
 import './vendor/pako-jszip.min.js'; // tylko JSZip (window.JSZip) dla UI; pako niżej z npm
 import pako from 'pako';
 import { analyzeInWorker, cancelAnalysis } from './analysis/client.js';
@@ -296,8 +295,11 @@ function newReplay() {
 }
 
 function bringReplayer() {
-  $('.top-section, .bottom-section, .replay-controls-view').css('left', 0);
-  $('.game-view > .buttons').css({ 'pointer-events': 'auto', opacity: 1 });
+  document.querySelectorAll('.top-section, .bottom-section, .replay-controls-view').forEach(function (el) { el.style.left = '0px' });
+  document.querySelectorAll('.game-view > .buttons').forEach(function (el) {
+    el.style.pointerEvents = 'auto';
+    el.style.opacity = 1;
+  });
 }
 
 function leaveReplayer() {
@@ -329,7 +331,7 @@ function leaveReplayer() {
   followView.room = null;
   followView.toWorld = null;
   playSounds = false;
-  $('.simple-dialog-view').css('left', '150%');
+  document.querySelectorAll('.simple-dialog-view').forEach(function (el) { el.style.left = '150%' });
   // odtwarzacz znika od razu; stronę główną pokazuje Home.js (onLeave)
   if (null != open) A.i(open.je.de);
 }
@@ -344,63 +346,71 @@ export function pauseReplay() {
   if (null != activeReplayer && !isRecorderBusy() && activeReplayer.je.isPlaying()) activeReplayer.je.togglePlayback();
 }
 
+// Okno ustawień wyrasta z przycisku i tam się chowa. Style mają zawsze stan końcowy, ruch robi element.animate().
+var SETTINGS_MS = 300;
+var settingsAnimations = [];
+
+function settingsButtonBox() {
+  var button = document.getElementById('settings_button');
+  var rect = button ? button.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 40, height: 30 };
+  return { left: rect.left + 'px', top: rect.top + 'px', width: rect.width + 'px', height: rect.height + 'px' };
+}
+
+function cancelSettingsAnimations() {
+  settingsAnimations.forEach(function (a) { a.cancel() });
+  settingsAnimations = [];
+}
+
+function animateSettings(view, popups, from, to, onDone) {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var timing = { duration: reduce ? 0 : SETTINGS_MS, easing: 'ease-in-out' };
+  cancelSettingsAnimations();
+  Object.assign(view.style, to.view);
+  popups.style.opacity = to.opacity;
+  settingsAnimations = [
+    view.animate([from.view, to.view], timing),
+    popups.animate([{ opacity: from.opacity }, { opacity: to.opacity }], timing)
+  ];
+  if (onDone) settingsAnimations[0].onfinish = onDone;
+}
+
 function bringSettings() {
-  $("#popups").off('click.settingsBackdrop').on('click.settingsBackdrop', function (e) {
-    if (e.target.id == 'popups') {
-      leaveSettings();
-    }
-  });
-
-  const parent = $("#settings_button")[0];
-  const rect = parent ? parent.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 40, height: 30 };
-
-  $('.settings-view').css({
-    'position': 'fixed',
-    'left': rect.left + 'px',
-    'top': rect.top + 'px',
-    'width': rect.width + 'px',
-    'height': rect.height + 'px',
-    'maxHeight': 'calc(100vh - 60px)'
-  });
-  $('.settings-view').css('visibility', 'visible');
-  $('#popups').animate({
-    opacity: 1
-  }, { duration: 300, easing: 'swing', queue: false });
+  var view = document.querySelector('.settings-view'), popups = document.getElementById('popups');
+  popups.onclick = function (e) {
+    if (e.target === popups) leaveSettings();
+  };
 
   var targetW = Math.min(Math.max(Math.round(window.innerWidth * 0.32), 380), Math.min(460, window.innerWidth - 32));
   var targetH = Math.min(Math.max(Math.round(window.innerHeight * 0.65), 380), Math.min(520, window.innerHeight - 60));
-  var targetL = Math.round((window.innerWidth - targetW) / 2);
-  var targetT = Math.round((window.innerHeight - targetH) / 2);
-
-  $('.settings-view').animate({
-    visibility: 'visible',
-    opacity: 1,
+  var target = {
+    left: Math.round((window.innerWidth - targetW) / 2) + 'px',
+    top: Math.round((window.innerHeight - targetH) / 2) + 'px',
     width: targetW + 'px',
     height: targetH + 'px',
-    top: targetT + 'px',
-    left: targetL + 'px'
-  }, { duration: 300, easing: 'swing', queue: false });
+    opacity: 1
+  };
+
+  Object.assign(view.style, { position: 'fixed', maxHeight: 'calc(100vh - 60px)', visibility: 'visible' });
+  animateSettings(view, popups,
+    { view: Object.assign(settingsButtonBox(), { opacity: 0.3 }), opacity: 0 },
+    { view: target, opacity: 1 });
 }
 
 function leaveSettings() {
-  const parent = $("#settings_button")[0];
-  const rect = parent ? parent.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 40, height: 30 };
-
-  $('#popups').animate({
-    opacity: 0
-  }, { duration: 300, easing: 'swing', queue: false });
-
-  $('.settings-view').animate({
-    left: rect.left + 'px',
-    top: rect.top + 'px',
-    width: rect.width + 'px',
-    height: rect.height + 'px',
-  }, { duration: 300, easing: 'swing', queue: false, complete: function () { removePopups() } });
+  var view = document.querySelector('.settings-view'), popups = document.getElementById('popups');
+  // od bieżącego miejsca, także gdy okno jeszcze się otwiera
+  var now = window.getComputedStyle(view);
+  animateSettings(view, popups,
+    { view: { left: now.left, top: now.top, width: now.width, height: now.height }, opacity: window.getComputedStyle(popups).opacity },
+    { view: settingsButtonBox(), opacity: 0 },
+    removePopups);
 }
 
 function removePopups() {
-  $('.settings-view').css('visibility', 'hidden');
-  $('#popups').css('display', 'none');
+  cancelSettingsAnimations();
+  document.querySelectorAll('.settings-view').forEach(function (el) { el.style.visibility = 'hidden' });
+  var popups = document.getElementById('popups');
+  if (popups) popups.style.display = 'none';
   ja.kq = null;
 }
 
