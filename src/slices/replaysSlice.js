@@ -124,6 +124,7 @@ export function parseTrack(t) {
     country: countryOf(t.country),
     races: count(t.races),
     drivers: count(t.drivers),
+    versions: count(t.versions),
     bestLap: ms === null ? null : {
       ms,
       nick: text(b.nick, 30),

@@ -106,6 +106,7 @@ function TrackRecords({ trackHash }) {
             <p className="trackRecordsMeta">
               <span>{track.races} {track.races === 1 ? 'race' : 'races'}</span>
               <span>{track.drivers} {track.drivers === 1 ? 'driver' : 'drivers'}</span>
+              {track.versions > 1 && <span>{track.versions} versions of the map</span>}
             </p>
           )}
           {track && track.bestLap && (
@@ -115,7 +116,7 @@ function TrackRecords({ trackHash }) {
               {track.bestLap.nick && <span className="trackRecordsBestNick">{track.bestLap.nick}</span>}
             </p>
           )}
-          <p className="racingNote">One best lap per driver, from public replays only. Not counted: laps of suspected bots, laps where the room script changed the car, and laps with other car physics than most races on this track.</p>
+          <p className="racingNote">One best lap per driver, from public replays only. Not counted: laps of suspected bots, laps where the room script changed the car, and laps with other car physics than most races on the same version of the map. All versions of a map share one table.</p>
         </div>
       </div>
 

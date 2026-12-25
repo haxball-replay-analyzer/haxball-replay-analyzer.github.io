@@ -8,7 +8,7 @@ import { sendMessageExp } from "../Home";
 import ServerStatus, { useServerStatus, reportServerAnswer, reportServerNoAnswer } from "../replays/ServerStatus";
 import RaceOutline from "../replays/RaceOutline";
 import { formatRaceTime } from "../replays/MatchInfo";
-import TrackRecords from "./TrackRecords";
+import TrackRecords, { formatRecordDate } from "./TrackRecords";
 
 // B-41 (umowy U3, U4): zakładka „Racing”: katalog torów z rekordami okrążeń, klik w tor = 10 najszybszych
 // kierowców. Dane przez to samo połączenie WebSocket co lista powtórek (Home.js: `sendMessageExp`, odpowiedź
@@ -107,6 +107,7 @@ function RacingPage() {
                 <th scope="col" className="trackCount">Drivers</th>
                 <th scope="col" className="trackRecordTime">Lap record</th>
                 <th scope="col" className="trackHolder">Record holder</th>
+                <th scope="col" className="recordDate">Date</th>
               </tr>
             </thead>
             <tbody>
@@ -132,6 +133,7 @@ function RacingPage() {
                       </span>
                     ) : ''}
                   </td>
+                  <td className="recordDate">{t.bestLap ? formatRecordDate(t.bestLap.date) : ''}</td>
                 </tr>
               ))}
             </tbody>
