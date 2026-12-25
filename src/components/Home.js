@@ -1246,7 +1246,7 @@ function Home() {
       {mainMode === 'racing' && (
         <RacingPage />
       )}
-      {mainMode === 'api' && <ApiPage apiUrl={API_URL} onOpenDiscord={() => dispatch(setMainMode('discord'))} />}
+      {mainMode === 'api' && <ApiPage onOpenDiscord={() => dispatch(setMainMode('discord'))} />}
       {mainMode === 'discord' && <DiscordPage />}
       {mainMode === 'changelog' && <ChangelogPage />}
       {mainMode === 'ratings' && <RatingsPage />}

@@ -1,23 +1,17 @@
-import { useState } from "react";
 import { onPlainClick } from "../urlParams";
 import { PageClose } from "./Header";
 import { DISCORD_INVITE_URL } from "./home/ApiTile";
 
-// B-16: podstrona API (decyzje 12 i 19). Opis zapytań, link do specyfikacji OpenAPI (public/openapi.yaml)
-// i zgłoszenie po klucz API: formularz (POST /v1/key-requests na serwerze API) albo kontakt bezpośredni.
-// Formularz ma pole-pułapkę (honeypot) dla botów; serwer ma też limit po IP. Kod HBRA, MIT.
-//   apiUrl  adres serwera API (resolveApiBaseUrl) albo null (np. `npm start`): wtedy sam kontakt bezpośredni
+// B-16, B-68: podstrona API. Opis zapytań, link do specyfikacji OpenAPI (public/openapi.yaml) i jak dostać klucz:
+// komenda bota Discord (decyzja 68) albo kontakt bezpośredni. Kod HBRA, MIT.
 //   onOpenDiscord  przejście na podstronę bota
 
 const SPEC_URL = (import.meta.env.BASE_URL || '/') + 'openapi.yaml';
-const MAX_FIELD = 500;
 
 const ENDPOINTS = [
   { method: 'POST', path: '/v1/stats', auth: 'API key', text: 'Send a .hbr2 file (raw bytes, application/octet-stream) and get the Game Stats numbers as JSON. Add ?visibility=unlisted to keep the replay off the public lists.' },
   { method: 'GET', path: '/v1/replays/{id}/ratings', auth: 'API key', text: 'Player ratings of a saved replay (for supported futsal and big maps).' },
   { method: 'DELETE', path: '/v1/replays/{publicId}', auth: 'API key', text: 'Delete a replay that was uploaded with your key.' },
-  { method: 'GET', path: '/v1/tracks', auth: 'API key', text: 'Race tracks with the best lap on each.' },
-  { method: 'GET', path: '/v1/tracks/{trackHash}/records', auth: 'API key', text: 'Lap records on one track, one best lap per driver.' },
   { method: 'GET', path: '/v1/health', auth: 'none', text: 'Server status.' }
 ];
 
@@ -26,69 +20,7 @@ const EXAMPLE = `curl -X POST "https://api.haxball-replay-analyzer.com/v1/stats"
   -H "Content-Type: application/octet-stream" \\
   --data-binary @match.hbr2`;
 
-function KeyRequestForm({ apiUrl }) {
-  const [contact, setContact] = useState('');
-  const [community, setCommunity] = useState('');
-  const [purpose, setPurpose] = useState('');
-  const [website, setWebsite] = useState(''); // pułapka: człowiek pola nie widzi
-  const [state, setState] = useState('idle'); // idle | sending | sent | error
-
-  async function submit(ev) {
-    ev.preventDefault();
-    if (state === 'sending') return;
-    if (website !== '') { setState('sent'); return; }
-    setState('sending');
-    try {
-      const res = await fetch(apiUrl + '/v1/key-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contact: contact.trim().slice(0, MAX_FIELD),
-          community: community.trim().slice(0, MAX_FIELD),
-          purpose: purpose.trim().slice(0, MAX_FIELD),
-          website: ''
-        })
-      });
-      setState(res.ok ? 'sent' : 'error');
-    } catch {
-      setState('error');
-    }
-  }
-
-  if (state === 'sent') {
-    return <p className='v4-form-ok' role='status'>Thanks! Your request was sent. You will get the key on Discord or by e-mail.</p>;
-  }
-
-  return (
-    <form className='v4-key-form' onSubmit={submit}>
-      <label>
-        <span>Contact (Discord nick or e-mail)</span>
-        <input type='text' required maxLength={MAX_FIELD} value={contact} onChange={ev => setContact(ev.target.value)} />
-      </label>
-      <label>
-        <span>Community or league (name and link)</span>
-        <input type='text' required maxLength={MAX_FIELD} value={community} onChange={ev => setCommunity(ev.target.value)} />
-      </label>
-      <label>
-        <span>What will you use the stats for?</span>
-        <textarea rows={3} required maxLength={MAX_FIELD} value={purpose} onChange={ev => setPurpose(ev.target.value)} />
-      </label>
-      <label className='v4-honeypot' aria-hidden='true'>
-        <span>Website</span>
-        <input type='text' tabIndex={-1} autoComplete='off' value={website} onChange={ev => setWebsite(ev.target.value)} />
-      </label>
-      <p className='v4-muted'>We keep these details only to issue and manage your key. To have them deleted, ask on Discord or by e-mail.</p>
-      <button type='submit' className='v4-btn v4-btn-primary' disabled={state === 'sending'}>
-        {state === 'sending' ? 'Sending…' : 'Request an API key'}
-      </button>
-      {state === 'error' && (
-        <p className='v4-link-error' role='alert'>The request could not be sent. Please write to us directly (see below).</p>
-      )}
-    </form>
-  );
-}
-
-function ApiPage({ apiUrl, onOpenDiscord }) {
+function ApiPage({ onOpenDiscord }) {
   return (
     <div className='v4-mode-page v4-api-page'>
       <div className='v4-api-inner'>
@@ -113,9 +45,18 @@ function ApiPage({ apiUrl, onOpenDiscord }) {
         </section>
         <section className='v4-panel'>
           <h2 className='v4-panel-title'>Get an API key</h2>
-          {apiUrl ? <KeyRequestForm apiUrl={apiUrl} /> : <p className='v4-muted'>The request form needs the API server, which is not connected here.</p>}
+          {DISCORD_INVITE_URL && (
+            <>
+              <ol className='v4-steps'>
+                <li><a href='#discord' onClick={onPlainClick(onOpenDiscord)}>Add the HBRA bot</a> to your Discord server.</li>
+                <li>Type <code>/hbra-api create</code> on that server. You need the Manage Server permission.</li>
+                <li>Copy the key from the reply. Only you can see it, and it is shown once.</li>
+              </ol>
+              <p>Free: 60 replays an hour and 500 a day for each Discord server. <code>/hbra-api status</code> shows your usage, <code>rotate</code> replaces a lost key and <code>revoke</code> turns it off. The key works as long as the bot is on your server.</p>
+            </>
+          )}
           <p className='v4-contact'>
-            Or write directly: Discord falafel96 (<a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>) or turbofalafel@gmail.com. Tell us your contact, your community and what you will use the stats for.
+            No Discord server, or need higher limits? Write to us: Discord falafel96 (<a href='https://haxracing.com/discord' target='_blank' rel='noreferrer'>haxracing.com/discord</a>) or turbofalafel@gmail.com.
           </p>
         </section>
       </div>

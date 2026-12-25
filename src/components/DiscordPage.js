@@ -95,6 +95,7 @@ function DiscordPage() {
             <h2 className='v4-panel-title'>Settings for admins</h2>
             <p>Anyone with the Manage Server permission can change these with <code>/hbra-config</code>:</p>
             <Rows items={SETTINGS} />
+            <p>Building your own bot or league site? Get an API key for your server with <code>/hbra-api create</code>. <a href='#api' onClick={onPlainClick(() => dispatch(setMainMode('api')))}>Match stats API</a></p>
           </section>
           <section className='v4-panel v4-dc-privacy'>
             <h2 className='v4-panel-title'>Permissions and privacy</h2>

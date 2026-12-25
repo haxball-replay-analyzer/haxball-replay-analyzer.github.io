@@ -1462,44 +1462,18 @@ $v4-link: #8fb4f5;
   white-space: pre;
 }
 
-.v4-key-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.v4-steps {
+  margin: 0;
+  padding-left: 22px;
 
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 14px;
+  li {
+    display: list-item;
+    list-style: decimal;
   }
 
-  input,
-  textarea {
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid #3a474f;
-    background-color: #141a1d;
-    color: $v4-text;
-    font-family: inherit;
-    font-size: 14px;
+  li + li {
+    margin-top: 6px;
   }
-
-  .v4-btn {
-    align-self: flex-start;
-  }
-
-  .v4-honeypot {
-    position: absolute;
-    left: -10000px;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-}
-
-.v4-form-ok {
-  color: #9be29b;
 }
 
 // Podstrona bota Discord (B-55): po lewej opis i sposoby użycia, po prawej przykład; na telefonie przykład jest między nimi.

@@ -58,6 +58,7 @@ export function PrivacyPage() {
               <p>The bot uses only the replay file you give it with /analyze or “Analyze replay”. It does not read the other messages on your server.</p>
               <p>The file is saved on the HBRA server like a replay loaded on this page: on the public list, or unlisted if the server admins chose so with /hbra-config. The person who sent it and the moderators can remove it with the Delete button.</p>
               <p>For limits, the Delete button and usage statistics, the bot stores: the ID and name of the server, the channel and message ID of its reply, the time, result and language of each command, and a scrambled user ID. It does not store Discord nicks or the text of messages.</p>
+              <p>When an admin gets an API key with /hbra-api, HBRA also stores the server name and the Discord user ID of that person, to contact them about the key, and the time and result of each API request.</p>
               <p>Like other replays on HBRA, replays from Discord also help to train the player rating models.</p>
             </>
           )}
