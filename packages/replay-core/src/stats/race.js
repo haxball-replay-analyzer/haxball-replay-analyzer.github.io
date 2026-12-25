@@ -50,8 +50,12 @@ const LAP_SAME_SEC_SHARE = 0.03;
 const MIN_BOT_LAP_TIMES = 3;
 const MIN_LAPS_WITH_BOT = 3;
 // Okrążenie to co najmniej taka część typowej drogi okrążenia (lapPathReference) przejechana przez auto: na torach
-// z korpusu prawdziwe mają >= 0.88, skróty i nawroty przez metę zwykle < 0.8. Krótszy przejazd nie jest ważny.
-const LAP_MIN_PATH_SHARE = 0.82;
+// z korpusu prawdziwe mają >= 0.88, a skróty do 0.873 (fałszywe rekordy z archiwum HaxRacing i z Oschersleben przy
+// progu 0.82). Krótszy przejazd nie jest ważny. Przy małej liczbie okrążeń medianę zawyżają zjazdy do boksu, więc
+// wtedy próg jest łagodniejszy.
+const LAP_MIN_PATH_SHARE = 0.88;
+const LAP_MIN_PATH_SHARE_FEW_LAPS = 0.82;
+const MIN_LAPS_FOR_STRICT_PATH = 5;
 const MIN_LAPS_FOR_PATH_MEDIAN = 3;
 // B-57: wykrywanie botów-klientów po bezwzględnych progach zmian kierunków (input & 15, bez bitu strzału 16):
 // jednoczesne przełączenia >= 2 bitów w 1 ticku (16,7 ms) lub nadludzkie utrzymane tempo zmian.
@@ -1592,7 +1596,8 @@ export function createRaceStats(options = {}) {
     let rawSessions = analyzeAll(0);
     // Skróty (przejazd przez metę bez pełnej pętli) liczą się jako ważne okrążenia: policz sesje jeszcze raz bez nich.
     const lapPaths = rawSessions.flatMap((item) => item.validLapPaths);
-    const minLapPath = lapPathReference(lapPaths, trackLine) * LAP_MIN_PATH_SHARE;
+    const minLapPath = lapPathReference(lapPaths, trackLine) *
+      (lapPaths.length >= MIN_LAPS_FOR_STRICT_PATH ? LAP_MIN_PATH_SHARE : LAP_MIN_PATH_SHARE_FEW_LAPS);
     if (lapPaths.some((p) => p < minLapPath)) rawSessions = analyzeAll(minLapPath);
     if (minValidLaps > 0 && !matchedKnownTrack) {
       const valid = rawSessions.reduce((n, item) => n + item.session.laps.filter((l) => l.valid).length, 0);

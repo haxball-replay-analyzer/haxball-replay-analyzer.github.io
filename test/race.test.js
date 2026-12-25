@@ -1104,6 +1104,37 @@ describe('testy jednostkowe kolektora (createRaceStats)', () => {
     assert.deepEqual(laps.map((l) => l.valid), [true, true, true, false, true]);
   });
 
+  it('mały skrót (ok. 84% drogi okrążenia) też nie jest ważnym okrążeniem', async () => {
+    const TOP = -Math.PI / 2;
+    const FROM = 0.6;
+    const TO = 3.3;
+    // Udział drogi: łuk owalu bez wyciętego odcinka plus cięciwa.
+    const arcLen = (a, b) => {
+      let len = 0;
+      let p = ovalPose(a, 0);
+      for (let i = 1; i <= 500; i++) {
+        const q = ovalPose(a + ((b - a) * i) / 500, 0);
+        len += Math.hypot(q.x - p.x, q.y - p.y);
+        p = q;
+      }
+      return len;
+    };
+    const [p, q] = [ovalPose(TOP + FROM, 0), ovalPose(TOP + TO, 0)];
+    const full = arcLen(TOP, TOP + 2 * Math.PI);
+    const share = (full - arcLen(TOP + FROM, TOP + TO) + Math.hypot(q.x - p.x, q.y - p.y)) / full;
+    assert.ok(share > 0.82 && share < 0.86, 'udział drogi ' + share);
+    const r = await runPath(({ arc, line }) => {
+      arc(TOP - 0.3, 0.3, 30);
+      for (let i = 0; i < 9; i++) arc(TOP, 2 * Math.PI, 600);
+      arc(TOP, FROM, 90);
+      line(q.x, q.y, 130);
+      arc(TOP + TO, 2 * Math.PI - TO, 300);
+      arc(TOP, 2 * Math.PI + 0.1, 610);
+    });
+    const laps = r.sessions.flatMap((s) => s.laps);
+    assert.deepEqual(laps.map((l) => l.valid), [...Array(9).fill(true), false, true]);
+  });
+
   it('wyścig ze startu zatrzymanego liczy totalTimeMs i kolejność od greenTick do mety, nie sumę okrążeń', async () => {
     const { createRaceStats } = await loadCore();
     const stadium = makeOvalStadium({ withFinishStripes: true, withGrid: true });
