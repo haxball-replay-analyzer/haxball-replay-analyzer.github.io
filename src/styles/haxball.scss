@@ -910,24 +910,6 @@ body.chat-dragging {
     padding-right: 4px;
   }
 
-  [data-hook="presskey"] {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: none;
-    justify-content: center;
-    align-items: center;
-    background-color: rgba(0, 0, 0, 0.7);
-    font-weight: bold;
-    z-index: 1;
-
-    .show {
-      display: flex
-    }
-  }
-
   .tabs {
     display: flex;
     justify-content: center;
@@ -1008,55 +990,6 @@ body.chat-dragging {
         accent-color: #2f5e85;
         cursor: pointer;
       }
-    }
-
-    .loc {
-      line-height: 25px
-    }
-
-    [data-hook="loc-ovr-btn"] {
-      align-self: left
-    }
-
-    .inputrow {
-      line-height: 25px;
-      margin-bottom: 0;
-      padding: 6px
-    }
-
-    .inputrow:nth-child(odd) {
-      background-color: #222c31
-    }
-
-    .inputrow>:first-child {
-      display: inline-block;
-      width: 50px;
-      font-weight: bold
-    }
-
-    .inputrow>:not(:first-child) {
-      background-color: #2f3c43;
-      border-radius: 7px;
-      margin: 2px 2px;
-      padding: 0px 5px;
-      display: inline-block
-    }
-
-    .inputrow>:not(:first-child):hover {
-      background-color: #3a4952
-    }
-
-    .inputrow>:not(:first-child):hover .icon-cancel {
-      opacity: 1
-    }
-
-    .inputrow :last-child {
-      cursor: pointer
-    }
-
-    .inputrow .icon-cancel {
-      cursor: pointer;
-      opacity: 0.6
     }
   }
 

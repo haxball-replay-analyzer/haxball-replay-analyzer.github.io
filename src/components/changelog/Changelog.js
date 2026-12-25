@@ -35,6 +35,7 @@ const changelog = [
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, export replay data to JSON, and a new API page for leagues and bots',
       'The site opens faster: when you come back, Highlights and Public replays appear at once and refresh in place',
+      'Simpler Settings window in the player: only Sound and Video, without the Input and Misc tabs that did nothing for replays',
       'The dates in the replay list filter use the date picker of your browser',
       'Match ratings: matches with normal pauses and substitutions are now rated too, and players need at least 30 seconds on the pitch to receive a rating'
     ]
