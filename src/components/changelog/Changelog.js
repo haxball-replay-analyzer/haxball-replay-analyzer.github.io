@@ -34,6 +34,7 @@ const changelog = [
       'Racing improvements: dedicated Racing tab with track lap records, driver search by nick (all tracks of a driver with place and gap to the record), track outlines, country flags, clickable "Watch lap" links, and a live race order table in the player with gaps to the leader updated every second',
       'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
       'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, and a new API page for leagues and bots (get your key from the Discord bot with /hbra-api create)',
+      'Uploaded replays no longer lose their stats and link when the server answers slowly or when you load two files in a row',
       'The site opens faster: when you come back, Highlights and Public replays appear at once and refresh in place',
       'Simpler Settings window in the player: only Sound and Video, without the Input and Misc tabs that did nothing for replays',
       'The dates in the replay list filter use the date picker of your browser',

@@ -1,5 +1,5 @@
 'use strict';
-const { describe, it } = require('node:test');
+const { describe, it, before, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -677,5 +677,74 @@ describe('home lists from the last visit (B-64)', () => {
       assert.deepEqual(loadHomeLists(s), none);
       assert.doesNotThrow(() => saveHomeList(s, 'latest', [row('a')]));
     }
+  });
+});
+
+// TD-091: statystyki idą zawsze z numerem swojego pliku, niezależnie od kolejności odpowiedzi serwera i analizy
+describe('uploads: stats go with the id of their own file (TD-091)', () => {
+  let sent;
+  let uploads;
+  const stats = (name) => ({ header: 'setStats', stats: [name] });
+  before(async () => { await loadClient(); });
+  beforeEach(() => {
+    sent = [];
+    uploads = clientMod.createUploads({
+      sendFile: (upload) => sent.push('file ' + upload.name),
+      sendStats: (upload, message) => sent.push(`stats ${message.stats[0]} -> ${message.replayId}`)
+    });
+  });
+  const add = (name) => {
+    const upload = uploads.create(name, 1);
+    uploads.add(upload, new Uint8Array(1));
+    return upload;
+  };
+
+  it('analysis finished before the server answered', () => {
+    const a = add('A');
+    uploads.setStats(a, stats('A'));
+    assert.deepEqual(sent, ['file A']);
+    assert.equal(uploads.inserted(1, 'uuid-1'), a);
+    assert.equal(a.publicId, 'uuid-1');
+    assert.deepEqual(sent, ['file A', 'stats A -> 1']);
+  });
+
+  it('server answered first; stats are sent once', () => {
+    const a = add('A');
+    uploads.inserted(1);
+    uploads.setStats(a, stats('A'));
+    uploads.setStats(a, stats('A'));
+    assert.deepEqual(sent, ['file A', 'stats A -> 1']);
+  });
+
+  it('second file loaded before the answer for the first one', () => {
+    const a = add('A');
+    uploads.setStats(a, stats('A'));
+    const b = add('B');
+    uploads.setStats(b, stats('B'));
+    assert.deepEqual(sent, ['file A']);
+    assert.equal(uploads.inserted(1), a);
+    assert.equal(uploads.inserted(2), b);
+    assert.deepEqual(sent, ['file A', 'stats A -> 1', 'file B', 'stats B -> 2']);
+  });
+
+  it('rejected file: its stats are not sent and the next file goes on', () => {
+    const a = add('A');
+    uploads.setStats(a, stats('A'));
+    const b = add('B');
+    uploads.setStats(b, stats('B'));
+    assert.equal(uploads.refused(), a);
+    uploads.inserted(2);
+    assert.deepEqual(sent, ['file A', 'file B', 'stats B -> 2']);
+  });
+
+  it('closed connection: old stats never get a number from the new one', () => {
+    const a = add('A');
+    uploads.setStats(a, stats('A'));
+    uploads.reset();
+    assert.equal(uploads.inserted(9), null);
+    const b = add('B');
+    uploads.setStats(b, stats('B'));
+    uploads.inserted(10);
+    assert.deepEqual(sent, ['file A', 'file B', 'stats B -> 10']);
   });
 });

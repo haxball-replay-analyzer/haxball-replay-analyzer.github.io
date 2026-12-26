@@ -16,7 +16,7 @@ import { reportServerConnection, reportServerNoAnswer, useServerStatus } from ".
 import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
-import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList } from "../ratings/client";
+import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList, createUploads } from "../ratings/client";
 import { trackEvent, trackPage, resetFeatures, PAGES, modeFromHash, setAddress, setOpenReplay, getOpenReplay, setNavigationHandler, parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState, loadAutoStats, saveAutoStats, shouldAutoOpenStats } from "./home/playerMode";
@@ -35,14 +35,11 @@ export let checkParamsExp = function () { }; // podmieniana w Home() przy każdy
 export let changeTeamNames = function () { }; // podmieniana w Home() przy każdym renderze
 export let loadMoreReplays = function () { }; // podmieniana w Home() przy każdym renderze
 
-var queryMessage = {};
 var lastListMessage = null; // B-15: ostatnie wyszukiwanie listy (kolejne 10 z tymi samymi filtrami)
 const UPLOAD_PART_BYTES = 50_000; // część pliku w jednym komunikacie WebSocket (serwer: limit ramki 512 KB)
 const DUPLICATE_CHECK_MS = 3000; // TD-023: tyle czekamy na odpowiedź `checkDuplicate` (stary serwer nie odpowiada)
 var replayParts = []; // TD-018: części pliku z serwera (`replayPart`, bajty jako tablice z JSON) do `replaySent`
-var waitingForStats = true;
-var waitingForSocket = true;
-var replayIdToSend;
+var currentUpload = null; // TD-091: wysyłka otwartego pliku z dysku (createUploads); null: plik nie idzie na serwer
 var replaySource = null; // 'file', 'server' albo 'thehax': skąd jest wczytywana powtórka
 // Skąd gość otworzył powtórkę (B-38, B-66): 'file', 'list', 'link' (adres strony), 'pasted_link', 'highlight',
 // 'track_record' albo 'thehax' (adres strony z `?thehax=`). Tylko do GA4.
@@ -158,6 +155,7 @@ function Home() {
   // Ponowne łączenie tylko po zerwaniu połączenia, które już działało: gdy serwer jest wyłączony,
   // strona nie ponawia prób przy każdym wejściu.
   const wasOpenRef = useRef(false);
+  const connectedRef = useRef(false); // połączenie otwarte teraz (wasOpenRef: było otwarte choć raz)
   // Powtórka z `?replayId=` czekająca na otwarcie połączenia.
   const pendingServerReplayRef = useRef(null);
   // Id ostatnio żądanej powtórki z serwera HBRA (do odczytu daty z listy w Reduxie).
@@ -165,6 +163,14 @@ function Home() {
   const activeThehaxUuidRef = useRef(null);
   const activeUploadedPublicIdRef = useRef(null);
   const lastValidMatchesRef = useRef([]);
+  const uploadHandlersRef = useRef({}); // funkcje z bieżącego renderu
+  const uploadsRef = useRef(null);
+  if (uploadsRef.current === null) {
+    uploadsRef.current = createUploads({
+      sendFile: (upload, bytes) => uploadHandlersRef.current.sendReplayParts(bytes),
+      sendStats: (upload, message) => uploadHandlersRef.current.sendUploadStats(upload, message)
+    });
+  }
   const ratingsAbortRef = useRef(null);
   const lastRatingsRequestRef = useRef(null);
   const duplicateWaitRef = useRef(null); // TD-023: { sha256, resolve } do odpowiedzi `duplicate`/`notDuplicate`
@@ -177,6 +183,7 @@ function Home() {
     onOpen: () => {
       // console.log('Connected with WebSocket')
       wasOpenRef.current = true;
+      connectedRef.current = true;
       getWebSocket().onmessage = ev => receiveMessage(ev);
       if (pendingServerReplayRef.current !== null) {
         const id = pendingServerReplayRef.current;
@@ -188,6 +195,9 @@ function Home() {
       console.log('Connection closed', e.reason);
       pendingTop10Ref.current = [];
       staleDownloadsRef.current = 0;
+      // TD-091: tylko po otwartym połączeniu; nieudana próba nie gubi pliku, który czeka na połączenie
+      if (connectedRef.current) uploadsRef.current.reset();
+      connectedRef.current = false;
       highlightsRequestedRef.current = false;
       clipsRequestedRef.current = false;
       mostViewedRequestedRef.current = false;
@@ -203,8 +213,6 @@ function Home() {
   const mainMode = useSelector((state) => state.mainMode.value);
   const userDidUpload = useSelector(state => state.mainMode.userUploaded);
   const [replayId, setReplayId] = useState(null);
-  const [replayName, setReplayName] = useState(null);
-  const [replayLastModified, setLastModified] = useState(null);
   const [analysisProgress, setAnalysisProgress] = useState(null); // 0..1, analiza w Web Workerze
   const replayFilters = useSelector(state => state.replays.filters)
   const replaysType = useSelector(state => state.replays.type);
@@ -259,6 +267,7 @@ function Home() {
   const uploadsPossible = SOCKET_URL !== null && (readyState === ReadyState.OPEN || readyState === ReadyState.CONNECTING);
   const readyStateRef = useRef(readyState);
   readyStateRef.current = readyState;
+  uploadHandlersRef.current = { sendReplayParts, sendUploadStats };
 
   function cancelRatingsFetch({ resetState = true } = {}) {
     if (ratingsAbortRef.current) {
@@ -303,21 +312,12 @@ function Home() {
     // console.log(x);
     if (x.header === 'insertedReplayId') {
       // Link tylko z `publicId` (TD-055); `id` (wewnętrzny numer) zostaje w setStats i zmianach autora.
+      // TD-091: odpowiedź może dotyczyć poprzedniego pliku; otwartej powtórki wtedy nie zmieniamy.
+      const upload = uploadsRef.current.inserted(x.id, x.publicId);
+      if (upload === null || upload !== currentUpload) return;
       if (isUploadOpen()) showReplayAddress(replayLink(x.publicId, x.id));
-      const targetId = x.publicId || x.id;
-      activeUploadedPublicIdRef.current = targetId;
+      activeUploadedPublicIdRef.current = x.publicId || x.id;
       setReplayId(x.id);
-      waitingForSocket = false;
-      replayIdToSend = x.id;
-      if (!waitingForStats) {
-        sendMessage(JSON.stringify(queryMessage));
-        if (lastValidMatchesRef.current.length > 0) {
-          startRatingsFetch(String(targetId), lastValidMatchesRef.current, {
-            initialDelayMs: 1200,
-            retryTransientOnInitial: true
-          });
-        }
-      }
     } else if (staleDownloadsRef.current > 0 && ['replayPart', 'replaySent', 'invalidLink'].includes(x.header)) {
       if (x.header !== 'replayPart') staleDownloadEnded();
     } else if (x.header === 'replayPart') {
@@ -371,13 +371,15 @@ function Home() {
         wait.resolve(x);
       }
     } else if (x.header === 'alreadyUploaded') {
-      showAlreadyUploaded(x);
+      const upload = uploadsRef.current.refused();
+      if (upload === null || upload === currentUpload) showAlreadyUploaded(x);
     } else if (x.header === 'uploadRejected') {
-      // Serwer nie zapisał pliku: statystyki nie idą (waitingForSocket zostaje true), adres bez zmian.
-      replayIdToSend = null;
-      activeUploadedPublicIdRef.current = null;
-      setReplayId(null);
-      cancelRatingsFetch();
+      // Serwer nie zapisał pliku: statystyki nie idą, adres bez zmian.
+      if (uploadsRef.current.refused() === currentUpload) {
+        activeUploadedPublicIdRef.current = null;
+        setReplayId(null);
+        cancelRatingsFetch();
+      }
       openModal(UPLOAD_REJECTED_MESSAGES[x.reason] || 'The replay was not uploaded to the server.', 'darkgoldenrod', 6)
     } else if (x.header === 'top10 stats') {
       const target = pendingTop10Ref.current.length > 0 ? pendingTop10Ref.current.shift() : 'list';
@@ -585,6 +587,7 @@ function Home() {
 
   function requestServerReplay(id) {
     beginReplay('downloading');
+    currentUpload = null;
     activeServerReplayIdRef.current = id;
     activeThehaxUuidRef.current = null;
     activeUploadedPublicIdRef.current = null;
@@ -600,6 +603,7 @@ function Home() {
   function loadFromTheHax(uuid) {
     beginReplay('downloading');
     const opened = getOpenReplay();
+    currentUpload = null;
     activeServerReplayIdRef.current = null;
     activeThehaxUuidRef.current = String(uuid).toLowerCase();
     activeUploadedPublicIdRef.current = null;
@@ -825,23 +829,12 @@ function Home() {
         header: 'setStats',
         stats: message,
         raceSummary: summarizeRace(race), // B-15: podium i najszybsze okrążenie na karcie listy (null: nie wyścig)
-        replayId: replayIdToSend,
-        replayName: replayName,
-        lastModified: replayLastModified,
+        replayName: currentUpload?.name,
+        lastModified: currentUpload?.lastModified,
         IP: null // TD-008: usunięto ipapi.co; serwer zna IP z połączenia WebSocket
       }
       if (!listedForUpload) toSend.listed = false; // decyzja 25: na serwerze, ale poza listami (link z UUID)
-      queryMessage = toSend;
-      waitingForStats = false;
-      if (!waitingForSocket) {
-        sendMessage(JSON.stringify(queryMessage))
-        if (activeUploadedPublicIdRef.current) {
-          startRatingsFetch(String(activeUploadedPublicIdRef.current), validStats, {
-            initialDelayMs: 1200,
-            retryTransientOnInitial: true
-          });
-        }
-      }
+      if (currentUpload !== null) uploadsRef.current.setStats(currentUpload, toSend); // TD-091: idą z numerem powtórki
     } else if (replaySource === 'server' && activeServerReplayIdRef.current !== null) {
       startRatingsFetch(String(activeServerReplayIdRef.current), validStats);
     } else if (replaySource === 'thehax' && activeThehaxUuidRef.current) {
@@ -911,18 +904,18 @@ function Home() {
     // ponownego połączenia), zgodnie ze zdaniem „…is not uploaded” pod przyciskiem.
     if (readyStateRef.current !== ReadyState.OPEN && readyStateRef.current !== ReadyState.CONNECTING) return;
     if (!isReplayFile(m)) return; // TD-067: serwer i tak odrzuci (notHbr2)
-    setReplayName(n);
+    const upload = uploadsRef.current.create(n, o);
+    currentUpload = upload;
     // TD-018: części po UPLOAD_PART_BYTES jako widoki tego samego bufora (bez Array.from i kopii bajt po bajcie)
     const bytes = new Uint8Array(m);
     // TD-023: najpierw pytamy, czy serwer ma już ten plik (SHA-256); duplikat = bez wysyłki części.
     // Stary serwer nie odpowiada: po DUPLICATE_CHECK_MS wysyłka jak dawniej (serwer i tak sprawdza przy `replaySent`).
     checkDuplicateBeforeUpload(bytes).then((answer) => {
       if (answer && answer.header === 'duplicate') {
-        setLastModified(o);
-        showAlreadyUploaded(answer);
+        if (upload === currentUpload) showAlreadyUploaded(answer);
         return;
       }
-      sendReplayParts(bytes, o);
+      uploadsRef.current.add(upload, bytes);
     });
   }
 
@@ -942,7 +935,18 @@ function Home() {
     }).catch(() => null);
   }
 
-  function sendReplayParts(bytes, o) {
+  // TD-091: statystyki pliku z jego numerem; oceny pobieramy tylko dla otwartej powtórki
+  function sendUploadStats(upload, message) {
+    sendMessage(JSON.stringify(message));
+    if (upload === currentUpload && lastValidMatchesRef.current.length > 0) {
+      startRatingsFetch(String(upload.publicId || message.replayId), lastValidMatchesRef.current, {
+        initialDelayMs: 1200,
+        retryTransientOnInitial: true
+      });
+    }
+  }
+
+  function sendReplayParts(bytes) {
     for (let start = 0; start < bytes.length; start += UPLOAD_PART_BYTES) {
       sendMessage(bytes.subarray(start, start + UPLOAD_PART_BYTES));
     }
@@ -950,7 +954,6 @@ function Home() {
       header: 'replaySent'
     }
     sendMessage(JSON.stringify(toSend))
-    setLastModified(o);
   }
 
   search4Replays = function (toSend) {
@@ -963,7 +966,7 @@ function Home() {
   }
 
   // Przy każdym renderze, tak jak dawniej nadpisywane eksporty: funkcje widzą bieżące
-  // userDidUpload, replayName (stan z tego renderu).
+  // userDidUpload (stan z tego renderu).
   configureReplayer({
     onShowStats: showStatsExp,
     onPlayerOpened: playerOpenedExp,
@@ -1038,9 +1041,7 @@ function Home() {
     dispatch(setConnectHalves(false))
     dispatch(setConnectedHalves(false))
     setReplayId(null);
-    replayIdToSend = null;
-    waitingForSocket = true;
-    waitingForStats = true;
+    currentUpload = null;
 
     handleFile(fileEvent(file));
     return true;

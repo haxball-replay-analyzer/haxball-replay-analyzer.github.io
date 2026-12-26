@@ -86,6 +86,71 @@ export function resolveSocketUrl(env = import.meta.env) {
   return url === 'off' ? null : url;
 }
 
+// TD-091: wysyłka plików i ich statystyk. Serwer nie pisze w odpowiedzi, którego pliku dotyczy, więc następny plik
+// czeka, aż serwer odpowie na poprzedni. Statystyki należą do swojego pliku i idą dopiero z jego numerem,
+// niezależnie od tego, co było pierwsze: koniec analizy czy odpowiedź serwera.
+// sendFile(upload, bytes): wysyła plik; sendStats(upload, message): wysyła `setStats` z numerem powtórki.
+export function createUploads({ sendFile, sendStats }) {
+  let waiting = []; // { upload, bytes }
+  let inFlight = null; // plik wysłany, bez odpowiedzi serwera
+
+  function sendNext() {
+    if (inFlight !== null || waiting.length === 0) return;
+    const { upload, bytes } = waiting.shift();
+    inFlight = upload;
+    sendFile(upload, bytes);
+  }
+
+  // Odpowiedź serwera na wysłany plik; null, gdy żaden nie czeka.
+  function answered() {
+    const upload = inFlight;
+    inFlight = null;
+    return upload;
+  }
+
+  function flush(upload) {
+    if (upload.id === null || upload.stats === null) return;
+    const message = { ...upload.stats, replayId: upload.id };
+    upload.stats = null;
+    upload.id = null; // serwer przyjmuje statystyki raz na powtórkę
+    sendStats(upload, message);
+  }
+
+  return {
+    create: (name, lastModified) => ({ name, lastModified, id: null, publicId: null, stats: null }),
+    add(upload, bytes) {
+      waiting.push({ upload, bytes });
+      sendNext();
+    },
+    setStats(upload, message) {
+      upload.stats = message;
+      flush(upload);
+    },
+    // `insertedReplayId`: serwer zapisał plik
+    inserted(id, publicId) {
+      const upload = answered();
+      if (upload !== null) {
+        upload.id = id;
+        upload.publicId = publicId || null;
+        flush(upload);
+      }
+      sendNext();
+      return upload;
+    },
+    // `uploadRejected`, `alreadyUploaded`: plik nie dostał numeru, statystyki nie idą
+    refused() {
+      const upload = answered();
+      sendNext();
+      return upload;
+    },
+    // Zerwane połączenie: serwer nie przyjmie już statystyk plików z tego połączenia
+    reset() {
+      waiting = [];
+      inFlight = null;
+    }
+  };
+}
+
 // B-62: klipy „Highlights” na stronę główną (`GET /v1/highlights`).
 // Pierwsze zapytanie wysyła skrypt wstawiony do index.html (vite.config.mjs), równolegle z plikiem strony;
 // Home.js odbiera odpowiedź z `window.hbraHighlights` (Promise: treść odpowiedzi albo null przy błędzie).
