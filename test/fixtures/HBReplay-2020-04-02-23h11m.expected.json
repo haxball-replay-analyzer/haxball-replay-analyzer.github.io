@@ -4283,42 +4283,48 @@
      "team": "red",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "0I"
     },
     {
      "nick": "Paulina",
      "team": "red",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "PS"
     },
     {
      "nick": "kasia",
      "team": "blue",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "K"
     },
     {
      "nick": "ElSiete",
      "team": "blue",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "7"
     },
     {
      "nick": "Reszka#18",
      "team": "blue",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "l8"
     },
     {
      "nick": "VBSW",
      "team": "red",
      "from": 0,
      "to": 18375,
-     "ticks": 18376
+     "ticks": 18376,
+     "avatar": "N"
     }
    ],
    "passNetwork": {

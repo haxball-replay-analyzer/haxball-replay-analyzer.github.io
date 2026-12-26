@@ -7289,56 +7289,64 @@
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "1"
     },
     {
      "nick": "sarah walker",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": " "
     },
     {
      "nick": "Neymar",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "1"
     },
     {
      "nick": "Marco Asensio",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": " "
     },
     {
      "nick": "insane",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": " "
     },
     {
      "nick": "Gregor™🍺💘",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "🍺"
     },
     {
      "nick": "Lewus",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "L9"
     },
     {
      "nick": "Alvaro",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "/)"
     }
    ],
    "passNetwork": {
@@ -14545,70 +14553,80 @@
      "team": "blue",
      "from": 0,
      "to": 20369,
-     "ticks": 20370
+     "ticks": 20370,
+     "avatar": "1"
     },
     {
      "nick": "sarah walker",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": " "
     },
     {
      "nick": "thenotorious",
      "team": "blue",
      "from": 0,
      "to": 28070,
-     "ticks": 28071
+     "ticks": 28071,
+     "avatar": "🔱"
     },
     {
      "nick": "Tasio",
      "team": "blue",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "T'"
     },
     {
      "nick": "Lewus",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "L9"
     },
     {
      "nick": "Gregor™🍺💘",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "🍺"
     },
     {
      "nick": "insane",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": " "
     },
     {
      "nick": "Alvaro",
      "team": "red",
      "from": 0,
      "to": 36000,
-     "ticks": 36001
+     "ticks": 36001,
+     "avatar": "/)"
     },
     {
      "nick": "Dele",
      "team": "blue",
      "from": 20370,
      "to": 36000,
-     "ticks": 15631
+     "ticks": 15631,
+     "avatar": "l4"
     },
     {
      "nick": "Neymar",
      "team": "blue",
      "from": 28071,
      "to": 36000,
-     "ticks": 7930
+     "ticks": 7930,
+     "avatar": "1"
     }
    ],
    "passNetwork": {

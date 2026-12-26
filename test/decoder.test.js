@@ -221,6 +221,28 @@ for (const name of SAMPLES) {
       }
     });
 
+    it('avatar gracza (B-72): ustawiony najdłużej, bez chwilowej zmiany i bez avatara od pokoju', async () => {
+      const { analyzeReplay } = await loadCore();
+      const seen = new Map(); // nick → ticki w drużynie
+      const collector = {
+        onTick(_tick, room) {
+          if (!room.K) return;
+          for (const p of room.I) {
+            if (!p.ea || (p.ea.w !== 'Red' && p.ea.w !== 'Blue')) continue;
+            const n = (seen.get(p.w) || 0) + 1;
+            seen.set(p.w, n);
+            p.Xb = n % 10 === 0 ? 'X' : 'A'; // co dziesiąty tick inny avatar
+            p.Jd = 'R'; // avatar od pokoju
+          }
+        }
+      };
+      const r = analyzeReplay(fs.readFileSync(replayFile), { collectPlayerPos: false, collectors: [collector] });
+      const list = r.matches.flatMap((m) => m.playerTime).filter((e) => e.ticks > 100);
+      assert.ok(list.length > 0);
+      assert.deepEqual([...new Set(list.map((e) => e.avatar))], ['A']);
+      for (const m of raw.matches) for (const e of m.playerTime) assert.ok(e.avatar === null || (typeof e.avatar === 'string' && e.avatar !== ''));
+    });
+
     it('lista kopnięć, strzałów i podań', () => {
       const keys = ['kicks', 'shots', 'passes'];
       assert.deepEqual(actual.matches.map((m) => pick(m, keys)), expected.matches.map((m) => pick(m, keys)));

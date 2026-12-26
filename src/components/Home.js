@@ -745,6 +745,11 @@ function Home() {
     return e ? [Math.floor(e.from / 60), Math.floor(e.to / 60), Math.floor(e.ticks / 60)] : null;
   }
 
+  // B-72: avatar, który gracz sam ustawił (nie pokój) i miał w tej drużynie najdłużej; null = bez avatara
+  function avatarOf(match, nick, team) {
+    return (match.playerTime || []).find(p => p.nick === nick && p.team === team)?.avatar || null;
+  }
+
   // B-44: każda wczytana powtórka (plik, serwer, thehax.pl) dopisuje swój tryb do historii w przeglądarce.
   function rememberReplayMode(validStats, race) {
     const isRace = Boolean(race && race.detection && race.detection.mode === 'racing');
@@ -822,7 +827,9 @@ function Home() {
           redCountries: match.redTeam.map(nick => nationOf(match, nick)),
           blueCountries: match.blueTeam.map(nick => nationOf(match, nick)),
           redTimes: match.redTeam.map(nick => timeOf(match, nick, 'red')),
-          blueTimes: match.blueTeam.map(nick => timeOf(match, nick, 'blue'))
+          blueTimes: match.blueTeam.map(nick => timeOf(match, nick, 'blue')),
+          redAvatars: match.redTeam.map(nick => avatarOf(match, nick, 'red')),
+          blueAvatars: match.blueTeam.map(nick => avatarOf(match, nick, 'blue'))
         })
       }
       const toSend = {
