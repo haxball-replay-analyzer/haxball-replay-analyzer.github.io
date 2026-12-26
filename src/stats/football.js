@@ -403,6 +403,7 @@ function createFootballStats(options) {
   // Po symulacji (analyzeReplay): timeline po ticku, sieć podań (B-25), heatmapGrid jako zwykłe tablice.
   // Można wołać wiele razy.
   function finish() {
+    for (var k = 0; k < ptAll.length; k++) ptAll[k].e.avatar = longestAvatar(ptAll[k]);
     for (var i = 0; i < match.length; i++) {
       var m = match[i];
       syncPlayers(m);
@@ -432,7 +433,21 @@ function createFootballStats(options) {
   // B-59, decyzja 54: czas gry gracza w drużynie. Jeden wpis na nick i drużynę: pierwszy i ostatni tick
   // meczu (`gameTicks`) w tej drużynie i liczba ticków. Liczone z graczy w drużynie w każdym ticku gry,
   // więc widać też wyjście z pokoju (`changes` go nie widzi). Przerwy po golu i pauza się nie liczą.
+  // `avatar` (B-72, decyzja 74): avatar ustawiony przez gracza (Xb, bez avatara od pokoju Jd), który miał w tym
+  // meczu i drużynie najdłużej; null = bez avatara. Chwilowa zmiana (np. po golu) nie wygrywa.
   var ptMatch = null, ptIndex = {}, ptById = new Map(); // szybki wpis po (id gracza, drużyna)
+  var ptAll = []; // { e: wpis playerTime, av: bieżący avatar, n: ticki z nim, past: Map avatar → ticki }
+  function changeAvatar(s, av) {
+    s.past.set(s.av, (s.past.get(s.av) || 0) + s.n);
+    s.av = av;
+    s.n = 1;
+  }
+  function longestAvatar(s) {
+    var best = null, ticks = 0, all = new Map(s.past);
+    all.set(s.av, (all.get(s.av) || 0) + s.n);
+    all.forEach(function (n, av) { if (n > ticks) { ticks = n; best = av; } });
+    return best || null;
+  }
   function trackPlayerTime(m, b) {
     if (ptMatch !== m) {
       ptMatch = m;
@@ -446,17 +461,26 @@ function createFootballStats(options) {
       if (w !== "Red" && w !== "Blue") continue;
       // nazwa gracza (label) nie zmienia się po nadaniu, więc (id, drużyna) wskazuje zawsze ten sam wpis
       var idKey = b[i].V * 2 + (w === "Red" ? 0 : 1), hit = ptById.get(idKey);
-      if (hit !== undefined) { hit.to = t; hit.ticks++; continue; }
+      if (hit !== undefined) {
+        hit.e.to = t;
+        hit.e.ticks++;
+        if (b[i].Xb === hit.av) hit.n++;
+        else changeAvatar(hit, b[i].Xb);
+        continue;
+      }
       var nick = label(b[i]);
       var key = w + "|" + nick;
-      var e = ptIndex[key];
-      if (e === undefined) {
-        e = ptIndex[key] = { nick: nick, team: w === "Red" ? "red" : "blue", from: t, to: t, ticks: 0 };
-        m.playerTime.push(e);
+      var s = ptIndex[key];
+      if (s === undefined) {
+        s = ptIndex[key] = { e: { nick: nick, team: w === "Red" ? "red" : "blue", from: t, to: t, ticks: 0, avatar: null }, av: b[i].Xb, n: 0, past: new Map() };
+        m.playerTime.push(s.e);
+        ptAll.push(s);
       }
-      ptById.set(idKey, e);
-      e.to = t;
-      e.ticks++;
+      ptById.set(idKey, s);
+      s.e.to = t;
+      s.e.ticks++;
+      if (b[i].Xb === s.av) s.n++;
+      else changeAvatar(s, b[i].Xb);
     }
   }
 
