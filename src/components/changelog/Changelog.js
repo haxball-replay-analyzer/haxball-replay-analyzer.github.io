@@ -485,7 +485,8 @@ const changelog = [
 ];
 
 // Strona główna (makieta A2): `versions` najnowszych wersji, w każdej najwyżej `items` zmian; bez własnego suwaka.
-function Changelog({ versions = changelog.length, items = Infinity }) {
+// `fullLatest`: najnowsza wersja zawsze w całości; starsze dopinane tylko, gdy najnowsza ma mniej niż `minItems` zmian.
+function Changelog({ versions = changelog.length, items = Infinity, fullLatest = false, minItems = 5 }) {
 
   const dispatch = useDispatch();
 
@@ -493,9 +494,15 @@ function Changelog({ versions = changelog.length, items = Infinity }) {
     dispatch(setVersion(changelog[0].version))
   }, [dispatch])
 
+  const shown = fullLatest && changelog[0].changes.length >= minItems
+    ? changelog.slice(0, 1)
+    : changelog.slice(0, versions);
+
   return (
     <div id="changelist">
-      {changelog.slice(0, versions).map(change => <Changes key={change.version} change={change} items={items} />)}
+      {shown.map((change, idx) => (
+        <Changes key={change.version} change={change} items={fullLatest && idx === 0 ? Infinity : items} />
+      ))}
     </div >
   );
 }

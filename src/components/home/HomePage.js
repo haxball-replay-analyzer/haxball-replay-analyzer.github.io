@@ -346,7 +346,7 @@ function HomePage({
         <section className='v4-panel v4-news' aria-labelledby='v4-news-title'>
           <h2 id='v4-news-title' className='v4-panel-title'>What's new</h2>
           <div className='v4-changelog'>
-            <Changelog versions={3} items={2} />
+            <Changelog versions={3} items={2} fullLatest />
           </div>
           <a href='#changelog' className='v4-link-btn' onClick={onPlainClick(onOpenChangelog)}>Full changelog</a>
           <p className='v4-contact'>
