@@ -14,31 +14,17 @@ function DiscordPageLink() {
 const changelog = [
   {
     version: '4.0.0',
-    date: '13.12.2026',
+    date: '27.12.2026',
     changes: [
-      'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment in the replay)',
-      'New logo: the same picture in the top bar, on the browser tab and in the installed app',
-      'Every item in the top menu is now a page with its own link, and the Back button of your browser works: go back from a replay to the list, or from a page to your replay',
-      'Cleaner navigation bar, and drop a .hbr2 file anywhere or paste a replay link to analyze',
-      'New look of Game stats, also on phones: clickable goals, team comparison bars, sortable player table and ball-by-thirds on the real map',
-      'Expected goals (xG): every shot on goal shows its chance of becoming a goal, with team and player totals',
-      'Game stats: saves for players and teams, Pass network and Average positions with smarter label placement, Shot map with goals, and clearer log-scale heatmaps with a legend',
-      'Game stats: tick "Always open stats after loading a file" at the bottom of the window to see the stats of your own replays right away',
-      'Match card: download or copy an image with the score, goals and team stats',
-      'Goal scorer updates: the last player who touched the ball (including body deflections) gets the goal; own goals are marked OG, and passes now count in Space mode too',
-      'New Clip button in the player: interactive timeline range bar, one-click Match Splitter presets to pick full matches, GIF or video recording (± 5 s, any area, camera on ball or any player), and direct .hbr2 replay cutting',
-      'Preview picture above the player time bar: move the mouse over the bar to see the pitch at that moment (on a computer; in races it follows the cars)',
-      'Instant jumps in the player: the time bar, goals, "Watch lap" and the arrow keys go straight to the moment, also in long races (before: up to several seconds)',
-      'Keyboard shortcuts in the player (Space, ←/→ for 5 s, comma/period for one frame) and deep links (?follow=<nick>&t=1:30)',
-      ...(DISCORD_INVITE_URL ? [<>Discord bot: type /analyze with a .hbr2 file, or right-click a message with a replay and choose Apps → Analyze replay. The bot answers with the score, goals, player stats and ratings, and a link to the player. <DiscordPageLink /></>] : []),
-      'Racing improvements: dedicated Racing tab with track lap records, driver search by nick (all tracks of a driver with place and gap to the record), track outlines, country flags, clickable "Watch lap" links, and a live race order table in the player with gaps to the leader updated every second',
-      'More accurate race detection: training maps and minigames no longer show up as races, and laps that cut across the track do not count as valid',
-      'Replay upload & offline upgrades: duplicate detection before upload, "Don\'t add this replay to the public list" checkbox, server status notice (replays stay local when offline), installable app (PWA), clear messages for unsupported file versions, literal % and _ search, and a new API page for leagues and bots (get your key from the Discord bot with /hbra-api create)',
-      'Uploaded replays no longer lose their stats and link when the server answers slowly or when you load two files in a row',
-      'The site opens faster: when you come back, Highlights and Public replays appear at once and refresh in place',
-      'Simpler Settings window in the player: only Sound and Video, without the Input and Misc tabs that did nothing for replays',
-      'The dates in the replay list filter use the date picker of your browser',
-      'Match ratings: matches with normal pauses and substitutions are now rated too, and players need at least 30 seconds on the pitch to receive a rating'
+      'New home page with live Highlights clips (top plays, goals and racing overtakes — click to jump right to that moment), drag-and-drop anywhere, and direct replay link input',
+      'Redesigned Game Stats (also on phones): Expected Goals (xG), saves, pass network, average positions, shot map, clearer heatmaps with a legend, and a Match Card you can download or copy as an image',
+      'New Clip tool in the player: interactive timeline range, one-click Match Splitter presets, GIF or video recording (any area, camera on ball or any player), and direct .hbr2 replay cutting',
+      'Player upgrades: instant timeline jumps (also in long recordings), pitch preview on hover over the time bar, keyboard shortcuts (Space, ←/→ for 5 s, comma/period for one frame), and deep links (?follow=<nick>&t=1:30)',
+      'Match ratings: added 3v3 Futsal (EU & LatAm) and 5v5 Futsal (LatAm) profiles; matches with normal pauses and substitutions are now rated too (30 s minimum playtime per player)',
+      'Racing tab: track lap records with outlines and country flags, driver search by nick, clickable "Watch lap" links, a live race order table in the player, and stricter detection that ignores training maps and track cuts',
+      ...(DISCORD_INVITE_URL ? [<>Discord bot: use /analyze with a .hbr2 file (or Apps → Analyze replay on a message) to get scores, goals, stats, ratings and a player link. <DiscordPageLink /></>] : []),
+      'Option at the bottom of Game Stats to always open stats right after loading a file',
+      'Installable web app (PWA) for offline analysis, plus a new API page for leagues and bots'
     ]
   },
   {
