@@ -63,6 +63,8 @@ export function highlightsFromList(list) {
     out.push({
       key: String(r.PublicId || r.ReplayId),
       id: r.PublicId || r.ReplayId,
+      source: r.Source || null,
+      externalId: r.Source === 'thehax' && typeof r.ExternalId === 'string' && r.ExternalId !== '' ? r.ExternalId.toLowerCase() : null,
       name: r.ReplayName || 'Replay',
       stadium: first && first.StadiumName ? first.StadiumName : null,
       family: first && first.StadiumFamily ? first.StadiumFamily : null, // szablon boiska w wierszu „Public replays”

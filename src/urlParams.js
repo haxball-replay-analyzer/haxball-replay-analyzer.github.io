@@ -134,10 +134,15 @@ export function watchReplayUrl(publicId, { lapStartTick, nick, leadTicks = 120 }
 }
 
 // B-14 (D1/R1): adres otwarcia klipu Highlights („Watch full replay”): ?replayId=<id>&t=<startTick>&follow=<focusNick>
+// Dla powtórek thehax otwieramy bezpośrednio `?thehax=<externalId>`.
 export function highlightWatchSearch(item) {
-  if (!item || item.id == null) return '';
+  if (!item || (item.id == null && !item.externalId)) return '';
   const params = new URLSearchParams();
-  params.set('replayId', String(item.id));
+  if (item.source === 'thehax' && typeof item.externalId === 'string' && item.externalId.trim() !== '') {
+    params.set('thehax', item.externalId.trim().toLowerCase());
+  } else {
+    params.set('replayId', String(item.id));
+  }
   if (Number.isSafeInteger(item.startTick) && item.startTick > 0) {
     params.set('t', String(item.startTick));
   }

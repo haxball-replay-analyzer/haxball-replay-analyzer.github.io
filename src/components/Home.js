@@ -318,8 +318,13 @@ function Home() {
       if (isUploadOpen()) showReplayAddress(replayLink(x.publicId, x.id));
       activeUploadedPublicIdRef.current = x.publicId || x.id;
       setReplayId(x.id);
-    } else if (staleDownloadsRef.current > 0 && ['replayPart', 'replaySent', 'invalidLink'].includes(x.header)) {
+    } else if (staleDownloadsRef.current > 0 && ['replayPart', 'replaySent', 'invalidLink', 'thehaxReplay'].includes(x.header)) {
       if (x.header !== 'replayPart') staleDownloadEnded();
+    } else if (x.header === 'thehaxReplay' && typeof x.externalId === 'string' && THEHAX_UUID.test(x.externalId)) {
+      serverDownloadRef.current = false;
+      const ext = x.externalId.toLowerCase();
+      setAddress('?thehax=' + ext + viewParamsQuery(window.location.search));
+      loadFromTheHax(ext);
     } else if (x.header === 'replayPart') {
       replayParts.push(x.rec.data);
     } else if (x.header === 'replaySent' && replayParts.length > 0 && unsupportedVersionOf(replayParts[0]) !== null) {
@@ -639,9 +644,16 @@ function Home() {
           return;
         }
         // Dla nieistniejącej powtórki thehax.pl odpowiada stroną HTML ze statusem 200; plik .hbr2 zaczyna się od „HBR2”.
+        // Starsze pliki idą przez GitLab i przy limicie zwracają tekst „Rate limit exceeded”.
         if (!isHbr2(data)) {
-          trackReplayError('not_found');
-          openModal('Replay not found', 'darkred', 4);
+          const head = new TextDecoder().decode(new Uint8Array(data, 0, Math.min(data.byteLength, 256)));
+          if (/rate limit exceeded/i.test(head)) {
+            trackReplayError('rate_limited');
+            openModal('thehax.pl rate limit exceeded — please try again later.', 'darkgoldenrod', 6);
+          } else {
+            trackReplayError('not_found');
+            openModal('Replay not found', 'darkred', 4);
+          }
           downloadFailed();
           return;
         }
@@ -651,6 +663,9 @@ function Home() {
           openModal(unsupportedVersionMessage(badVersion), 'darkgoldenrod', 10);
           downloadFailed();
           return;
+        }
+        if (SOCKET_URL !== null && readyStateRef.current === ReadyState.OPEN) {
+          sendMessage(JSON.stringify({ header: 'view', source: 'thehax', externalId: String(uuid).toLowerCase() }));
         }
         replaySource = 'thehax';
         dispatch(setConnectHalves(false))

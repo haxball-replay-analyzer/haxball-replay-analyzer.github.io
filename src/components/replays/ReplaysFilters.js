@@ -2,8 +2,8 @@ import { useState } from "react";
 import { search4Replays } from "../Home";
 import { useSelector, useDispatch } from "react-redux";
 import {
-  setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes, setRatingProfile,
-  setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES, RATING_FILTERS
+  setSearchIn, setSearchText, addPlayer, removePlayer, setStadium, setModes, setRatingProfile, setSource,
+  setStartDate, setEndDate, listMessage, MAX_PLAYERS, MODES, RATING_FILTERS, SOURCES
 } from "../../slices/replaysSlice";
 
 // B-15 / B-46: pasek filtrów. W trybie „Player” Enter dodaje nick jako etykietę; kilka etykiet =
@@ -118,6 +118,12 @@ function ReplaysFilters() {
     send({ ...filters, ratingProfile });
   }
 
+  function selectSource(key) {
+    const source = key === null || filters.source === key ? null : key;
+    dispatch(setSource(source));
+    send({ ...filters, source });
+  }
+
   function setStartDateAgr(date) {
     dispatch(setStartDate(toServerDate(date)))
   }
@@ -177,6 +183,15 @@ function ReplaysFilters() {
         <button className="modeButton" aria-pressed={filters.ratingProfile === null} onClick={() => selectRatingProfile(null)}>Any</button>
         {RATING_FILTERS.map(([key, label]) => (
           <button key={key} className="modeButton" aria-pressed={filters.ratingProfile === key} onClick={() => selectRatingProfile(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="modesRow" role="group" aria-labelledby="sourceFilterLabel">
+        <span id="sourceFilterLabel" className="modesLabel">Source</span>
+        <button className="modeButton" aria-pressed={filters.source === null} onClick={() => selectSource(null)}>All</button>
+        {SOURCES.map(([key, label]) => (
+          <button key={key} className="modeButton" aria-pressed={filters.source === key} onClick={() => selectSource(key)}>
             {label}
           </button>
         ))}

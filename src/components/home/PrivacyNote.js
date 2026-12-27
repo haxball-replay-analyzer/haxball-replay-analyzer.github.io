@@ -62,6 +62,10 @@ export function PrivacyPage() {
               <p>Like other replays on HBRA, replays from Discord also help to train the player rating models.</p>
             </>
           )}
+          <h3>External replays (thehax.pl)</h3>
+          <p>HBRA lists public replays from replay.thehax.pl with its owner's permission. We store match stats, nicks and ratings, without hosting the .hbr2 files.</p>
+          <p>When you watch a thehax.pl replay from our lists, your browser downloads the file directly from replay.thehax.pl.</p>
+          <p>To remove a listing from HBRA, contact us on Discord or by e-mail; removing the replay file itself is handled on replay.thehax.pl.</p>
           <h3>Analytics</h3>
           <p>The site uses Google Analytics to count visits (pages, country, device) and to see which features are used, for example that a replay was opened, a heatmap was viewed, a clip was saved or a file failed to load. Google Analytics does not get your replay files, replay links, nicks or chat.</p>
         </section>

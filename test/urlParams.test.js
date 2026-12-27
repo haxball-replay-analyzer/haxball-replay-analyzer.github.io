@@ -137,6 +137,16 @@ describe('highlightWatchSearch & clip playback', () => {
       highlightWatchSearch({ id: 42, startTick: 0, focusNick: '   ' }),
       '?replayId=42'
     );
+    assert.equal(
+      highlightWatchSearch({
+        id: 'pub-1',
+        source: 'thehax',
+        externalId: '550E8400-E29B-41D4-A716-446655440000',
+        startTick: 180,
+        focusNick: 'Bob'
+      }),
+      '?thehax=550e8400-e29b-41d4-a716-446655440000&t=180&follow=Bob'
+    );
   });
 
   it('decodes and steps a trimmed .hbr2 highlight clip frame by frame', async () => {

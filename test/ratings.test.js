@@ -444,6 +444,19 @@ describe('ratings client: UI helpers and no internal config leakage', () => {
       RATING_FILTERS.map(([k]) => k),
       ['any', '3v3_big', '3v3_futsal_eu', '3v3_futsal_latam', '4v4_futsal_eu', '4v4_futsal_latam', '5v5_futsal_latam']
     );
+
+    const { SOURCES, setSource } = await loadReplaysSlice();
+    assert.deepEqual(SOURCES.map(([k]) => k), ['hbra', 'thehax']);
+    assert.equal(initialFilters.source, null);
+    let s = reducer(undefined, setSource('thehax'));
+    assert.equal(s.filters.source, 'thehax');
+    assert.equal(listMessage(s.filters, 'latest').source, 'thehax');
+    s = reducer(s, setSource('invalid'));
+    assert.equal(s.filters.source, null);
+    s = reducer(s, setSource('hbra'));
+    assert.equal(s.filters.source, 'hbra');
+    s = reducer(s, resetFilters());
+    assert.equal(s.filters.source, null);
     let state = reducer(undefined, { type: '@@INIT' });
     assert.equal(state.filters.ratingProfile, null);
     state = reducer(state, setRatingProfile('5v5_futsal_latam'));

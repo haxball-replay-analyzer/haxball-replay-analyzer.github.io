@@ -27,6 +27,11 @@ export const RATING_FILTERS = [
   ['5v5_futsal_latam', '5v5 Futsal (LatAm)'],
 ];
 
+export const SOURCES = [
+  ['hbra', 'HBRA'],
+  ['thehax', 'thehax.pl'],
+];
+
 export const initialFilters = {
   searchIn: 'player',
   searchText: '',
@@ -34,6 +39,7 @@ export const initialFilters = {
   stadium: null,
   modes: [], // klucze z MODES; pusto = wszystkie tryby
   ratingProfile: null,
+  source: null, // 'hbra' | 'thehax' | null (wszystkie)
   period: 'week',
   startDate: null,
   endDate: null,
@@ -57,6 +63,7 @@ export function listMessage(filters, replaysType, header = 'top10 filtered', alr
     filterRealSoccer: false,
     modes: filters.modes,
     ratingProfile: filters.ratingProfile,
+    source: filters.source,
     players: filters.players,
     stadium: filters.stadium,
     startDate: filters.startDate,
@@ -437,6 +444,9 @@ export const replaysSlice = createSlice({
     setRatingProfile: (state, action) => {
       state.filters.ratingProfile = action.payload || null
     },
+    setSource: (state, action) => {
+      state.filters.source = action.payload === 'hbra' || action.payload === 'thehax' ? action.payload : null
+    },
     setStartDate: (state, action) => {
       state.filters.startDate = action.payload
     },
@@ -454,7 +464,7 @@ export const replaysSlice = createSlice({
 
 export const {
   setReplays, addMoreReplays, setReplaysType, setReplaysLoaded, setSearchIn, setSearchText, addPlayer, removePlayer,
-  setStadium, showOnly, resetFilters, setModes, setRatingProfile, setStartDate, setEndDate, setPeriodState,
+  setStadium, showOnly, resetFilters, setModes, setRatingProfile, setSource, setStartDate, setEndDate, setPeriodState,
   setLoadingMore, setAllReplaysLoaded, listTimedOut, listFailed, moreListFailed, requestTracks, receiveTracks, tracksTimedOut, selectTrack, requestTrackRecords,
   receiveTrackRecords, trackRecordsTimedOut, openRacingView, racingBack, requestDrivers, receiveDrivers, driversTimedOut,
   requestDriverRecords, receiveDriverRecords, driverRecordsTimedOut

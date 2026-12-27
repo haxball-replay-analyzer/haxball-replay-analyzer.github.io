@@ -39,9 +39,13 @@ function ReplayInfo(props) {
   const replaysType = useSelector(state => state.replays.type)
   const [current, setCurrent] = useState(0)
 
+  const thehaxId = replay.Source === 'thehax' && typeof replay.ExternalId === 'string' && replay.ExternalId !== ''
+    ? replay.ExternalId.toLowerCase()
+    : null;
+
   function watchReplay() {
-    // TD-055: link z `PublicId` (UUID); liczba tylko na schemacie bez UUID (archiwum przed migracją).
-    const addURL = "?replayId=" + (replay.PublicId || replay.ReplayId);
+    // TD-055: link z `PublicId` (UUID); powtórka thehax otwiera się bezpośrednio przez `?thehax=<UUID>`.
+    const addURL = thehaxId ? ("?thehax=" + thehaxId) : ("?replayId=" + (replay.PublicId || replay.ReplayId));
     setAddress(addURL, { push: true });
     dispatch(setMainMode('home'));
     checkParamsExp('list');
@@ -91,6 +95,11 @@ function ReplayInfo(props) {
               </button>
             )}
             {mode && <span className="modeLabel" title={isRace ? undefined : modeTitle}>{mode}</span>}
+            {thehaxId && (
+              <span className="sourceBadgeWrap">
+                <a className="sourceBadge" href={'https://replay.thehax.pl/' + thehaxId} target="_blank" rel="noopener noreferrer" title="Replay hosted on replay.thehax.pl">thehax.pl</a>
+              </span>
+            )}
             {sent && <span title={formatDate(sent)}>{timeAgo(sent)}</span>}
             <span>{views}</span>
           </span>

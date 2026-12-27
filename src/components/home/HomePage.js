@@ -56,7 +56,7 @@ function RowsPlaceholder({ rows, label }) {
 // Wygląd jak karta na stronie „Public replays” (ReplayInfo.js, MatchInfo.js): u góry boisko w szablonie rodziny
 // stadionu (trawa, hala, tor z krawężnikami) z liniami i wynikiem w kole środkowym, pod nim ciemny pasek z opisem.
 function PublicRow({ r, onOpen }) {
-  const meta = [r.name, r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null, timeAgo(r.sentDate)]
+  const meta = [r.name, r.race ? 'Race' : r.stadium, r.moreMatches > 0 ? `${r.moreMatches + 1} matches` : null, r.source === 'thehax' ? 'thehax.pl' : null, timeAgo(r.sentDate)]
     .filter(Boolean).join(' · ');
   const tpl = r.race ? 'race' : pitchTemplate(r.family);
   return (
