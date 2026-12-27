@@ -182,6 +182,7 @@ export function DriverRecords({ nick }) {
   const driver = (entry && entry.driver) || listDriver || null;
   const records = entry ? entry.records : [];
   const outlines = new Map(tracks.map((t) => [t.trackHash, t.outline]));
+  const countries = new Map(tracks.map((t) => [t.trackHash, t.country]));
   const name = driver ? driver.nick : nick;
 
   function load() {
@@ -251,12 +252,17 @@ export function DriverRecords({ nick }) {
             </tr>
           </thead>
           <tbody>
-            {records.map((r) => (
+            {records.map((r) => {
+              const trackCountry = r.trackCountry || countries.get(r.trackHash) || null;
+              return (
               <tr key={r.trackHash} onClick={() => dispatch(openRacingView({ track: r.trackHash }))}>
                 <td>
                   <button className="trackOpen" onClick={(ev) => { ev.stopPropagation(); dispatch(openRacingView({ track: r.trackHash })); }} title={'Lap records on ' + r.trackName}>
                     <span className="trackThumb">{outlines.get(r.trackHash) ? <RaceOutline outline={outlines.get(r.trackHash)} variant="thumb" /> : null}</span>
-                    <span className="trackName">{r.trackName}</span>
+                    <span className="trackTitle">
+                      {trackCountry && <span className={'flagico playerFlag f-' + trackCountry} role="img" aria-label={trackCountry.toUpperCase()} title={trackCountry.toUpperCase()}></span>}
+                      <span className="trackName">{r.trackName}</span>
+                    </span>
                   </button>
                 </td>
                 <td className="driverPlace"><span className={'racePos' + (r.rank <= 3 ? ' racePos--' + r.rank : '')}>{r.rank}</span> <span className="driverPlaceOf">of {r.drivers}</span></td>
@@ -265,7 +271,8 @@ export function DriverRecords({ nick }) {
                 <td className="recordDate">{formatRecordDate(r.date)}</td>
                 <td className="recordWatch" onClick={(ev) => ev.stopPropagation()}><WatchLap record={r} label={'Watch lap on ' + r.trackName} /></td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       )}

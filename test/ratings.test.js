@@ -539,12 +539,13 @@ describe('Racing: tracks and drivers (B-69)', () => {
     state = reducer(state, requestDriverRecords('__proto__'));
     state = reducer(state, driverRecordsTimedOut('__proto__'));
     assert.equal(state.racing.driverRecords[driverKey('__proto__')].status, 'timeout');
-    const good = { trackHash: 'h1', trackName: 'Monza', rank: 2, drivers: 8, nick: 'Ann', lapMs: 41000, gapMs: 1000, lapStartTick: 5, replayPublicId: '12', date: '2026-01-01' };
-    state = reducer(state, racingMessageAction({ header: 'driverRecords', nick: 'Ann', driver: { nick: 'Ann' }, records: [good, { ...good, trackHash: '' }, { ...good, lapMs: 0 }, null] }));
+    const good = { trackHash: 'h1', trackName: 'Monza', trackCountry: 'IT', rank: 2, drivers: 8, nick: 'Ann', lapMs: 41000, gapMs: 1000, lapStartTick: 5, replayPublicId: '12', date: '2026-01-01' };
+    state = reducer(state, racingMessageAction({ header: 'driverRecords', nick: 'Ann', driver: { nick: 'Ann' }, records: [good, { ...good, trackHash: 'h2', trackCountry: '1234' }, { ...good, trackHash: '' }, { ...good, lapMs: 0 }, null] }));
     const entry = state.racing.driverRecords[driverKey('Ann')];
     assert.equal(entry.status, 'ready');
-    assert.equal(entry.records.length, 1);
-    assert.deepEqual([entry.records[0].rank, entry.records[0].drivers, entry.records[0].gapMs], [2, 8, 1000]);
+    assert.equal(entry.records.length, 2);
+    assert.deepEqual([entry.records[0].rank, entry.records[0].drivers, entry.records[0].gapMs, entry.records[0].trackCountry], [2, 8, 1000, 'it']);
+    assert.equal(entry.records[1].trackCountry, null);
     assert.equal(racingMessageAction({ header: 'driverRecords' }), null);
 
     state = reducer(state, selectTrack('h1'));

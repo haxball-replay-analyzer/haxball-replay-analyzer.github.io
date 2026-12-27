@@ -226,6 +226,7 @@ export function parseDriverRecordsMessage(x) {
       ...r,
       trackHash: raw.trackHash.slice(0, 128),
       trackName: text(raw.trackName, 100).trim() || 'Unnamed track',
+      trackCountry: countryOf(raw.trackCountry),
       drivers: count(raw.drivers),
       gapMs: count(raw.gapMs)
     };
