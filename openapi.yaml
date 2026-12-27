@@ -1,0 +1,380 @@
+openapi: 3.1.0
+info:
+  title: HBRA match stats API
+  version: "1.2"
+  summary: Statistics of HaxBall replays (.hbr2) as JSON.
+  description: |
+    Send a HaxBall replay file and get the numbers from the "Game Stats" view of
+    Haxball Replay Analyzer: score, goals, assists, kicks, passes, shots on goal,
+    possession, ball in thirds, team changes and race results.
+
+    Every request except `GET /v1/health` needs an API key
+    (`Authorization: Bearer hbra_live_…`). Get one from the
+    HBRA Discord bot: add it to your server and type `/hbra-api create`
+    (https://haxball-replay-analyzer.com/#api).
+    Keep the key on your server or bot, never in a web page.
+
+    Replays sent to `POST /v1/stats` are saved like replays loaded on the site:
+    public by default, unlisted with `?visibility=unlisted` (on no list, open only
+    by link). Files over 3 000 000 bytes are analysed but not saved.
+
+    Limits of a key: 60 uploads and deletions an hour, 500 a day. Reading ratings
+    has its own limit, 10 times higher.
+
+    Players are identified by their nick in the replay. Nicks are not unique
+    between replays.
+  license:
+    name: MIT (HBRA code); the HaxBall client code is not covered
+    url: https://github.com/haxball-replay-analyzer/haxball-replay-analyzer.github.io/blob/main/LICENSE.MD
+servers:
+  - url: https://api.haxball-replay-analyzer.com
+security:
+  - apiKey: []
+tags:
+  - name: stats
+  - name: replays
+  - name: status
+
+paths:
+  /v1/health:
+    get:
+      tags: [status]
+      summary: Server status
+      security: []
+      responses:
+        "200":
+          description: The server and its database work.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: The database does not answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /v1/stats:
+    post:
+      tags: [stats]
+      summary: Analyse a replay and return its stats
+      parameters:
+        - name: visibility
+          in: query
+          required: false
+          description: "`unlisted` keeps the saved replay off the public lists (open only by its link)."
+          schema: { type: string, enum: [public, unlisted], default: public }
+        - name: name
+          in: query
+          required: false
+          description: Name of the replay on the site (otherwise `X-HBRA-Source`, otherwise "Replay").
+          schema: { type: string, maxLength: 100 }
+        - name: X-HBRA-Source
+          in: header
+          required: false
+          description: Room or bot name, to tell apart several rooms that share one key. Names starting with `discord:` are reserved for the HBRA bot.
+          schema: { type: string, maxLength: 100 }
+      requestBody:
+        required: true
+        description: Raw bytes of the .hbr2 file (no multipart). Up to 10 MB.
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Stats of every match in the replay.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/RequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatsV1" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/KeyRevoked" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422":
+          description: "Bad file: `not_hbr2`, `unsupported_version` (format outside 1–3), `corrupt_replay`, `replay_too_long`, `replay_too_large`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Error" }
+        "504": { $ref: "#/components/responses/Error" }
+
+  /v1/replays/{id}/ratings:
+    get:
+      tags: [replays]
+      summary: Player ratings of a saved replay
+      description: |
+        Ratings exist for supported futsal and big maps. They are computed after the
+        replay is sent with `POST /v1/stats`; until then the answer is 202 with
+        `status` and `retryAfterMs`. Reading does not start a computation.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Replay `publicId` from the answer of `POST /v1/stats`.
+          schema: { type: string, format: uuid }
+        - name: profile
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ratings and their state.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/replays/{publicId}:
+    delete:
+      tags: [replays]
+      summary: Delete a replay uploaded with your key
+      description: |
+        New in HBRA 4.0.0. Deletes a replay that was saved by `POST /v1/stats`
+        with the same API key (file, matches, players, goals and views). Other
+        replays answer 404.
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, publicId]
+                properties:
+                  deleted: { type: boolean, const: true }
+                  publicId: { type: string }
+                  requestId: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/KeyRevoked" }
+        "404":
+          $ref: "#/components/responses/Error"
+          description: "`replay_not_found`: no such replay, an invalid id, or a replay saved with another key."
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: "API key in the form `hbra_live_…`."
+  headers:
+    RequestId:
+      description: Identifier of the request, also in error bodies. Give it when you report a problem.
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or unknown API key (`unauthorized`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    KeyRevoked:
+      description: The API key was revoked (`key_revoked`), or the HBRA bot was removed from its Discord server over 7 days ago (`bot_removed`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Limit reached (`rate_limited`); see `Retry-After`.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        database: { type: string, enum: [ok, unavailable] }
+        requestId: { type: string }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+
+    Score:
+      type: object
+      properties:
+        red: { type: integer }
+        blue: { type: integer }
+
+    StatsV1:
+      type: object
+      required: [schemaVersion, analyzer, replay, matches]
+      properties:
+        schemaVersion: { type: string, examples: ["1.2"] }
+        requestId: { type: string }
+        analyzer:
+          type: object
+          properties:
+            name: { type: string, const: hbra }
+            version: { type: string }
+            statsVersion:
+              type: integer
+              description: Version of the stat definitions. Compare numbers only within one statsVersion.
+        replay:
+          type: object
+          properties:
+            sha256: { type: string }
+            bytes: { type: integer }
+            formatVersion: { type: [integer, "null"] }
+            totalTicks: { type: integer, description: 60 ticks = 1 second. }
+            durationSeconds: { type: number }
+            publicId: { type: [string, "null"], description: Null when the replay was not saved. }
+            visibility: { type: [string, "null"], enum: [public, unlisted, null] }
+            url: { type: [string, "null"] }
+            duplicate: { type: boolean, description: The same file was saved before with this key. }
+        matches:
+          type: array
+          items: { $ref: "#/components/schemas/Match" }
+        race:
+          type: [object, "null"]
+          description: Race results (schema 1.1); null when the replay is not a race.
+          properties:
+            track:
+              type: object
+              properties:
+                name: { type: [string, "null"] }
+                geometryHash: { type: [string, "null"] }
+            sessions:
+              type: array
+              items:
+                type: object
+                properties:
+                  index: { type: integer }
+                  type: { type: string }
+                  laps: { type: integer }
+                  drivers: { type: integer }
+                  standings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        pos: { type: integer }
+                        nick: { type: string }
+                        country: { type: [string, "null"] }
+                        gridPos: { type: [integer, "null"] }
+                        laps: { type: integer }
+                        totalTimeMs: { type: [integer, "null"] }
+                        gapMs: { type: [integer, "null"] }
+                        bestLapMs: { type: [integer, "null"] }
+                        avgLapMs: { type: [number, "null"] }
+                        suspectedBot: { type: boolean }
+                  fastestLap:
+                    type: [object, "null"]
+                    properties:
+                      nick: { type: string }
+                      ms: { type: integer }
+
+    Match:
+      type: object
+      properties:
+        index: { type: integer }
+        stadium:
+          type: object
+          properties:
+            name: { type: [string, "null"] }
+            family: { type: [string, "null"] }
+        mode: { type: string, enum: [classic, space, realSoccer] }
+        duration:
+          type: object
+          properties:
+            gameTicks: { type: integer }
+            seconds: { type: number }
+            formatted: { type: string, examples: ["10:00"] }
+        score: { $ref: "#/components/schemas/Score" }
+        scoreAtStart:
+          $ref: "#/components/schemas/Score"
+          description: Only when the recording starts in a match already in progress with goals.
+        winner: { type: string, enum: [red, blue, draw] }
+        teams:
+          type: object
+          properties:
+            red:
+              type: object
+              properties:
+                players: { type: array, items: { type: string } }
+            blue:
+              type: object
+              properties:
+                players: { type: array, items: { type: string } }
+        goals:
+          type: array
+          items:
+            type: object
+            properties:
+              team: { type: string, enum: [red, blue] }
+              scorer: { type: [string, "null"] }
+              ownGoal: { type: boolean }
+              assist: { type: [string, "null"] }
+              score: { $ref: "#/components/schemas/Score" }
+              time: { type: [string, "null"] }
+              gameTicks: { type: [integer, "null"] }
+        teamStats:
+          type: object
+          properties:
+            possessionPct:
+              type: object
+              properties:
+                red: { type: [number, "null"] }
+                blue: { type: [number, "null"] }
+            kicks: { $ref: "#/components/schemas/Score" }
+            passes: { $ref: "#/components/schemas/Score" }
+            shotsOnGoal: { $ref: "#/components/schemas/Score" }
+            saves:
+              $ref: "#/components/schemas/Score"
+              description: Schema 1.2. Shots on goal stopped by the defending team.
+        ballThirdsPct:
+          type: [object, "null"]
+          properties:
+            redSide: { type: number }
+            middle: { type: number }
+            blueSide: { type: number }
+        players:
+          type: array
+          items:
+            type: object
+            properties:
+              nick: { type: string }
+              team: { type: string, enum: [red, blue] }
+              country: { type: [string, "null"] }
+              goals: { type: integer }
+              ownGoals: { type: integer }
+              assists: { type: integer }
+              kicks: { type: integer }
+              passes: { type: integer }
+              shotsOnGoal: { type: integer }
+              saves: { type: integer, description: Schema 1.2. Shots on goal this player stopped. }
+              bumps: { type: integer, description: Space mode only. }
+              touches: { type: integer, description: Space mode only. }
+        teamChanges:
+          type: array
+          items:
+            type: object
+            properties:
+              nick: { type: string }
+              to: { type: string, enum: [red, blue, spectators] }
+              time: { type: string }

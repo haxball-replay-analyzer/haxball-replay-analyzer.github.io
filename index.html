@@ -2,34 +2,40 @@
 <html lang="en">
 
 <head>
+  <script>if(!location.hash&&!/[?&](replayId|thehax)=/.test(location.search))window.hbraHighlights=fetch("https://api.haxball-replay-analyzer.com/v1/highlights").then(function(r){return r.ok?r.json():null}).catch(function(){return null})</script>
+
   <meta charset="utf-8" />
-  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" href="/hax.ico" />
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#1a2125" />
   <meta name="description"
-    content="Haxball Replay Analyzer is the one and only tool to analyze haxball replays. It shows score, goals, match stats and individual statistics">
+    content="Free HaxBall replay analyzer: open a .hbr2 file in your browser to get match stats, xG, player ratings, heatmaps, highlight clips and racing lap times.">
+  <!-- Link preview (Discord etc.). No og:url or canonical: every ?replayId= link gets this same HTML, and they would point it to the home page. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HBRA">
+  <meta property="og:title" content="Haxball Replay Analyzer">
+  <meta property="og:description"
+    content="Open a .hbr2 replay and get match stats, xG, player ratings, heatmaps, highlight clips and racing lap times. Free, in your browser.">
+  <meta property="og:image" content="https://haxball-replay-analyzer.com/discord-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1100">
+  <meta property="og:image:height" content="772">
+  <meta property="og:image:alt" content="Example match card: score, goals, team stats and player ratings">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="keywords"
     content="haxball, replay, replays, haxball analyzer, analyzer, haxball replay analyzer, haxball replay, replay analyzer, hbr2, hbr2 analyzer, replays, haxball replays, parser, haxball replay parser, haxball replays analyzer, haxball replays parser">
   <meta name="google-site-verification" content="bbE4mR1rpsMKRYf4qol1JqdSmrAk_95lw7JrjuC1nbI" />
   <title>Haxball Replay Analyzer</title>
-  <link rel="apple-touch-icon" href="/logo192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
   <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700" rel="stylesheet" type="text/css">
   <!-- <link rel="shortcut icon" href="https://haxball-replay-analyzer.github.io/images/hax.ico"> -->
   <link rel="shortcut icon" href="hax.ico">
   <link href='https://fonts.googleapis.com/css?family=Roboto:300,400,700' rel='stylesheet' type='text/css'>
-  <!-- Global site tag (gtag.js) - Google Analytics -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=UA-167792567-1"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { dataLayer.push(arguments); }
-    gtag('js', new Date());
-
-    gtag('config', 'UA-167792567-1');
-  </script>
+  <!-- Google Analytics is loaded by startAnalytics (src/urlParams.js). A gtag.js snippet here would send the full address (nicks, replay links) before our code runs. -->
   <link rel="manifest" href="/manifest.json" />
-  <script type="module" crossorigin src="/assets/index-BEVphwjQ.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index--Fa9gdl_.css">
+  <script type="module" crossorigin src="/assets/index-C7cSkA-O.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-YyqP3y_o.css">
 </head>
 
 <body>
