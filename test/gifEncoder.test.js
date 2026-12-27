@@ -765,4 +765,17 @@ describe('player: klatki podglądu nad paskiem czasu (B-60)', () => {
     track.I[1].H.a.x = NaN;
     assert.ok(at({ followIds: [2] }).every(Number.isFinite), 'pozycja NaN nie psuje kadru');
   });
+
+  it('isPlayerKicking: biała obwódka jak w game2.js (bez admina i samego klawisza)', async () => {
+    const { isPlayerKicking } = await import('../src/player/boardDraw.js');
+    const active = { K: { Oa: 0 } };
+    const frozen = { K: { Oa: 10 } };
+    assert.equal(isPlayerKicking({ cb: true, Wb: false }, active), false, 'admin bez kopnięcia');
+    assert.equal(isPlayerKicking({ ob: 16, Wb: false }, active), false, 'przytrzymany klawisz po kopnięciu');
+    assert.equal(isPlayerKicking({ Wb: true, Sc: 0, yc: 0 }, active), true, 'uzbrojone kopnięcie');
+    assert.equal(isPlayerKicking({ Wb: true, Sc: 2, yc: 0 }, active), false, 'blokada Sc');
+    assert.equal(isPlayerKicking({ Wb: true, Sc: 0, yc: -5 }, active), false, 'blokada yc');
+    assert.equal(isPlayerKicking({ Wb: true, Sc: 0, yc: 0 }, frozen), false, 'pauza/gol (Oa > 0)');
+    assert.equal(isPlayerKicking({ V: 1 }, active), false, 'minimalny obiekt gracza');
+  });
 });

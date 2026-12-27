@@ -177,6 +177,15 @@ function teamColorsOf(room, teamId) {
   return { stripes, avatarColor, angleRad };
 }
 
+// Wierny odpowiednik Ea.C z game2.js: biała obwódka tylko gdy gracz ma uzbrojone kopnięcie (pl.Wb),
+// bez pauzy/gola (room.K.Oa <= 0) i bez blokady po poprzednim kopnięciu (pl.Sc <= 0, pl.yc >= 0).
+// pl.cb to uprawnienia admina, a (pl.ob & 16) to samo wciśnięcie klawisza (także po kopnięciu).
+export function isPlayerKicking(pl, room) {
+  if (!pl || !pl.Wb) return false;
+  if (room && room.K && room.K.Oa > 0) return false;
+  return (pl.Sc || 0) <= 0 && (pl.yc || 0) >= 0;
+}
+
 export function drawPlayerDisc(ctx, pl, room) {
   if (!pl || !pl.H || !pl.H.a || pl.H.Z < 0) return;
   const x = pl.H.a.x;
@@ -203,7 +212,7 @@ export function drawPlayerDisc(ctx, pl, room) {
   }
   ctx.restore();
 
-  const kicking = Boolean(pl.cb || (pl.ob & 16));
+  const kicking = isPlayerKicking(pl, room);
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.lineWidth = kicking ? 2.6 : 2;

@@ -402,6 +402,7 @@
   }
 
   .driverPlace {
+    width: 104px;
     white-space: nowrap;
   }
 
@@ -436,11 +437,13 @@
   table {
     width: calc(100% - 48px);
     margin: 0 24px;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 14px;
   }
 
   th {
+    box-sizing: border-box;
     padding: 8px 10px;
     border-bottom: 1px solid #2a343a;
     color: #9fb0b9;
@@ -452,9 +455,30 @@
   }
 
   td {
+    box-sizing: border-box;
     padding: 6px 10px;
     border-bottom: 1px solid #222b30;
     vertical-align: middle;
+  }
+
+  .trackCount {
+    width: 94px;
+  }
+
+  .trackRecordTime {
+    width: 104px;
+  }
+
+  .recordTime {
+    width: 96px;
+  }
+
+  .recordGap {
+    width: 88px;
+  }
+
+  .recordDate {
+    width: 104px;
   }
 
   .trackCount,
@@ -484,6 +508,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    width: 100%;
+    min-width: 0;
     max-width: 100%;
     padding: 0;
     border: 0;
@@ -491,6 +517,7 @@
     color: #fff;
     font-weight: 700;
     text-align: left;
+    overflow: hidden;
 
     &:hover .trackName {
       text-decoration: underline;
@@ -508,13 +535,28 @@
     background: #2e353b;
   }
 
-  .trackTitle,
-  .trackHolderInner {
+  .trackTitle {
     display: inline-flex;
+    flex: 1 1 auto;
     align-items: center;
     gap: 6px;
     min-width: 0;
     max-width: 100%;
+  }
+
+  .trackHolderInner {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .trackTitle .flagico,
+  .trackHolderInner .flagico,
+  .recordDriverInner .flagico,
+  .recordDriverInner .playerDot--race {
+    flex: none;
   }
 
   .trackName,
@@ -527,7 +569,7 @@
   }
 
   .trackHolder {
-    max-width: 180px;
+    width: 17%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -615,7 +657,7 @@
   }
 
   .recordRank {
-    width: 28px;
+    width: 48px;
     text-align: center;
   }
 
@@ -626,6 +668,10 @@
     min-width: 0;
 
     .nickButton {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font-size: 14px;
       text-shadow: none;
     }
@@ -637,7 +683,7 @@
   }
 
   .recordWatch {
-    width: 1%;
+    width: 128px;
     text-align: right;
   }
 
@@ -689,6 +735,26 @@
       display: none;
     }
 
+    .recordRank {
+      width: 36px;
+    }
+
+    .trackRecordTime {
+      width: 92px;
+    }
+
+    .recordTime {
+      width: 84px;
+    }
+
+    .driverPlace {
+      width: 82px;
+    }
+
+    .recordWatch {
+      width: 112px;
+    }
+
     // Długa nazwa w dwóch liniach: rekord zostaje na ekranie
     .trackName {
       line-height: 1.3;
@@ -701,6 +767,10 @@
       .trackThumb,
       .watchLapText {
         display: none;
+      }
+
+      .recordWatch {
+        width: 56px;
       }
 
       .watchLapButton {
