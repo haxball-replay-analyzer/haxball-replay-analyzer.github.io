@@ -100,6 +100,21 @@ describe('replaySearchFromLink', () => {
     assert.equal(replaySearchFromLink('https://replay.thehax.pl/' + U + '/download'), '?thehax=' + U);
   });
 
+  it('accepts thehax links with a 32-character id and keeps it without dashes', async () => {
+    const { replaySearchFromLink, isThehaxId } = await load();
+    const H = '0123456789abcdef0123456789abcdef';
+    assert.equal(replaySearchFromLink('https://replay.thehax.pl/' + H), '?thehax=' + H);
+    assert.equal(replaySearchFromLink('https://replay.thehax.pl/' + H.toUpperCase() + '/download'), '?thehax=' + H);
+    assert.equal(replaySearchFromLink('https://haxball-replay-analyzer.com/?thehax=' + H), '?thehax=' + H);
+    assert.equal(replaySearchFromLink('https://example.com/' + H), null);
+    assert.equal(replaySearchFromLink('https://replay.thehax.pl/' + H + '0'), null);
+    assert.equal(isThehaxId(H), true);
+    assert.equal(isThehaxId(U), true);
+    for (const bad of [H + '0', H.slice(1), 'g' + H.slice(1), '../' + H, '', null, undefined]) {
+      assert.equal(isThehaxId(bad), false, String(bad));
+    }
+  });
+
   it('rejects other text', async () => {
     const { replaySearchFromLink } = await load();
     for (const bad of ['', 'hello', 'https://example.com/' + U, 'abc ' + U, null]) {

@@ -13,6 +13,13 @@ function DiscordPageLink() {
 
 const changelog = [
   {
+    version: '4.0.1',
+    date: '31.12.2026',
+    changes: [
+      'Fixed: some valid replay.thehax.pl links (with an ID without dashes) were rejected as "not a link to an HBRA or thehax.pl replay"'
+    ]
+  },
+  {
     version: '4.0.0',
     date: '27.12.2026',
     changes: [

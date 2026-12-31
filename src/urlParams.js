@@ -90,9 +90,18 @@ export function searchWithoutReplay(search) {
 }
 
 // B-14 (pole „…or paste a replay link”): link albo sam identyfikator → adres `?replayId=` / `?thehax=`.
-// Przyjmuje link HBRA (`?replayId=<UUID|liczba>`), link replay.thehax.pl z UUID, sam UUID (HBRA) i samą liczbę
+// Przyjmuje link HBRA (`?replayId=<UUID|liczba>`), link replay.thehax.pl (UUID albo 32 znaki hex), sam UUID (HBRA) i samą liczbę
 // (archiwum HBRA). Parametry widoku z wklejonego linku (`follow`, `t`) zostają. Inaczej null.
 const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+// Identyfikator powtórki na replay.thehax.pl: UUID v4 albo 32 znaki hex bez myślników. Tej drugiej postaci
+// nie wolno zamieniać na UUID: adres z dopisanymi myślnikami daje na thehax.pl 404.
+const THEHAX_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
+const THEHAX_HEX_IN_PATH = /\/([0-9a-f]{32})(?:\/|$)/i;
+
+export function isThehaxId(id) {
+  return typeof id === 'string' && THEHAX_ID.test(id);
+}
 
 export function replaySearchFromLink(text) {
   if (typeof text !== 'string') return null;
@@ -109,8 +118,8 @@ export function replaySearchFromLink(text) {
     const view = viewParamsQuery(url.search);
     if (url.searchParams.has('replayId')) return '?replayId=' + encodeURIComponent(url.searchParams.get('replayId').trim()) + view;
     if (url.searchParams.has('thehax')) return '?thehax=' + encodeURIComponent(url.searchParams.get('thehax').trim()) + view;
-    const uuid = UUID_IN_TEXT.exec(url.pathname);
-    if (uuid && /(^|\.)thehax\.pl$/i.test(url.hostname)) return '?thehax=' + uuid[0].toLowerCase() + view;
+    const id = UUID_IN_TEXT.exec(url.pathname)?.[0] || THEHAX_HEX_IN_PATH.exec(url.pathname)?.[1];
+    if (id && /(^|\.)thehax\.pl$/i.test(url.hostname)) return '?thehax=' + id.toLowerCase() + view;
     return null;
   }
   const uuid = UUID_IN_TEXT.exec(s);

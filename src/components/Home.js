@@ -17,7 +17,7 @@ import { openModal } from "./Modal";
 import Downloading from "./Downloading";
 import { isReplayFile, readReplayHeader, summarizeRace, SUPPORTED_REPLAY_VERSIONS } from "@hbra/replay-core";
 import { resolveApiBaseUrl, resolveSocketUrl, hasSupportedRatingMatch, pollReplayRatings, fetchHighlights, highlightClipsOf, loadClips, saveClips, loadHomeLists, saveHomeList, createUploads } from "../ratings/client";
-import { trackEvent, trackPage, resetFeatures, PAGES, modeFromHash, setAddress, setOpenReplay, getOpenReplay, setNavigationHandler, parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, highlightWatchSearch } from "../urlParams";
+import { trackEvent, trackPage, resetFeatures, PAGES, modeFromHash, setAddress, setOpenReplay, getOpenReplay, setNavigationHandler, parseReplayUrlParams, hasViewParams, tickOf, viewParamsQuery, searchWithoutReplay, replaySearchFromLink, isThehaxId, highlightWatchSearch } from "../urlParams";
 import HomePage, { ModeSegment } from "./home/HomePage";
 import { modeOfReplay, recordReplay, setOverride, visibleModes, loadState, saveState, loadAutoStats, saveAutoStats, shouldAutoOpenStats } from "./home/playerMode";
 import DropZone from "./home/DropZone";
@@ -63,8 +63,7 @@ const RECONNECT_ATTEMPTS = 5;
 
 // Parametr powtórki w adresie strony (TD-013, TD-055): `?replayId=<UUID>` to powtórka z serwera HBRA
 // (`PublicId`), `?replayId=<liczba>` to powtórka z archiwum 2023 (serwer przyjmuje liczbę tylko do
-// id 33 746), `?thehax=<UUID>` to plik z replay.thehax.pl. Do serwera HBRA idzie tylko poprawny UUID albo liczba.
-const THEHAX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// id 33 746), `?thehax=<UUID albo 32 znaki hex>` to plik z replay.thehax.pl (`isThehaxId`). Do serwera HBRA idzie tylko poprawny UUID albo liczba.
 // Dowolna wersja UUID: UUID archiwum z migracji serwera nie są v4 (TD-060).
 const SERVER_PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERVER_REPLAY_ID = /^[1-9][0-9]{0,14}$/;
@@ -102,7 +101,7 @@ function readReplayParam() {
   }
   if (params.has('thehax')) {
     const uuid = params.get('thehax').trim();
-    return THEHAX_UUID.test(uuid) ? { kind: 'thehax', uuid: uuid } : { kind: 'invalid' };
+    return isThehaxId(uuid) ? { kind: 'thehax', uuid: uuid } : { kind: 'invalid' };
   }
   return null;
 }
@@ -320,7 +319,7 @@ function Home() {
       setReplayId(x.id);
     } else if (staleDownloadsRef.current > 0 && ['replayPart', 'replaySent', 'invalidLink', 'thehaxReplay'].includes(x.header)) {
       if (x.header !== 'replayPart') staleDownloadEnded();
-    } else if (x.header === 'thehaxReplay' && typeof x.externalId === 'string' && THEHAX_UUID.test(x.externalId)) {
+    } else if (x.header === 'thehaxReplay' && isThehaxId(x.externalId)) {
       serverDownloadRef.current = false;
       const ext = x.externalId.toLowerCase();
       setAddress('?thehax=' + ext + viewParamsQuery(window.location.search));
